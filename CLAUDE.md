@@ -8,7 +8,7 @@ Marketing website for Albahrany Group (مجموعة البحراني), a buildin
 
 Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and tri-generation. Public domain: `albahranygroup.com` (see `CNAME`).
 
-**Work in progress (Dec 2026):** the expansion on branch `claude/hopeful-thompson-viq5k0` (PR #13) is code-complete; Cloudflare setup, DNS move and deploy remain. Read `docs/LOCAL-SESSION-HANDOVER.md` before continuing it.
+**Live on Cloudflare since 5 Dec 2026** (PR #13). Release steps, backup and rollback: `_worker/DEPLOY.md`. History of the setup: `docs/LOCAL-SESSION-HANDOVER.md`.
 
 ## How the site is built
 

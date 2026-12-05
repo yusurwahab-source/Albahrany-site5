@@ -9,7 +9,21 @@ personal email addresses, client data or raw Search Console exports to the repo.
 
 ---
 
-## 1. Status at a glance
+## 0. Update 2026-12-05: live on Cloudflare
+
+The local session finished sections 6–8. The site is live on the Worker `albahrany-website` behind
+Cloudflare (zone Active, nameservers moved at Namecheap, mail records kept). Staging and production
+were tested end to end; test data was removed. The current state, release steps, backup and rollback
+are in `_worker/DEPLOY.md`, which now supersedes sections 1, 6 and 7 below for day-to-day work.
+Sections 1–9 are kept as the history of how it was set up.
+
+Open items for the owner:
+- No DMARC record yet (suggested separately; not created during the move).
+- Access offers only the account's existing login method (no One-time PIN), to avoid changing the
+  login options of other projects in the same Zero Trust organisation.
+- A native Sorani review of `_build/i18n/ku.json`.
+
+## 1. Status at a glance (as written before the deploy)
 
 | Item | Value |
 |---|---|

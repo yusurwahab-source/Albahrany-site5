@@ -1,87 +1,363 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://albahranygroup.com/</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>1.0</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/building-management.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/building-management.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/building-management.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/building-management.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/building-management.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/building-management.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/building-management.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/central-cooling.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/central-cooling.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/central-cooling.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/central-cooling.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/central-cooling.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/central-cooling.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/central-cooling.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/fire-protection.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/fire-protection.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/fire-protection.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/fire-protection.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/fire-protection.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/fire-protection.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/fire-protection.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/contact.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/contact.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/contact.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/contact.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/contact.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/contact.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/contact.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/elevators-escalators.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/elevators-escalators.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/elevators-escalators.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/elevators-escalators.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/elevators-escalators.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/elevators-escalators.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/elevators-escalators.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/projects.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/projects.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/projects.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/projects.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/projects.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/projects.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/projects.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/services.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/services.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/services.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/services.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/services.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/services.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/services.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/services.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/services.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/services.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/services.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/services.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/services.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/services.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/services.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/after-sales.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/after-sales.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/after-sales.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/after-sales.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/after-sales.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/after-sales.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/after-sales.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/energy-efficiency.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/energy-efficiency.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/energy-efficiency.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/energy-efficiency.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/energy-efficiency.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/energy-efficiency.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/energy-efficiency.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/indoor-air-quality.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/indoor-air-quality.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/indoor-air-quality.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/indoor-air-quality.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/indoor-air-quality.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/indoor-air-quality.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/indoor-air-quality.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/refrigeration.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/refrigeration.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/refrigeration.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/refrigeration.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/refrigeration.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/refrigeration.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/refrigeration.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/testing-balancing-commissioning.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/testing-balancing-commissioning.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/testing-balancing-commissioning.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/testing-balancing-commissioning.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/testing-balancing-commissioning.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/tri-generation.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/tri-generation.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/tri-generation.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/tri-generation.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/tri-generation.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/tri-generation.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/tri-generation.html"/>
   </url>
   <url>
     <loc>https://albahranygroup.com/about.html</loc>
-    <lastmod>2026-11-24</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/about.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/about.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/about.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/about.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/en/about.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/about.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/about.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/about.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/about.html"/>
+  </url>
+  <url>
+    <loc>https://albahranygroup.com/ku/about.html</loc>
+    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://albahranygroup.com/about.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/about.html"/>
+    <xhtml:link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/about.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/about.html"/>
   </url>
 </urlset>

@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(d){try{var l=localStorage.getItem('ab-lang');if(l==='en'){d.lang='en';d.dir='ltr';}else if(l==='ku'){d.lang='ckb';}if(l==='en'||l==='ku'){d.classList.add('i18n-wait');setTimeout(function(){d.classList.remove('i18n-wait');},1500);}}catch(e){}d.classList.add('js');})(document.documentElement);</script>
+<script>(function(d){d.classList.add('js');try{var l=localStorage.getItem('ab-lang');if((l==='en'||l==='ku')&&d.lang==='ar'&&d.getAttribute('data-alt')!=='0'){var p=location.pathname;location.replace('/'+l+(p.charAt(0)==='/'?p:'/'+p)+location.search+location.hash);}}catch(e){}})(document.documentElement);</script>
 <title>المشاريع المنجزة — مستشفيات ووزارات ومنشآت عامة في العراق | مجموعة البحراني</title>
 <meta name="description" content="مشاريع تبريد مركزي نفّذتها مجموعة البحراني في العراق مع سعة كل منظومة: مستشفى الإمام الصادق 5,000 طن تبريد، ووزارة المالية 1,500 طن تبريد، ومخازن أدوية كيماديا، ومول الواحة، وغيرها.">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <link rel="canonical" href="https://albahranygroup.com/projects.html">
-<meta property="og:site_name" content="Albahrany Group">
+<link rel="alternate" hreflang="ar" href="https://albahranygroup.com/projects.html">
+<link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/projects.html">
+<link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/projects.html">
+<link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/projects.html">
+<meta property="og:site_name" content="مجموعة البحراني">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://albahranygroup.com/projects.html">
 <meta property="og:locale" content="ar_IQ">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ckb_IQ">
 <meta property="og:title" content="المشاريع المنجزة — مستشفيات ووزارات ومنشآت عامة في العراق | مجموعة البحراني">
 <meta property="og:description" content="مشاريع تبريد مركزي نفّذتها مجموعة البحراني في العراق مع سعة كل منظومة: مستشفى الإمام الصادق 5,000 طن تبريد، ووزارة المالية 1,500 طن تبريد، ومخازن أدوية كيماديا، ومول الواحة، وغيرها.">
 <meta property="og:image" content="https://albahranygroup.com/images/band-chiller-room.jpg">
@@ -55,7 +60,10 @@
       },
       "about": {
         "@id": "https://albahranygroup.com/#organization",
-        "@type": "HVACBusiness",
+        "@type": [
+          "Organization",
+          "LocalBusiness"
+        ],
         "name": "Albahrany Group",
         "url": "https://albahranygroup.com/"
       },
@@ -64,25 +72,25 @@
   ]
 }
 </script>
-<link rel="icon" href="favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="images/favicon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
 <meta name="theme-color" content="#0B2236">
-<link rel="preload" href="assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=20261125">
+<link rel="preload" href="/assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=056771fb4f">
 </head>
-<body class="">
+<body class="" data-service="">
 
-<a class="skip-link" href="#main" data-en="Skip to content" data-ku="بازدان بۆ ناوەڕۆک">تخطَّ إلى المحتوى</a>
+<a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 
-<aside class="topbar" aria-label="تواصل سريع" data-en-label="Quick contact" data-ku-label="پەیوەندیی خێرا">
+<aside class="topbar" aria-label="تواصل سريع">
   <div class="wrap topbar-in">
-    <p class="topbar-note" data-en="Building services engineering in Iraq since 2002" data-ku="ئەندازیاریی خزمەتگوزارییەکانی باڵەخانە لە عێراق لە ساڵی 2002ەوە">هندسة خدمات البنايات في العراق منذ 2002</p>
+    <p class="topbar-note">هندسة خدمات البنايات في العراق منذ 2002</p>
     <ul class="topbar-links">
       <li><a href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span dir="ltr">+964 773 411 4077</span></a></li>
-      <li><a href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="WhatsApp" data-ku="واتساپ">واتساب</span></a></li>
+      <li><a href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>واتساب</span></a></li>
       <li><a href="mailto:Mahmood@albahranygroup.com"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span dir="ltr">Mahmood@albahranygroup.com</span></a></li>
     </ul>
   </div>
@@ -90,48 +98,50 @@
 
 <header class="site-header" id="siteHeader">
   <div class="wrap header-in">
-    <a class="brand" href="./"><img src="images/logo.png" width="753" height="120" alt="مجموعة البحراني — الصفحة الرئيسية" data-en-alt="Albahrany Group — home" data-ku-alt="گرووپی بەحرانی — پەڕەی سەرەکی"></a>
+    <a class="brand" href="/"><img src="/images/logo.png" width="753" height="120" alt="مجموعة البحراني — الصفحة الرئيسية"></a>
 
-    <nav class="nav" id="siteNav" aria-label="القائمة الرئيسية" data-en-label="Main navigation" data-ku-label="لیستی سەرەکی">
+    <nav class="nav" id="siteNav" aria-label="القائمة الرئيسية">
       <ul class="nav-list">
-        <li class="nav-sys" data-sys="hvac"><a href="central-cooling.html" data-nav="hvac"><span class="sys-mark" aria-hidden="true"></span><span data-en="Central Cooling &amp; HVAC" data-ku="فێنککردنەوە و ئێرکۆندیشنی ناوەندی">التبريد والتكييف المركزي</span></a></li>
-        <li class="nav-sys" data-sys="fire"><a href="fire-protection.html" data-nav="fire"><span class="sys-mark" aria-hidden="true"></span><span data-en="Fire Protection" data-ku="بەرگری لە ئاگر">مكافحة الحرائق</span></a></li>
-        <li class="nav-sys" data-sys="bms"><a href="building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span data-en="Building Management" data-ku="بەڕێوەبردنی باڵەخانە">إدارة البنايات (BMS)</span></a></li>
+        <li class="nav-sys" data-sys="hvac"><a href="/central-cooling.html" data-nav="hvac"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
+        <li class="nav-sys" data-sys="fire"><a href="/fire-protection.html" data-nav="fire"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
+        <li class="nav-sys" data-sys="bms"><a href="/building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
         <li class="nav-more" data-navgroup="specialist">
-          <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span data-en="Specialist services" data-ku="خزمەتگوزارییە پسپۆڕییەکان">خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span>خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="nav-panel" id="navMore">
             <ul>
-              <li><a href="refrigeration.html" data-nav="refrigeration"><span data-en="Industrial &amp; commercial refrigeration" data-ku="فێنککردنەوەی پیشەسازی و بازرگانی">التبريد الصناعي والتجاري</span></a></li>
-              <li><a href="testing-balancing-commissioning.html" data-nav="tab"><span data-en="Testing, balancing &amp; commissioning" data-ku="تاقیکردنەوە و هاوسەنگکردن و خستنەکار">الاختبار والموازنة والتشغيل</span></a></li>
-              <li><a href="after-sales.html" data-nav="after-sales"><span data-en="After-sales &amp; maintenance" data-ku="خزمەتگوزاری دوای فرۆشتن و چاککاری">ما بعد البيع والصيانة</span></a></li>
-              <li><a href="energy-efficiency.html" data-nav="energy"><span data-en="Energy efficiency" data-ku="کارایی وزە">رفع كفاءة الطاقة</span></a></li>
-              <li><a href="indoor-air-quality.html" data-nav="iaq"><span data-en="Indoor air quality (IAQ)" data-ku="کوالیتی هەوای ناوەوە (IAQ)">جودة الهواء الداخلي</span></a></li>
-              <li><a href="tri-generation.html" data-nav="trigen"><span data-en="Tri-generation (CCHP)" data-ku="بەرهەمهێنانی سێیانە (CCHP)">التوليد الثلاثي</span></a></li>
-              <li class="nav-panel-all"><a href="services.html" data-nav="services"><span data-en="All services" data-ku="هەموو خزمەتگوزارییەکان">كل الخدمات</span></a></li>
+              <li><a href="/elevators-escalators.html" data-nav="elevators"><span>المصاعد والسلالم الكهربائية</span></a></li>
+              <li><a href="/refrigeration.html" data-nav="refrigeration"><span>التبريد الصناعي والتجاري</span></a></li>
+              <li><a href="/testing-balancing-commissioning.html" data-nav="tab"><span>الاختبار والموازنة والتشغيل</span></a></li>
+              <li><a href="/after-sales.html" data-nav="after-sales"><span>ما بعد البيع والصيانة</span></a></li>
+              <li><a href="/energy-efficiency.html" data-nav="energy"><span>رفع كفاءة الطاقة</span></a></li>
+              <li><a href="/indoor-air-quality.html" data-nav="iaq"><span>جودة الهواء الداخلي</span></a></li>
+              <li><a href="/tri-generation.html" data-nav="trigen"><span>التوليد الثلاثي</span></a></li>
+              <li class="nav-panel-all"><a href="/services.html" data-nav="services"><span>كل الخدمات</span></a></li>
             </ul>
           </div>
         </li>
-        <li><a href="projects.html" data-nav="projects" aria-current="page"><span data-en="Projects" data-ku="پڕۆژەکان">المشاريع</span></a></li>
-        <li><a href="about.html" data-nav="about"><span data-en="About" data-ku="دەربارە">عن المجموعة</span></a></li>
-        <li class="nav-only-drawer"><a href="contact.html" data-nav="contact-drawer"><span data-en="Contact" data-ku="پەیوەندی">تواصل معنا</span></a></li>
+        <li><a href="/projects.html" data-nav="projects" aria-current="page"><span>المشاريع</span></a></li>
+        <li><a href="/blog/" data-nav="blog"><span>المقالات</span></a></li>
+        <li><a href="/about.html" data-nav="about"><span>عن المجموعة</span></a></li>
+        <li class="nav-only-drawer"><a href="/contact.html" data-nav="contact-drawer"><span>تواصل معنا</span></a></li>
       </ul>
       <div class="nav-drawer-contact">
-        <a class="btn btn-primary btn-block" href="contact.html"><span data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</span></a>
+        <a class="btn btn-primary btn-block" href="/contact.html"><span>اطلب دراسة فنية أو عرض سعر</span></a>
         <a class="drawer-phone" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span dir="ltr">+964 773 411 4077</span></a>
       </div>
     </nav>
 
     <div class="header-actions">
       <div class="lang">
-        <button class="lang-btn" id="langBtn" type="button" aria-expanded="false" aria-controls="langMenu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="visually-hidden" data-en="Language: English" data-ku="زمان: کوردی">اللغة: العربية</span><span class="lang-cur" id="langCur">AR</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <button class="lang-btn" id="langBtn" type="button" aria-expanded="false" aria-controls="langMenu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="visually-hidden">اللغة: العربية</span><span class="lang-cur" id="langCur">AR</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
         <ul class="lang-menu" id="langMenu">
-          <li><button type="button" data-set-lang="ar" lang="ar" dir="rtl">العربية</button></li>
-          <li><button type="button" data-set-lang="en" lang="en" dir="ltr">English</button></li>
-          <li><button type="button" data-set-lang="ku" lang="ckb" dir="rtl">کوردی</button></li>
+          <li><a href="/projects.html" data-set-lang="ar" hreflang="ar" lang="ar" dir="rtl">العربية</a></li>
+          <li><a href="/en/projects.html" data-set-lang="en" hreflang="en" lang="en" dir="ltr">English</a></li>
+          <li><a href="/ku/projects.html" data-set-lang="ku" hreflang="ku" lang="ckb" dir="rtl">کوردی</a></li>
         </ul>
       </div>
-      <a class="btn btn-primary btn-sm header-cta" href="contact.html" data-nav="contact"><span data-en="Request a quote" data-ku="داوای نرخ بکە">اطلب عرض سعر</span></a>
-      <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="فتح القائمة" data-en-label="Open menu" data-ku-label="لیستەکە بکەرەوە"><span class="menu-bars" aria-hidden="true"></span></button>
+      <a class="btn btn-primary btn-sm header-cta" href="/contact.html" data-nav="contact"><span>اطلب عرض سعر</span></a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="فتح القائمة"><span class="menu-bars" aria-hidden="true"></span></button>
     </div>
   </div>
   <div class="sys-rule" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -141,10 +151,10 @@
 <section class="page-head" aria-labelledby="pageTitle">
   <div class="wrap ph-grid no-media">
     <div class="ph-copy">
-      <nav class="crumbs" aria-label="مسار التنقل" data-en-label="Breadcrumb" data-ku-label="ڕێڕەوی ڕێنیشاندان"><ol><li><a href="./" data-en="Home" data-ku="سەرەکی">الرئيسية</a></li><li><span aria-current="page" data-en="Projects" data-ku="پڕۆژەکان">المشاريع</span></li></ol></nav>
-      <h1 id="pageTitle" data-en="Delivered Projects" data-ku="پڕۆژە جێبەجێکراوەکان">المشاريع المنجزة</h1>
-      <p class="kicker" data-en="Hospitals, pharmaceutical stores, ministries, public and commercial buildings" data-ku="نەخۆشخانە، کۆگای دەرمان، وەزارەت، باڵەخانەی گشتی و بازرگانی">مستشفيات ومخازن أدوية ووزارات ومنشآت عامة وتجارية</p>
-      <p class="lede" data-en="A selection of projects delivered by the group across Iraq’s governorates, with the cooling capacity of each. Hospitals and pharmaceutical stores need dedicated cooling for operating theatres, sterile zones and temperature-controlled storage." data-ku="هەڵبژاردەیەک لەو پڕۆژانەی گرووپەکە لە پارێزگاکانی عێراقدا جێبەجێی کردوون، لەگەڵ توانای فێنککردنەوەی هەر یەکێکیان. نەخۆشخانەکان و کۆگاکانی دەرمان پێویستیان بە فێنککردنەوەی تایبەت هەیە بۆ ژوورەکانی نەشتەرگەری و ناوچە پاکژکراوەکان و هەڵگرتن بە پلەی گەرمی کۆنتڕۆڵکراو.">مختارات من مشاريع نفّذتها المجموعة في مختلف محافظات العراق، مع سعة منظومة التبريد لكل منها. المستشفيات ومخازن الأدوية تتطلب تبريداً خاصاً لغرف العمليات والمناطق المعقّمة والتخزين الدوائي بحرارة مضبوطة.</p>
+      <nav class="crumbs" aria-label="مسار التنقل"><ol><li><a href="/">الرئيسية</a></li><li><span aria-current="page">المشاريع</span></li></ol></nav>
+      <h1 id="pageTitle">المشاريع المنجزة</h1>
+      <p class="kicker">مستشفيات ومخازن أدوية ووزارات ومنشآت عامة وتجارية</p>
+      <p class="lede">مختارات من مشاريع نفّذتها المجموعة في مختلف محافظات العراق، مع سعة منظومة التبريد لكل منها. المستشفيات ومخازن الأدوية تتطلب تبريداً خاصاً لغرف العمليات والمناطق المعقّمة والتخزين الدوائي بحرارة مضبوطة.</p>
     </div>
   </div>
 </section>
@@ -152,52 +162,53 @@
 <section class="sec" id="list" aria-labelledby="listTitle">
   <div class="wrap">
     <div class="sec-head">
-      <h2 id="listTitle" data-en="Central cooling and HVAC projects" data-ku="پڕۆژەکانی فێنککردنەوە و ئێرکۆندیشنی ناوەندی">مشاريع التبريد والتكييف المركزي</h2>
+      <h2 id="listTitle">مشاريع التبريد والتكييف المركزي</h2>
     </div>
-    <div class="filters" role="group" aria-label="تصفية المشاريع حسب القطاع" data-en-label="Filter projects by sector" data-ku-label="پاڵاوتنی پڕۆژەکان بەپێی کەرت">
-      <button class="filter-btn" type="button" data-filter="all" aria-pressed="true" data-en="All projects" data-ku="هەموو پڕۆژەکان">كل المشاريع</button>
-      <button class="filter-btn" type="button" data-filter="health" aria-pressed="false" data-en="Healthcare &amp; pharma" data-ku="تەندروستی و دەرمان">الصحة والأدوية</button>
-      <button class="filter-btn" type="button" data-filter="gov" aria-pressed="false" data-en="Government" data-ku="حکومی">المؤسسات الحكومية</button>
-      <button class="filter-btn" type="button" data-filter="public" aria-pressed="false" data-en="Public &amp; commercial" data-ku="گشتی و بازرگانی">المنشآت العامة والتجارية</button>
+    <div class="filters" role="group" aria-label="تصفية المشاريع حسب القطاع">
+      <button class="filter-btn" type="button" data-filter="all" aria-pressed="true">كل المشاريع</button>
+      <button class="filter-btn" type="button" data-filter="health" aria-pressed="false">الصحة والأدوية</button>
+      <button class="filter-btn" type="button" data-filter="gov" aria-pressed="false">المؤسسات الحكومية</button>
+      <button class="filter-btn" type="button" data-filter="public" aria-pressed="false">المنشآت العامة والتجارية</button>
     </div>
     <p class="filter-status" id="filterStatus" role="status" aria-live="polite"></p>
     <div class="schedule-wrap reveal">
   <table class="schedule">
-    <caption data-en="Central cooling capacity of each project in tons of refrigeration (TR), and the party it was delivered with." data-ku="توانای فێنککردنەوەی ناوەندیی هەر پڕۆژەیەک بە تەنی فێنککردنەوە (TR)، و ئەو لایەنەی پڕۆژەکە لەگەڵیدا جێبەجێ کراوە.">سعة منظومة التبريد المركزي لكل مشروع بالطن التبريدي، والجهة التي نُفّذ المشروع معها.</caption>
-    <thead><tr><th scope="col" data-en="Capacity" data-ku="توانا">السعة</th><th scope="col" data-en="Project" data-ku="پڕۆژە">المشروع</th><th scope="col" data-en="Location" data-ku="شوێن">الموقع</th><th scope="col" data-en="Sector" data-ku="کەرت">القطاع</th></tr></thead>
+    <caption>سعة منظومة التبريد المركزي لكل مشروع بالطن التبريدي، والجهة التي نُفّذ المشروع معها.</caption>
+    <thead><tr><th scope="col">السعة</th><th scope="col">المشروع</th><th scope="col">الموقع</th><th scope="col">القطاع</th></tr></thead>
     <tbody>
-      <tr data-sector="health"><td class="cap"><span class="mono">5,000</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:1.000" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Imam Al-Sadiq Hospital (400 beds)" data-ku="نەخۆشخانەی ئیمام سادق (400 قەرەوێڵە)">مستشفى الإمام الصادق (400 سرير)</span><span class="pwith" data-en="With Ejarsan, Türkiye" data-ku="لەگەڵ Ejarsan، تورکیا">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc" data-en="Babil" data-ku="بابل">بابل</td><td class="psec"><span class="sector" data-en="Healthcare &amp; pharma" data-ku="تەندروستی و دەرمان">الصحة والأدوية</span></td></tr>
-      <tr data-sector="health"><td class="cap"><span class="mono">750</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.150" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Oncology Hospital" data-ku="نەخۆشخانەی شێرپەنجە">مستشفى الأمراض السرطانية</span><span class="pwith" data-en="With Ejarsan, Türkiye" data-ku="لەگەڵ Ejarsan، تورکیا">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc" data-en="Babil" data-ku="بابل">بابل</td><td class="psec"><span class="sector" data-en="Healthcare &amp; pharma" data-ku="تەندروستی و دەرمان">الصحة والأدوية</span></td></tr>
-      <tr data-sector="health"><td class="cap"><span class="mono">750</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.150" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Oncology Hospital" data-ku="نەخۆشخانەی شێرپەنجە">مستشفى الأمراض السرطانية</span><span class="pwith" data-en="With Ejarsan, Türkiye" data-ku="لەگەڵ Ejarsan، تورکیا">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc" data-en="Basra" data-ku="بەسرە">البصرة</td><td class="psec"><span class="sector" data-en="Healthcare &amp; pharma" data-ku="تەندروستی و دەرمان">الصحة والأدوية</span></td></tr>
-      <tr data-sector="health"><td class="cap"><span class="mono">450</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Kimadia Pharmaceutical Warehouses" data-ku="کۆگاکانی دەرمانی کیمادیا">مخازن أدوية كيماديا</span><span class="pwith" data-en="With Near East General Contracting" data-ku="لەگەڵ ڕۆژهەڵاتی نزیک بۆ بەڵێندەرایەتیی گشتی">مع شركة الشرق الأدنى للمقاولات العامة</span></th><td class="ploc" data-en="Al-Jamia, Baghdad" data-ku="حەیی جامیعە، بەغدا">حي الجامعة، بغداد</td><td class="psec"><span class="sector" data-en="Healthcare &amp; pharma" data-ku="تەندروستی و دەرمان">الصحة والأدوية</span></td></tr>
-      <tr data-sector="gov"><td class="cap"><span class="mono">1,500</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.300" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Ministry of Finance" data-ku="وەزارەتی دارایی">وزارة المالية</span><span class="pwith" data-en="With Baltimore Aircoil, Belgium" data-ku="لەگەڵ Baltimore Aircoil، بەلجیکا">مع شركة بالتيمور البلجيكية</span></th><td class="ploc" data-en="Al-Waziriya, Baghdad" data-ku="وەزیریە، بەغدا">الوزيرية، بغداد</td><td class="psec"><span class="sector" data-en="Government" data-ku="حکومی">المؤسسات الحكومية</span></td></tr>
-      <tr data-sector="gov"><td class="cap"><span class="mono">450</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Bayt Al-Hikma" data-ku="بەیتولحیکمە">بيت الحكمة</span><span class="pwith" data-en="Under the Council of Ministers and the Ministry of Industry and Minerals" data-ku="لەژێر سەرپەرشتیی ئەنجومەنی وەزیران و وەزارەتی پیشەسازی و کانزاکان">بإشراف مجلس الوزراء ووزارة الصناعة والمعادن</span></th><td class="ploc" data-en="Al-Maidan, Baghdad" data-ku="مەیدان، بەغدا">الميدان، بغداد</td><td class="psec"><span class="sector" data-en="Government" data-ku="حکومی">المؤسسات الحكومية</span></td></tr>
-      <tr data-sector="gov"><td class="cap"><span class="mono">340</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.068" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Al-Hadhara TV" data-ku="کەناڵی حەزارە">قناة الحضارة</span><span class="pwith" data-en="With Sinjar General Contracting" data-ku="لەگەڵ سنجار بۆ بەڵێندەرایەتیی گشتی">مع شركة سنجار للمقاولات العامة</span></th><td class="ploc" data-en="Al-Salihiya, Baghdad" data-ku="ساڵحیە، بەغدا">الصالحية، بغداد</td><td class="psec"><span class="sector" data-en="Government" data-ku="حکومی">المؤسسات الحكومية</span></td></tr>
-      <tr data-sector="public"><td class="cap"><span class="mono">600</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.120" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Al-Waha Mall" data-ku="مۆڵی واحە">مول الواحة</span><span class="pwith" data-en="With Surooh Sinjar" data-ku="لەگەڵ سرووح سنجار">بالشراكة مع شركة صروح سنجار</span></th><td class="ploc" data-en="Al-Jadriya, Baghdad" data-ku="جادریە، بەغدا">الجادرية، بغداد</td><td class="psec"><span class="sector" data-en="Public &amp; commercial" data-ku="گشتی و بازرگانی">المنشآت العامة والتجارية</span></td></tr>
-      <tr data-sector="public"><td class="cap"><span class="mono">500</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.100" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Umm Al-Qura Mosque" data-ku="مزگەوتی ئوم ئەلقورا">جامع أم القرى</span><span class="pwith" data-en="With Al-Furat" data-ku="لەگەڵ فورات">بالتعاون مع شركة الفرات</span></th><td class="ploc" data-en="Al-Ghazaliya, Baghdad" data-ku="غەزالیە، بەغدا">الغزالية، بغداد</td><td class="psec"><span class="sector" data-en="Public &amp; commercial" data-ku="گشتی و بازرگانی">المنشآت العامة والتجارية</span></td></tr>
-      <tr data-sector="public"><td class="cap"><span class="mono">450</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Basra National Theatre" data-ku="شانۆی نیشتمانیی بەسرە">مسرح البصرة الوطني</span><span class="pwith" data-en="With York" data-ku="لەگەڵ York">بالتعاون مع شركة يورك</span></th><td class="ploc" data-en="Al-Abbasiya, Basra" data-ku="عەباسیە، بەسرە">العباسية، البصرة</td><td class="psec"><span class="sector" data-en="Public &amp; commercial" data-ku="گشتی و بازرگانی">المنشآت العامة والتجارية</span></td></tr>
-      <tr data-sector="public"><td class="cap"><span class="mono">280</span><span class="unit" data-en="TR" data-ku="تەنی فێنککردنەوە">طن تبريد</span><span class="cap-bar" style="--cap:0.056" aria-hidden="true"></span></td><th scope="row"><span class="pname" data-en="Al-Hakim Hall" data-ku="هۆڵی حەکیم">قاعة الحكيم</span><span class="pwith" data-en="With Al-Ibda’ Al-Handasi" data-ku="لەگەڵ ئیبداعی هەندەسی">مع شركة الإبداع الهندسي</span></th><td class="ploc" data-en="University of Baghdad" data-ku="زانکۆی بەغدا">جامعة بغداد</td><td class="psec"><span class="sector" data-en="Public &amp; commercial" data-ku="گشتی و بازرگانی">المنشآت العامة والتجارية</span></td></tr>
+      <tr data-sector="health"><td class="cap"><span class="mono">5,000</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:1.000" aria-hidden="true"></span></td><th scope="row"><span class="pname">مستشفى الإمام الصادق (400 سرير)</span><span class="pwith">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc">بابل</td><td class="psec"><span class="sector">الصحة والأدوية</span></td></tr>
+      <tr data-sector="health"><td class="cap"><span class="mono">750</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.150" aria-hidden="true"></span></td><th scope="row"><span class="pname">مستشفى الأمراض السرطانية</span><span class="pwith">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc">بابل</td><td class="psec"><span class="sector">الصحة والأدوية</span></td></tr>
+      <tr data-sector="health"><td class="cap"><span class="mono">750</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.150" aria-hidden="true"></span></td><th scope="row"><span class="pname">مستشفى الأمراض السرطانية</span><span class="pwith">بالتعاون مع شركة أجارسن التركية</span></th><td class="ploc">البصرة</td><td class="psec"><span class="sector">الصحة والأدوية</span></td></tr>
+      <tr data-sector="health"><td class="cap"><span class="mono">450</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname">مخازن أدوية كيماديا</span><span class="pwith">مع شركة الشرق الأدنى للمقاولات العامة</span></th><td class="ploc">حي الجامعة، بغداد</td><td class="psec"><span class="sector">الصحة والأدوية</span></td></tr>
+      <tr data-sector="gov"><td class="cap"><span class="mono">1,500</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.300" aria-hidden="true"></span></td><th scope="row"><span class="pname">وزارة المالية</span><span class="pwith">مع شركة بالتيمور البلجيكية</span></th><td class="ploc">الوزيرية، بغداد</td><td class="psec"><span class="sector">المؤسسات الحكومية</span></td></tr>
+      <tr data-sector="gov"><td class="cap"><span class="mono">450</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname">بيت الحكمة</span><span class="pwith">بإشراف مجلس الوزراء ووزارة الصناعة والمعادن</span></th><td class="ploc">الميدان، بغداد</td><td class="psec"><span class="sector">المؤسسات الحكومية</span></td></tr>
+      <tr data-sector="gov"><td class="cap"><span class="mono">340</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.068" aria-hidden="true"></span></td><th scope="row"><span class="pname">قناة الحضارة</span><span class="pwith">مع شركة سنجار للمقاولات العامة</span></th><td class="ploc">الصالحية، بغداد</td><td class="psec"><span class="sector">المؤسسات الحكومية</span></td></tr>
+      <tr data-sector="public"><td class="cap"><span class="mono">600</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.120" aria-hidden="true"></span></td><th scope="row"><span class="pname">مول الواحة</span><span class="pwith">بالشراكة مع شركة صروح سنجار</span></th><td class="ploc">الجادرية، بغداد</td><td class="psec"><span class="sector">المنشآت العامة والتجارية</span></td></tr>
+      <tr data-sector="public"><td class="cap"><span class="mono">500</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.100" aria-hidden="true"></span></td><th scope="row"><span class="pname">جامع أم القرى</span><span class="pwith">بالتعاون مع شركة الفرات</span></th><td class="ploc">الغزالية، بغداد</td><td class="psec"><span class="sector">المنشآت العامة والتجارية</span></td></tr>
+      <tr data-sector="public"><td class="cap"><span class="mono">450</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.090" aria-hidden="true"></span></td><th scope="row"><span class="pname">مسرح البصرة الوطني</span><span class="pwith">بالتعاون مع شركة يورك</span></th><td class="ploc">العباسية، البصرة</td><td class="psec"><span class="sector">المنشآت العامة والتجارية</span></td></tr>
+      <tr data-sector="public"><td class="cap"><span class="mono">280</span><span class="unit">طن تبريد</span><span class="cap-bar" style="--cap:0.056" aria-hidden="true"></span></td><th scope="row"><span class="pname">قاعة الحكيم</span><span class="pwith">مع شركة الإبداع الهندسي</span></th><td class="ploc">جامعة بغداد</td><td class="psec"><span class="sector">المنشآت العامة والتجارية</span></td></tr>
     </tbody>
   </table>
 </div>
-<p class="proj-more" data-en="Alongside dozens of further projects for private and mixed-sector clients across Iraq’s governorates." data-ku="جگە لە دەیان پڕۆژەی تر بۆ کڕیارانی کەرتی تایبەت و تێکەڵ لە سەرتاسەری پارێزگاکانی عێراق.">إضافة إلى عشرات المشاريع الأخرى في القطاعين الخاص والمختلط في مختلف محافظات العراق.</p>
+<p class="proj-more">إضافة إلى عشرات المشاريع الأخرى في القطاعين الخاص والمختلط في مختلف محافظات العراق.</p>
 
+    <p class="proj-more"><a class="more-link" href="elevators-escalators.html#works"><span>اطّلع على أعمال المصاعد المنفّذة في صفحة المصاعد والسلالم الكهربائية</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
   </div>
 </section>
 
 <section class="sec sec-alt" id="photos" aria-labelledby="photosTitle">
   <div class="wrap">
     <div class="sec-head">
-      <h2 id="photosTitle" data-en="From our sites" data-ku="لە شوێنەکانی کارمانەوە">من مواقع العمل</h2>
-      <p class="lead" data-en="Photographs taken on the group’s work sites." data-ku="وێنەگەلێک لە شوێنەکانی کاری گرووپەکە.">صور من مواقع عمل المجموعة.</p>
+      <h2 id="photosTitle">من مواقع العمل</h2>
+      <p class="lead">صور من مواقع عمل المجموعة.</p>
     </div>
     <ul class="gallery">
-      <li><figure><picture><source type="image/webp" srcset="images/site-chiller-room-600.webp 600w, images/site-chiller-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-chiller-room.jpg" width="1000" height="750" alt="شلرات مبرّدة بالماء في غرفة المكائن" data-en-alt="Water-cooled chillers in a plant room" data-ku-alt="چیلەری بە ئاو فێنککراو لە ژووری ئامێرەکاندا" loading="lazy" decoding="async"></picture><figcaption data-en="Chiller room" data-ku="ژووری چیلەر">غرفة شلرات</figcaption></figure></li>
-      <li><figure><picture><source type="image/webp" srcset="images/site-pump-room-600.webp 600w, images/site-pump-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-pump-room.jpg" width="1000" height="750" alt="غرفة مضخات المياه وخزانات التمدد في أحد مواقع العمل" data-en-alt="Water pump room with expansion tanks on one of our sites" data-ku-alt="ژووری پەمپی ئاو لەگەڵ تانکی فراوانبوون لە یەکێک لە شوێنەکانی کارماندا" loading="lazy" decoding="async"></picture><figcaption data-en="Pump room" data-ku="ژووری پەمپ">غرفة مضخات</figcaption></figure></li>
-      <li><figure><picture><source type="image/webp" srcset="images/site-ductwork-600.webp 600w, images/site-ductwork-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-ductwork.jpg" width="1000" height="750" alt="شبكة دكت معلّقة قيد التنفيذ في أحد مواقع العمل" data-en-alt="Suspended ductwork being installed on one of our sites" data-ku-alt="دامەزراندنی دەکتی هەڵواسراو لە یەکێک لە شوێنەکانی کارمان" loading="lazy" decoding="async"></picture><figcaption data-en="Ductwork installation" data-ku="دامەزراندنی دەکت">تنفيذ شبكة الدكت</figcaption></figure></li>
-      <li><figure><picture><source type="image/webp" srcset="images/site-fire-pump-room-600.webp 600w, images/site-fire-pump-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-fire-pump-room.jpg" width="1000" height="750" alt="غرفة مضخات وصمامات نظام إطفاء الحريق مع مقاييس الضغط في أحد مواقع العمل" data-en-alt="Fire pump and valve room with pressure gauges on one of our sites" data-ku-alt="ژووری پەمپ و ڤاڵڤەکانی ئاگر لەگەڵ پێوەرەکانی پەستان لە یەکێک لە شوێنەکانی کارمان" loading="lazy" decoding="async"></picture><figcaption data-en="Fire pump room" data-ku="ژووری پەمپی ئاگر">غرفة مضخات الحريق</figcaption></figure></li>
-      <li><figure><picture><source type="image/webp" srcset="images/site-fire-piping-600.webp 600w, images/site-fire-piping-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-fire-piping.jpg" width="1000" height="750" alt="تمديد مواسير إطفاء الحريق وحواملها على السقف" data-en-alt="Fire protection piping and supports along the ceiling" data-ku-alt="بۆرییەکانی بەرگری لە ئاگر و هەڵگرەکانیان بە درێژایی بنمیچ" loading="lazy" decoding="async"></picture><figcaption data-en="Fire protection piping" data-ku="بۆرییەکانی بەرگری لە ئاگر">شبكة مواسير الإطفاء</figcaption></figure></li>
-      <li><figure><picture><source type="image/webp" srcset="images/site-electrical-panels-600.webp 600w, images/site-electrical-panels-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="images/site-electrical-panels.jpg" width="1000" height="750" alt="لوحات التوزيع والسيطرة الكهربائية وترييات الكيبلات في أحد مواقع العمل" data-en-alt="Distribution and control panels with cable trays on one of our sites" data-ku-alt="تابلۆکانی دابەشکردن و کۆنترۆڵ لەگەڵ سینیی کێبڵەکان لە یەکێک لە شوێنەکانی کارماندا" loading="lazy" decoding="async"></picture><figcaption data-en="Distribution and control panels" data-ku="تابلۆکانی دابەشکردن و کۆنتڕۆڵ">لوحات التوزيع والسيطرة</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-chiller-room-600.webp 600w, /images/site-chiller-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-chiller-room.jpg" width="1000" height="750" alt="شلرات مبرّدة بالماء في غرفة المكائن" loading="lazy" decoding="async"></picture><figcaption>غرفة شلرات</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-pump-room-600.webp 600w, /images/site-pump-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-pump-room.jpg" width="1000" height="750" alt="غرفة مضخات المياه وخزانات التمدد في أحد مواقع العمل" loading="lazy" decoding="async"></picture><figcaption>غرفة مضخات</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-ductwork-600.webp 600w, /images/site-ductwork-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-ductwork.jpg" width="1000" height="750" alt="شبكة دكت معلّقة قيد التنفيذ في أحد مواقع العمل" loading="lazy" decoding="async"></picture><figcaption>تنفيذ شبكة الدكت</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-fire-pump-room-600.webp 600w, /images/site-fire-pump-room-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-fire-pump-room.jpg" width="1000" height="750" alt="غرفة مضخات وصمامات نظام إطفاء الحريق مع مقاييس الضغط في أحد مواقع العمل" loading="lazy" decoding="async"></picture><figcaption>غرفة مضخات الحريق</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-fire-piping-600.webp 600w, /images/site-fire-piping-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-fire-piping.jpg" width="1000" height="750" alt="تمديد مواسير إطفاء الحريق وحواملها على السقف" loading="lazy" decoding="async"></picture><figcaption>شبكة مواسير الإطفاء</figcaption></figure></li>
+      <li><figure><picture><source type="image/webp" srcset="/images/site-electrical-panels-600.webp 600w, /images/site-electrical-panels-1000.webp 1000w" sizes="(max-width: 480px) 100vw, (max-width: 860px) 50vw, 400px"><img src="/images/site-electrical-panels.jpg" width="1000" height="750" alt="لوحات التوزيع والسيطرة الكهربائية وترييات الكيبلات في أحد مواقع العمل" loading="lazy" decoding="async"></picture><figcaption>لوحات التوزيع والسيطرة</figcaption></figure></li>
     </ul>
   </div>
 </section>
@@ -205,18 +216,18 @@
 <section class="cta-band" id="cta" aria-labelledby="ctaTitle">
   <div class="wrap cta-grid">
     <div class="cta-copy">
-      <h2 id="ctaTitle" data-en="Your next project starts with a technical study" data-ku="پڕۆژەی داهاتووت بە لێکۆڵینەوەیەکی تەکنیکی دەست پێدەکات">مشروعك القادم يبدأ بدراسة فنية</h2>
-      <p data-en="Send your project details and our team will review the requirements and come back with a technical and commercial proposal." data-ku="وردەکاری پڕۆژەکەت بنێرە، تیمەکەمان پێداویستییەکان هەڵدەسەنگێنێت و پێشنیارێکی تەکنیکی و بازرگانیت بۆ دەگەڕێنێتەوە.">أرسل تفاصيل مشروعك، ويدرس فريقنا المتطلبات ويقدّم العرض الفني والتجاري المناسب.</p>
+      <h2 id="ctaTitle">مشروعك القادم يبدأ بدراسة فنية</h2>
+      <p>أرسل تفاصيل مشروعك، ويدرس فريقنا المتطلبات ويقدّم العرض الفني والتجاري المناسب.</p>
       <div class="btn-row">
-        <a class="btn btn-light" href="contact.html"><span data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</span></a>
-        <a class="btn btn-ghost-light" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="Message us on WhatsApp" data-ku="لە واتساپ نامەمان بۆ بنێرە">مراسلة عبر واتساب</span></a>
+        <a class="btn btn-light" href="/contact.html"><span>اطلب دراسة فنية أو عرض سعر</span></a>
+        <a class="btn btn-ghost-light" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>مراسلة عبر واتساب</span></a>
       </div>
     </div>
     <dl class="cta-contacts">
-      <div><dt data-en="Iraq" data-ku="عێراق">العراق</dt><dd><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></dd></div>
-      <div><dt data-en="Belgium" data-ku="بەلجیکا">بلجيكا</dt><dd><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></dd></div>
-      <div><dt data-en="Türkiye" data-ku="تورکیا">تركيا</dt><dd><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></dd></div>
-      <div><dt data-en="Email" data-ku="ئیمەیڵ">البريد</dt><dd><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></dd></div>
+      <div><dt>العراق</dt><dd><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></dd></div>
+      <div><dt>بلجيكا</dt><dd><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></dd></div>
+      <div><dt>تركيا</dt><dd><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></dd></div>
+      <div><dt>البريد</dt><dd><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></dd></div>
     </dl>
   </div>
 </section>
@@ -226,60 +237,62 @@
 <footer class="site-footer">
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <img src="images/logo-light.png" width="753" height="120" alt="مجموعة البحراني" data-en-alt="Albahrany Group" data-ku-alt="گرووپی بەحرانی" loading="lazy">
-      <p data-en="Design, installation and maintenance of central cooling, fire protection and building management systems in Iraq since 2002." data-ku="دیزاین و دامەزراندن و چاککاریی سیستەمەکانی فێنککردنەوەی ناوەندی و بەرگری لە ئاگر و بەڕێوەبردنی باڵەخانە لە عێراق لە ساڵی 2002ەوە.">تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات في العراق منذ 2002.</p>
-      <p class="footer-agency" data-en="Exclusive Euroclima agency in Iraq · Authorised Baltimore Aircoil distributor" data-ku="بریکاریی تایبەتی Euroclima لە عێراق · دابەشکەری فەرمیی Baltimore Aircoil">الوكالة الحصرية لشركة Euroclima في العراق · موزّع معتمد لشركة Baltimore Aircoil</p>
+      <img src="/images/logo-light.png" width="753" height="120" alt="مجموعة البحراني" loading="lazy">
+      <p>تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات في العراق منذ 2002.</p>
+      <p class="footer-agency">الوكالة الحصرية لشركة Euroclima في العراق · موزّع معتمد لشركة Baltimore Aircoil</p>
     </div>
 
-    <nav class="footer-col" aria-label="الأنظمة الرئيسية" data-en-label="Main systems" data-ku-label="سیستەمە سەرەکییەکان">
-      <h2 data-en="Main systems" data-ku="سیستەمە سەرەکییەکان">الأنظمة الرئيسية</h2>
+    <nav class="footer-col" aria-label="الأنظمة الرئيسية">
+      <h2>الأنظمة الرئيسية</h2>
       <ul>
-        <li data-sys="hvac"><a href="central-cooling.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Central Cooling &amp; HVAC" data-ku="فێنککردنەوە و ئێرکۆندیشنی ناوەندی">التبريد والتكييف المركزي</span></a></li>
-        <li data-sys="fire"><a href="fire-protection.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Fire Protection" data-ku="بەرگری لە ئاگر">مكافحة الحرائق</span></a></li>
-        <li data-sys="bms"><a href="building-management.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Building Management (BMS)" data-ku="بەڕێوەبردنی باڵەخانە (BMS)">إدارة البنايات (BMS)</span></a></li>
+        <li data-sys="hvac"><a href="/central-cooling.html"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
+        <li data-sys="fire"><a href="/fire-protection.html"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
+        <li data-sys="bms"><a href="/building-management.html"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
       </ul>
-      <h2 class="footer-sub" data-en="Company" data-ku="گرووپ">المجموعة</h2>
+      <h2 class="footer-sub">المجموعة</h2>
       <ul>
-        <li><a href="projects.html" data-en="Projects" data-ku="پڕۆژەکان">المشاريع</a></li>
-        <li><a href="about.html" data-en="About the group" data-ku="دەربارەی گرووپ">عن المجموعة</a></li>
-        <li><a href="services.html" data-en="All services" data-ku="هەموو خزمەتگوزارییەکان">كل الخدمات</a></li>
+        <li><a href="/projects.html">المشاريع</a></li>
+        <li><a href="/about.html">عن المجموعة</a></li>
+        <li><a href="/blog/">المقالات</a></li>
+        <li><a href="/services.html">كل الخدمات</a></li>
       </ul>
     </nav>
 
-    <nav class="footer-col" aria-label="الخدمات التخصصية" data-en-label="Specialist services" data-ku-label="خزمەتگوزارییە پسپۆڕییەکان">
-      <h2 data-en="Specialist services" data-ku="خزمەتگوزارییە پسپۆڕییەکان">خدمات تخصصية</h2>
+    <nav class="footer-col" aria-label="الخدمات التخصصية">
+      <h2>خدمات تخصصية</h2>
       <ul>
-        <li><a href="refrigeration.html" data-en="Industrial &amp; commercial refrigeration" data-ku="فێنککردنەوەی پیشەسازی و بازرگانی">التبريد الصناعي والتجاري</a></li>
-        <li><a href="testing-balancing-commissioning.html" data-en="Testing, balancing &amp; commissioning" data-ku="تاقیکردنەوە و هاوسەنگکردن و خستنەکار">الاختبار والموازنة والتشغيل</a></li>
-        <li><a href="after-sales.html" data-en="After-sales &amp; maintenance" data-ku="خزمەتگوزاری دوای فرۆشتن و چاککاری">ما بعد البيع والصيانة</a></li>
-        <li><a href="energy-efficiency.html" data-en="Energy efficiency" data-ku="کارایی وزە">رفع كفاءة الطاقة</a></li>
-        <li><a href="indoor-air-quality.html" data-en="Indoor air quality (IAQ)" data-ku="کوالیتی هەوای ناوەوە (IAQ)">جودة الهواء الداخلي</a></li>
-        <li><a href="tri-generation.html" data-en="Tri-generation (CCHP)" data-ku="بەرهەمهێنانی سێیانە (CCHP)">التوليد الثلاثي</a></li>
+        <li><a href="/elevators-escalators.html">المصاعد والسلالم الكهربائية</a></li>
+        <li><a href="/refrigeration.html">التبريد الصناعي والتجاري</a></li>
+        <li><a href="/testing-balancing-commissioning.html">الاختبار والموازنة والتشغيل</a></li>
+        <li><a href="/after-sales.html">ما بعد البيع والصيانة</a></li>
+        <li><a href="/energy-efficiency.html">رفع كفاءة الطاقة</a></li>
+        <li><a href="/indoor-air-quality.html">جودة الهواء الداخلي</a></li>
+        <li><a href="/tri-generation.html">التوليد الثلاثي</a></li>
       </ul>
     </nav>
 
     <div class="footer-col">
-      <h2 data-en="Contact" data-ku="پەیوەندی">التواصل</h2>
+      <h2>التواصل</h2>
       <ul class="footer-contact">
-        <li><span class="k" data-en="Iraq" data-ku="عێراق">العراق</span><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></li>
-        <li><span class="k" data-en="Belgium" data-ku="بەلجیکا">بلجيكا</span><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></li>
-        <li><span class="k" data-en="Türkiye" data-ku="تورکیا">تركيا</span><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></li>
-        <li><span class="k" data-en="Email" data-ku="ئیمەیڵ">البريد</span><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></li>
-        <li><span class="k" data-en="Office" data-ku="نووسینگە">المقر</span><span data-en="Baghdad, Iraq" data-ku="بەغدا، عێراق">بغداد، العراق</span></li>
+        <li><span class="k">العراق</span><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></li>
+        <li><span class="k">بلجيكا</span><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></li>
+        <li><span class="k">تركيا</span><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></li>
+        <li><span class="k">البريد</span><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></li>
+        <li><span class="k">المقر</span><span>بغداد، العراق</span></li>
       </ul>
-      <a class="btn btn-ghost-light btn-sm" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="Message us on WhatsApp" data-ku="لە واتساپ نامەمان بۆ بنێرە">مراسلة عبر واتساب</span></a>
+      <a class="btn btn-ghost-light btn-sm" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>مراسلة عبر واتساب</span></a>
     </div>
   </div>
   <div class="wrap footer-bottom">
-    <p><span data-en="© Albahrany Group" data-ku="© گرووپی بەحرانی">© مجموعة البحراني</span> <span class="year" dir="ltr">2026</span></p>
-    <p><a href="contact.html" data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</a></p>
+    <p><span>© مجموعة البحراني</span> <span class="year" dir="ltr">2026</span></p>
+    <p><a href="/contact.html">اطلب دراسة فنية أو عرض سعر</a></p>
   </div>
 </footer>
 
-<aside class="quick-contact" aria-label="تواصل سريع" data-en-label="Quick contact" data-ku-label="پەیوەندیی خێرا">
-  <a class="qc-call" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span data-en="Call us" data-ku="پەیوەندیمان پێوە بکە">اتصل بنا</span></a>
-  <a class="qc-wa" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="WhatsApp" data-ku="واتساپ">واتساب</span></a>
-  <a class="qc-quote" href="contact.html"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span data-en="Quote" data-ku="نرخ">عرض سعر</span></a>
+<aside class="quick-contact" aria-label="تواصل سريع">
+  <a class="qc-call" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>اتصل بنا</span></a>
+  <a class="qc-wa" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>واتساب</span></a>
+  <a class="qc-quote" href="/contact.html"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>عرض سعر</span></a>
 </aside>
 
 <svg class="svg-defs" width="0" height="0" aria-hidden="true">
@@ -297,8 +310,135 @@
   <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></g></symbol>
 </svg>
 
-<script>window.SITE_I18N = {"title": {"ar": "المشاريع المنجزة — مستشفيات ووزارات ومنشآت عامة في العراق | مجموعة البحراني", "en": "Delivered Projects — Hospitals, Ministries and Public Buildings in Iraq | Albahrany Group", "ku": "پڕۆژە جێبەجێکراوەکان — نەخۆشخانە و وەزارەت و باڵەخانە گشتییەکان لە عێراق | گرووپی بەحرانی"}, "desc": {"ar": "مشاريع تبريد مركزي نفّذتها مجموعة البحراني في العراق مع سعة كل منظومة: مستشفى الإمام الصادق 5,000 طن تبريد، ووزارة المالية 1,500 طن تبريد، ومخازن أدوية كيماديا، ومول الواحة، وغيرها.", "en": "Central cooling projects delivered by Albahrany Group in Iraq, with each plant’s capacity: Imam Al-Sadiq Hospital 5,000 TR, Ministry of Finance 1,500 TR, Kimadia warehouses, Al-Waha Mall and more.", "ku": "پڕۆژەکانی فێنککردنەوەی ناوەندی کە گرووپی بەحرانی لە عێراق جێبەجێی کردوون، لەگەڵ توانای هەر سیستەمێک: نەخۆشخانەی ئیمام سادق 5,000 TR، وەزارەتی دارایی 1,500 TR، کۆگاکانی کیمادیا، مۆڵی واحە و هیتر."}};</script>
-<script src="assets/site.js?v=20261125" defer></script>
+<template id="requestTpl">
+  <dialog class="req-dialog" aria-labelledby="requestTitle">
+    <div class="req-dialog-in">
+      <button class="req-close" type="button" data-close aria-label="إغلاق النموذج"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg></button>
+<div class="req-wrap" data-request-root>
+  <form class="req-form" id="requestForm" novalidate aria-labelledby="requestTitle">
+    <h2 id="requestTitle" class="req-title">طلب دراسة أو مشروع أو عرض سعر</h2>
+    <p class="form-intro">أخبرنا عن مشروعك. يمكنك اختيار أكثر من خدمة في الطلب نفسه.</p>
+
+    <p class="form-status" id="rqStatus" role="alert" hidden></p>
+    <p class="note">الحقول المعلّمة بـ * مطلوبة.</p>
+
+    <div class="form-grid">
+      <div class="field full">
+        <label for="rqType"><span>نوع الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <select id="rqType" name="type" aria-required="true" aria-describedby="rqTypeErr">
+<option value="">اختر…</option>
+<option value="study">طلب دراسة فنية</option>
+<option value="project">طلب مشروع</option>
+<option value="quote">طلب عرض سعر</option>
+<option value="consultation">استشارة هندسية</option>
+<option value="inquiry">استفسار عام</option>
+        </select>
+        <p class="field-error" id="rqTypeErr" hidden></p>
+      </div>
+
+      <fieldset class="field full svc-field" id="rqServices" aria-describedby="rqServicesHint rqServicesErr">
+        <legend><span>الخدمة أو الخدمات المطلوبة</span><span class="req" aria-hidden="true">*</span></legend>
+        <span class="hint" id="rqServicesHint">اختر خدمة أو أكثر.</span>
+        <ul class="svc-list">
+<li><label class="chk"><input type="checkbox" name="services" value="hvac"><span>التبريد والتكييف المركزي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="fire"><span>مكافحة الحرائق</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="bms"><span>إدارة البنايات (BMS)</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="elevators"><span>المصاعد والسلالم الكهربائية</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="refrigeration"><span>التبريد الصناعي والتجاري</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="tab"><span>الاختبار والموازنة والتشغيل</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="after-sales"><span>ما بعد البيع والصيانة</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="energy"><span>رفع كفاءة الطاقة</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="iaq"><span>جودة الهواء الداخلي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="trigen"><span>التوليد الثلاثي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="other"><span>خدمة أخرى أو غير محددة</span></label></li>
+        </ul>
+        <p class="field-error" id="rqServicesErr" hidden></p>
+      </fieldset>
+
+      <div class="field">
+        <label for="rqName"><span>الاسم أو اسم الجهة</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqName" name="name" type="text" autocomplete="name" maxlength="120" aria-required="true" aria-describedby="rqNameErr">
+        <p class="field-error" id="rqNameErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqPhone"><span>رقم الهاتف أو واتساب</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" class="ltr-input" dir="ltr" aria-required="true" aria-describedby="rqPhoneErr">
+        <p class="field-error" id="rqPhoneErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqEmail"><span>البريد الإلكتروني</span><span class="opt">(اختياري)</span></label>
+        <input id="rqEmail" name="email" type="email" inputmode="email" autocomplete="email" maxlength="160" class="ltr-input" dir="ltr" aria-describedby="rqEmailErr">
+        <p class="field-error" id="rqEmailErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqLocation"><span>موقع المشروع</span><span class="opt">(اختياري)</span></label>
+        <input id="rqLocation" name="location" type="text" autocomplete="address-level1" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqTitle"><span>عنوان المشروع أو الطلب</span><span class="opt">(اختياري)</span></label>
+        <input id="rqTitle" name="title" type="text" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqDetails"><span>تفاصيل الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <span class="hint" id="rqDetailsHint">مثلاً: نوع البناية، والمساحة أو الحمل التقريبي، وعدد الطوابق، وهل تتوفر مخططات أو جدول كميات.</span>
+        <textarea id="rqDetails" name="details" rows="5" maxlength="5000" aria-required="true" aria-describedby="rqDetailsHint rqDetailsErr"></textarea>
+        <p class="field-error" id="rqDetailsErr" hidden></p>
+      </div>
+      <div class="field full">
+        <label for="rqFiles"><span>المخططات أو الصور أو المستندات</span><span class="opt">(اختياري)</span></label>
+        <span class="hint" id="rqFilesHint">حتى 5 ملفات، بحد أقصى 10 ميغابايت للملف: PDF أو JPG أو PNG أو WebP أو DWG أو DXF أو Word أو Excel.</span>
+        <input id="rqFiles" name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dwg,.dxf,.doc,.docx,.xls,.xlsx" aria-describedby="rqFilesHint rqFilesErr">
+        <ul class="file-list" id="rqFileList" aria-live="polite"></ul>
+        <p class="field-error" id="rqFilesErr" hidden></p>
+      </div>
+      <div class="hp" aria-hidden="true">
+        <label for="rqWebsite">Website</label>
+        <input id="rqWebsite" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="field full turnstile" id="rqTurnstile"></div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit" id="rqSubmit"><span>أرسل الطلب</span></button>
+      <p class="form-privacy">يُحفظ طلبك ومرفقاتك لدى مجموعة البحراني، وتُستخدم للرد عليك فقط.</p>
+    </div>
+    <p class="form-progress" id="rqProgress" role="status" aria-live="polite"></p>
+  </form>
+
+  <div class="result" id="rqResult" tabindex="-1" hidden>
+    <div class="result-head" data-state="sent">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg>
+      <div>
+        <h2>تم استلام طلبك</h2>
+        <p><span>رقمك المرجعي:</span> <strong class="ref" id="rqRef" dir="ltr"></strong></p>
+        <p>احتفظ بهذا الرقم. سيدرس فريقنا المتطلبات ويتواصل معك.</p>
+      </div>
+    </div>
+    <div class="result-head" data-state="failed" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6M15 9l-6 6"/></g></svg>
+      <div>
+        <h2>لم يُحفظ طلبك</h2>
+        <p id="rqFailMsg">لم يصلنا شيء. حاول مرة أخرى، أو أرسل النص أدناه بنفسك عبر واتساب أو البريد الإلكتروني (المرفقات لا تُرسَل بهذه الطريقة).</p>
+      </div>
+    </div>
+    <label class="visually-hidden" for="rqPreview">نص طلبك</label>
+    <textarea class="result-preview" id="rqPreview" readonly data-state="failed" hidden></textarea>
+    <div class="result-actions">
+      <button class="btn btn-primary" id="rqRetry" type="button" data-state="failed"><span>حاول مرة أخرى</span></button>
+      <a class="btn wa-btn" id="rqWa" href="https://wa.me/9647734114077" target="_blank" rel="noopener" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>أرسل عبر واتساب</span></a>
+      <a class="btn btn-secondary" id="rqMail" href="mailto:Mahmood@albahranygroup.com" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span>أرسل بالبريد الإلكتروني</span></a>
+      <button class="btn btn-secondary" id="rqNew" type="button" data-state="sent"><span>طلب جديد</span></button>
+      <button class="btn btn-secondary" id="rqDone" type="button" data-state="sent" data-close><span>إغلاق</span></button>
+    </div>
+  </div>
+</div>
+
+      <p class="req-alt"><span>تفضّل التواصل المباشر؟</span> <a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a> · <a href="https://wa.me/9647734114077" target="_blank" rel="noopener">واتساب</a></p>
+    </div>
+  </dialog>
+</template>
+
+<script src="/assets/site.js?v=056771fb4f" defer></script>
 
 </body>
 </html>

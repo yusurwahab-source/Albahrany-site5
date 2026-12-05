@@ -1,0 +1,7 @@
+[
+  {"key": "study", "ar": "طلب دراسة فنية", "en": "Technical study"},
+  {"key": "project", "ar": "طلب مشروع", "en": "Project request"},
+  {"key": "quote", "ar": "طلب عرض سعر", "en": "Quotation"},
+  {"key": "consultation", "ar": "استشارة هندسية", "en": "Engineering consultation"},
+  {"key": "inquiry", "ar": "استفسار عام", "en": "General inquiry"}
+]

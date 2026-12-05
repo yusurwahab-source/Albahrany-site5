@@ -1,0 +1,156 @@
+{
+ "services": [
+  {
+   "key": "hvac",
+   "page": "central-cooling.html",
+   "category": null,
+   "name": {
+    "ar": "التبريد والتكييف المركزي",
+    "en": "Central Cooling & HVAC",
+    "ku": "فێنککردنەوە و ئێرکۆندیشنی ناوەندی"
+   }
+  },
+  {
+   "key": "fire",
+   "page": "fire-protection.html",
+   "category": null,
+   "name": {
+    "ar": "مكافحة الحرائق",
+    "en": "Fire Protection",
+    "ku": "بەرگری لە ئاگر"
+   }
+  },
+  {
+   "key": "bms",
+   "page": "building-management.html",
+   "category": null,
+   "name": {
+    "ar": "إدارة البنايات (BMS)",
+    "en": "Building Management (BMS)",
+    "ku": "بەڕێوەبردنی باڵەخانە (BMS)"
+   }
+  },
+  {
+   "key": "elevators",
+   "page": "elevators-escalators.html",
+   "category": null,
+   "name": {
+    "ar": "المصاعد والسلالم الكهربائية",
+    "en": "Elevators & escalators",
+    "ku": "ئاسانسۆر و پلیکانەی کارەبایی"
+   }
+  },
+  {
+   "key": "refrigeration",
+   "page": "refrigeration.html",
+   "category": null,
+   "name": {
+    "ar": "التبريد الصناعي والتجاري",
+    "en": "Industrial & commercial refrigeration",
+    "ku": "فێنککردنەوەی پیشەسازی و بازرگانی"
+   }
+  },
+  {
+   "key": "tab",
+   "page": "testing-balancing-commissioning.html",
+   "category": null,
+   "name": {
+    "ar": "الاختبار والموازنة والتشغيل",
+    "en": "Testing, balancing & commissioning",
+    "ku": "تاقیکردنەوە و هاوسەنگکردن و خستنەکار"
+   }
+  },
+  {
+   "key": "after-sales",
+   "page": "after-sales.html",
+   "category": null,
+   "name": {
+    "ar": "ما بعد البيع والصيانة",
+    "en": "After-sales & maintenance",
+    "ku": "خزمەتگوزاری دوای فرۆشتن و چاککاری"
+   }
+  },
+  {
+   "key": "energy",
+   "page": "energy-efficiency.html",
+   "category": null,
+   "name": {
+    "ar": "رفع كفاءة الطاقة",
+    "en": "Energy efficiency",
+    "ku": "کارایی وزە"
+   }
+  },
+  {
+   "key": "iaq",
+   "page": "indoor-air-quality.html",
+   "category": null,
+   "name": {
+    "ar": "جودة الهواء الداخلي",
+    "en": "Indoor air quality (IAQ)",
+    "ku": "کوالیتی هەوای ناوەوە (IAQ)"
+   }
+  },
+  {
+   "key": "trigen",
+   "page": "tri-generation.html",
+   "category": null,
+   "name": {
+    "ar": "التوليد الثلاثي",
+    "en": "Tri-generation (CCHP)",
+    "ku": "بەرهەمهێنانی سێیانە (CCHP)"
+   }
+  },
+  {
+   "key": "other",
+   "page": null,
+   "category": null,
+   "name": {
+    "ar": "خدمة أخرى أو غير محددة",
+    "en": "Other or not sure yet",
+    "ku": "شتێکی تر یان هێشتا دڵنیا نیم"
+   }
+  }
+ ],
+ "types": [
+  {
+   "key": "study",
+   "name": {
+    "ar": "طلب دراسة فنية",
+    "en": "Technical study",
+    "ku": "لێکۆڵینەوەی تەکنیکی"
+   }
+  },
+  {
+   "key": "project",
+   "name": {
+    "ar": "طلب مشروع",
+    "en": "Project request",
+    "ku": "داوای پڕۆژە"
+   }
+  },
+  {
+   "key": "quote",
+   "name": {
+    "ar": "طلب عرض سعر",
+    "en": "Quotation",
+    "ku": "پێشنیاری نرخ"
+   }
+  },
+  {
+   "key": "consultation",
+   "name": {
+    "ar": "استشارة هندسية",
+    "en": "Engineering consultation",
+    "ku": "ڕاوێژی ئەندازیاری"
+   }
+  },
+  {
+   "key": "inquiry",
+   "name": {
+    "ar": "استفسار عام",
+    "en": "General inquiry",
+    "ku": "پرسیاری گشتی"
+   }
+  }
+ ]
+}

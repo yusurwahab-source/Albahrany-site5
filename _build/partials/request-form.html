@@ -1,0 +1,103 @@
+<div class="req-wrap" data-request-root>
+  <form class="req-form" id="requestForm" novalidate aria-labelledby="requestTitle">
+    <h2 id="requestTitle" class="req-title" data-en="Request a study, project or quotation">طلب دراسة أو مشروع أو عرض سعر</h2>
+    <p class="form-intro" data-en="Tell us about your project. You can choose more than one service in the same request.">أخبرنا عن مشروعك. يمكنك اختيار أكثر من خدمة في الطلب نفسه.</p>
+
+    <p class="form-status" id="rqStatus" role="alert" hidden></p>
+    <p class="note" data-en="Fields marked * are required.">الحقول المعلّمة بـ * مطلوبة.</p>
+
+    <div class="form-grid">
+      <div class="field full">
+        <label for="rqType"><span data-en="Request type">نوع الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <select id="rqType" name="type" aria-required="true" aria-describedby="rqTypeErr">
+<!--include:request-types-->
+        </select>
+        <p class="field-error" id="rqTypeErr" hidden></p>
+      </div>
+
+      <fieldset class="field full svc-field" id="rqServices" aria-describedby="rqServicesHint rqServicesErr">
+        <legend><span data-en="Service or services required">الخدمة أو الخدمات المطلوبة</span><span class="req" aria-hidden="true">*</span></legend>
+        <span class="hint" id="rqServicesHint" data-en="Choose one or more.">اختر خدمة أو أكثر.</span>
+        <ul class="svc-list">
+<!--include:request-services-->
+        </ul>
+        <p class="field-error" id="rqServicesErr" hidden></p>
+      </fieldset>
+
+      <div class="field">
+        <label for="rqName"><span data-en="Name or company">الاسم أو اسم الجهة</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqName" name="name" type="text" autocomplete="name" maxlength="120" aria-required="true" aria-describedby="rqNameErr">
+        <p class="field-error" id="rqNameErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqPhone"><span data-en="Phone or WhatsApp">رقم الهاتف أو واتساب</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" class="ltr-input" dir="ltr" aria-required="true" aria-describedby="rqPhoneErr">
+        <p class="field-error" id="rqPhoneErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqEmail"><span data-en="Email">البريد الإلكتروني</span><span class="opt" data-en="(optional)">(اختياري)</span></label>
+        <input id="rqEmail" name="email" type="email" inputmode="email" autocomplete="email" maxlength="160" class="ltr-input" dir="ltr" aria-describedby="rqEmailErr">
+        <p class="field-error" id="rqEmailErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqLocation"><span data-en="Project location">موقع المشروع</span><span class="opt" data-en="(optional)">(اختياري)</span></label>
+        <input id="rqLocation" name="location" type="text" autocomplete="address-level1" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqTitle"><span data-en="Project or request title">عنوان المشروع أو الطلب</span><span class="opt" data-en="(optional)">(اختياري)</span></label>
+        <input id="rqTitle" name="title" type="text" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqDetails"><span data-en="Details">تفاصيل الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <span class="hint" id="rqDetailsHint" data-en="For example: building type, area or approximate load, number of floors, and whether drawings or a BOQ are available.">مثلاً: نوع البناية، والمساحة أو الحمل التقريبي، وعدد الطوابق، وهل تتوفر مخططات أو جدول كميات.</span>
+        <textarea id="rqDetails" name="details" rows="5" maxlength="5000" aria-required="true" aria-describedby="rqDetailsHint rqDetailsErr"></textarea>
+        <p class="field-error" id="rqDetailsErr" hidden></p>
+      </div>
+      <div class="field full">
+        <label for="rqFiles"><span data-en="Drawings, photos or documents">المخططات أو الصور أو المستندات</span><span class="opt" data-en="(optional)">(اختياري)</span></label>
+        <span class="hint" id="rqFilesHint" data-en="Up to 5 files, 10 MB each: PDF, JPG, PNG, WebP, DWG, DXF, Word or Excel.">حتى 5 ملفات، بحد أقصى 10 ميغابايت للملف: PDF أو JPG أو PNG أو WebP أو DWG أو DXF أو Word أو Excel.</span>
+        <input id="rqFiles" name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dwg,.dxf,.doc,.docx,.xls,.xlsx" aria-describedby="rqFilesHint rqFilesErr">
+        <ul class="file-list" id="rqFileList" aria-live="polite"></ul>
+        <p class="field-error" id="rqFilesErr" hidden></p>
+      </div>
+      <div class="hp" aria-hidden="true">
+        <label for="rqWebsite">Website</label>
+        <input id="rqWebsite" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="field full turnstile" id="rqTurnstile"></div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit" id="rqSubmit"><span data-en="Send request">أرسل الطلب</span></button>
+      <p class="form-privacy" data-en="Your request and files are kept by Albahrany Group and used only to reply to you.">يُحفظ طلبك ومرفقاتك لدى مجموعة البحراني، وتُستخدم للرد عليك فقط.</p>
+    </div>
+    <p class="form-progress" id="rqProgress" role="status" aria-live="polite"></p>
+  </form>
+
+  <div class="result" id="rqResult" tabindex="-1" hidden>
+    <div class="result-head" data-state="sent">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg>
+      <div>
+        <h2 data-en="We have received your request">تم استلام طلبك</h2>
+        <p><span data-en="Your reference number:">رقمك المرجعي:</span> <strong class="ref" id="rqRef" dir="ltr"></strong></p>
+        <p data-en="Keep this number. Our team will review the requirements and contact you.">احتفظ بهذا الرقم. سيدرس فريقنا المتطلبات ويتواصل معك.</p>
+      </div>
+    </div>
+    <div class="result-head" data-state="failed" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6M15 9l-6 6"/></g></svg>
+      <div>
+        <h2 data-en="Your request was not saved">لم يُحفظ طلبك</h2>
+        <p id="rqFailMsg" data-en="Nothing reached us. Please try again, or send the text below yourself by WhatsApp or email (attachments are not included).">لم يصلنا شيء. حاول مرة أخرى، أو أرسل النص أدناه بنفسك عبر واتساب أو البريد الإلكتروني (المرفقات لا تُرسَل بهذه الطريقة).</p>
+      </div>
+    </div>
+    <label class="visually-hidden" for="rqPreview" data-en="Your request text">نص طلبك</label>
+    <textarea class="result-preview" id="rqPreview" readonly data-state="failed" hidden></textarea>
+    <div class="result-actions">
+      <button class="btn btn-primary" id="rqRetry" type="button" data-state="failed"><span data-en="Try again">حاول مرة أخرى</span></button>
+      <a class="btn wa-btn" id="rqWa" href="https://wa.me/9647734114077" target="_blank" rel="noopener" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="Send via WhatsApp">أرسل عبر واتساب</span></a>
+      <a class="btn btn-secondary" id="rqMail" href="mailto:Mahmood@albahranygroup.com" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span data-en="Send by email">أرسل بالبريد الإلكتروني</span></a>
+      <button class="btn btn-secondary" id="rqNew" type="button" data-state="sent"><span data-en="New request">طلب جديد</span></button>
+      <button class="btn btn-secondary" id="rqDone" type="button" data-state="sent" data-close><span data-en="Close">إغلاق</span></button>
+    </div>
+  </div>
+</div>

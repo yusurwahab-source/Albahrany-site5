@@ -31,10 +31,14 @@ Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
   reusable policy "Albahrany admin (owner)". Login method: the account's existing identity provider.
 - Staging URL: `https://albahrany-website-staging.yusur-wahab.workers.dev` (separate data, no Turnstile).
 - Check what is live: `npx wrangler deployments list` (production) and `--env staging`.
-- **Open at go-live:** `TURNSTILE_SECRET` was not yet set in production. Until it is, the server refuses every
-  form request (403) and the form shows its fallback (send by WhatsApp or email); nothing is saved. Set it with
-  `npx wrangler secret put TURNSTILE_SECRET --env=""` (value: the Secret key of the Turnstile widget
-  `albahrany-website`), then send one test request and delete it in the dashboard.
+- All five production secrets are set (`TURNSTILE_SECRET` on 2026-12-05). A live request with a PDF
+  (`AB-2026-0001`) was saved, downloaded from the dashboard (`private, no-store`; no public URL) and then
+  deleted with its R2 object, so the first real request is `AB-2026-0002`. The audit log keeps the test entries.
+- Without a Turnstile token (or without the secret) the server refuses the request (403) and the form shows
+  its fallback (send by WhatsApp or email); nothing is saved.
+- There is no delete button for requests in the dashboard. To remove one (for example a test), delete its R2
+  objects (`npx wrangler r2 object delete albahrany-private-files/<r2_key> --remote`, keys in `request_files`),
+  then its rows in `request_notes`, `request_files` and `requests`.
 
 ## Release (every future change)
 

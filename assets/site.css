@@ -892,6 +892,10 @@ body:not([class*="theme-"]) .page-head::after { display: none; }
 .gallery figcaption { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--muted); }
 @media (max-width: 1023px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 479px) { .gallery { grid-template-columns: 1fr; } }
+/* portrait photos (elevators page): four across, two on smaller screens */
+.gallery-tall img { aspect-ratio: 3 / 4; }
+@media (min-width: 1024px) { .gallery-tall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 479px) { .gallery-tall { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* stats on about */
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; margin: 0; }

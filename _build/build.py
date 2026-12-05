@@ -419,8 +419,9 @@ def head_tags(lang, url, title, desc, alternates, og_img=None, og_w=None, og_h=N
     return "\n".join(head)
 
 
-def chrome(layout, lang, nav=None, navgroup=None, body_class="", service="", outs=()):
-    """The shared layout for one language, with <!--head-->, <!--main--> and {{alt_*}} still open."""
+def chrome(layout, lang, nav=None, navgroup=None, body_class=None, service=None, outs=()):
+    """The shared layout for one language, with <!--head-->, <!--main--> and {{alt_*}} still open
+    (and <!--body-class--> / <!--body-service--> too, unless given)."""
     page = include(layout.replace("<!--request-template-->", "<!--include:request-template-->"))
     variables = {"base": "/", "home": "/", "v": VERSION, "head_script": HEAD_SCRIPT}
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: variables.get(m.group(1), m.group(0)), page)
@@ -428,8 +429,10 @@ def chrome(layout, lang, nav=None, navgroup=None, body_class="", service="", out
         page = page.replace('data-nav="%s"' % nav, 'data-nav="%s" aria-current="page"' % nav)
     if navgroup:
         page = page.replace('data-navgroup="%s"' % navgroup, 'data-navgroup="%s" data-current="true"' % navgroup)
-    page = page.replace("<!--body-class-->", esc(body_class))
-    page = page.replace("<!--body-service-->", esc(service))
+    if body_class is not None:
+        page = page.replace("<!--body-class-->", esc(body_class))
+    if service is not None:
+        page = page.replace("<!--body-service-->", esc(service))
     return page
 
 
@@ -574,7 +577,7 @@ def write_worker_data(layout, outs, static_urls, csp):
     """Data and page shells for the worker (blog, sitemap, request API)."""
     shells = {}
     for lang in LANGS:
-        page = chrome(layout, lang, nav="blog", body_class="<!--body-class-->", outs=outs)
+        page = chrome(layout, lang, nav="blog", outs=outs)
         page = add_kurdish(page)
         page = localize(page, lang)
         page = rewrite_links(page, lang, outs)

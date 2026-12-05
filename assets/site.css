@@ -2,9 +2,9 @@
    Albahrany Group — site styles
    Arabic-first (RTL) with English (LTR) and Kurdish Sorani (RTL).
    Logical properties throughout.
-   System colour coding: HVAC = blue, Fire = red, BMS = green.
+   Division colour coding: HVAC = blue, Fire = red, BMS = green, Elevators = bronze.
    Direction: "precise cool" — navy is the structure, icy blue is the brand light,
-   and the three system colours are signals, never decoration.
+   and the four division colours are signals, never decoration.
    Every colour, size, space and duration comes from the tokens in :root.
    Breakpoints: 479 / 767 / 1023 / 1279 (max-width).
    ========================================================================== */
@@ -43,10 +43,12 @@
   --on-dark-2: #AEBFCC;
   --on-dark-line: rgba(255, 255, 255, .14);
 
-  /* system colours: signals only (HVAC blue, fire red, BMS green) */
+  /* division colours: signals only (HVAC blue, fire red, BMS green, elevators bronze).
+     The bronze is #B38A45 deepened to #866628 so text in it keeps 4.5:1 on white; the bright tone is for navy. */
   --hvac: #0A6A8A;  --hvac-tint: #E5F1F5;  --hvac-bright: #59BEDB;
   --fire: #B42318;  --fire-tint: #FBECEA;  --fire-bright: #F0806F;
   --bms:  #12704A;  --bms-tint:  #E4F2EB;  --bms-bright:  #5CC795;
+  --elev: #866628;  --elev-tint: #F6F0E4;  --elev-bright: #D4AE6A;
 
   --accent: var(--navy-700);
   --accent-tint: var(--bg-2);
@@ -128,6 +130,7 @@ html[lang="en"] { --lh-body: 1.6; --lh-snug: 1.5; --lh-head: 1.15; }
 body.theme-hvac, [data-sys="hvac"] { --accent: var(--hvac); --accent-tint: var(--hvac-tint); --accent-bright: var(--hvac-bright); }
 body.theme-fire, [data-sys="fire"] { --accent: var(--fire); --accent-tint: var(--fire-tint); --accent-bright: var(--fire-bright); }
 body.theme-bms,  [data-sys="bms"]  { --accent: var(--bms);  --accent-tint: var(--bms-tint);  --accent-bright: var(--bms-bright); }
+body.theme-elevators, [data-sys="elevators"] { --accent: var(--elev); --accent-tint: var(--elev-tint); --accent-bright: var(--elev-bright); }
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -243,13 +246,15 @@ html[lang="en"] .eyebrow { font-variant-numeric: tabular-nums; font-size: var(--
 .header-in { display: flex; align-items: center; gap: var(--sp-5); min-height: var(--header-h); }
 .brand { flex: none; display: block; }
 .brand img { height: 32px; width: auto; }
-.sys-rule { display: grid; grid-template-columns: repeat(3, 1fr); height: 2px; }
+.sys-rule { display: grid; grid-template-columns: repeat(4, 1fr); height: 2px; }
 .sys-rule span:nth-child(1) { background: var(--hvac); }
 .sys-rule span:nth-child(2) { background: var(--fire); }
 .sys-rule span:nth-child(3) { background: var(--bms); }
+.sys-rule span:nth-child(4) { background: var(--elev); }
 body.theme-hvac .sys-rule span:not(:nth-child(1)),
 body.theme-fire .sys-rule span:not(:nth-child(2)),
-body.theme-bms .sys-rule span:not(:nth-child(3)) { opacity: .18; }
+body.theme-bms .sys-rule span:not(:nth-child(3)),
+body.theme-elevators .sys-rule span:not(:nth-child(4)) { opacity: .18; }
 
 .nav { margin-inline-start: auto; }
 .nav-list { list-style: none; display: flex; align-items: center; gap: 2px; }
@@ -326,10 +331,17 @@ html:not(.js) .lang { display: none; }
 .menu-btn[aria-expanded="true"] .menu-bars::after { transform: translateY(-6px) rotate(-45deg); }
 
 @media (min-width: 1280px) {
-  .header-in { gap: var(--sp-4); }
-  .brand img { height: 30px; }
-  .nav-list > li > a, .nav-more-btn { padding-inline: .5em; font-size: var(--fs-xs); gap: .4em; }
-  .nav-list > li > a::after, .nav-more-btn::after { inset-inline: .5em; }
+  .header-in { gap: var(--sp-3); }
+  .brand img { height: 28px; }
+  .nav-list > li { flex: none; }
+  .nav-list > li > a, .nav-more-btn { padding-inline: .42em; font-size: var(--fs-xs); gap: .4em; }
+  .nav-list > li > a::after, .nav-more-btn::after { inset-inline: .42em; }
+  /* four divisions plus the rest on one row: long names take two balanced lines instead of a smaller font */
+  .nav-list > .nav-sys > a, .nav-more-btn { white-space: normal; line-height: 1.25; text-wrap: balance; padding-block: .3em; }
+  .nav-list > .nav-sys > a { max-inline-size: 9em; }
+  html[lang="en"] .nav-list > .nav-sys:not([data-sys="hvac"]) > a { max-inline-size: 8em; }
+  html[lang="ckb"] .nav-list > .nav-sys[data-sys="hvac"] > a { max-inline-size: 10.5em; }
+  .nav-more-btn { max-inline-size: 6em; text-align: start; }
   .header-actions { gap: var(--sp-2); }
   .header-cta { padding-inline: .85em; }
 }
@@ -442,7 +454,7 @@ html[lang="en"] .hero h1 { max-width: 20ch; }
 
 .hero-sys {
   --hs-text: var(--bg); --hs-muted: var(--on-dark-2); --hs-line: var(--on-dark-line); --hs-hover: var(--white-a1);
-  list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hs-line);
+  list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--hs-line);
 }
 /* the system colour is set per item ([data-sys] on the li), so the mark is resolved there, not on the list */
 .hero-sys li { --hs-mark: var(--accent-bright); }
@@ -506,8 +518,8 @@ html[lang="en"] .hero h1 { max-width: 20ch; }
   .facts > div:nth-child(odd) { padding-inline-start: 0; }
 }
 
-/* ---------- three system cards ---------- */
-.sys-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(var(--sp-4), 2vw, var(--sp-6)); }
+/* ---------- four division cards: four across on wide screens, 2 × 2 below 1280px ---------- */
+.sys-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(var(--sp-4), 2vw, var(--sp-6)); }
 .sys-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; transition: border-color var(--dur-1); }
 .sys-card::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 3px; background: var(--accent); z-index: 1; }
 .sys-card picture { overflow: hidden; background: var(--bg-3); }
@@ -522,6 +534,11 @@ html[lang="en"] .hero h1 { max-width: 20ch; }
 .sys-card:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .sys-card h3 a:focus-visible { outline: none; }
 .sys-card .more-link { margin-top: auto; padding-top: var(--sp-4); color: var(--accent); }
+.sys-card[data-sys="elevators"] picture img { object-position: 50% 22%; } /* portrait photograph: keep the lit cabin in frame */
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .sys-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sys-card picture img { aspect-ratio: 2 / 1; }
+}
 .ticks { list-style: none; display: grid; gap: var(--sp-2); margin: 2px 0 0; font-size: var(--fs-sm); }
 .ticks li { display: flex; gap: .65em; align-items: baseline; }
 .ticks li::before { content: ""; width: 6px; height: 6px; background: var(--accent); flex: none; transform: translateY(-.18em); }
@@ -663,7 +680,11 @@ html[lang="en"] .schedule thead th { font-variant-numeric: tabular-nums; font-si
 .sub-brand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-block: var(--sp-5); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); border-radius: var(--r-lg); background: var(--surface); }
 .sub-brand-name { margin: 0; font-weight: var(--fw-strong); color: var(--ink); line-height: var(--lh-head); }
 .sub-brand-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
-.sub-brand img { block-size: 48px; inline-size: auto; }
+.sub-brand picture { flex: none; display: block; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.sub-brand img { display: block; block-size: 92px; inline-size: auto; }
+.sub-brand-text { display: grid; gap: var(--sp-1); min-width: 0; }
+.sub-brand-name { font-size: var(--fs-lg); }
+@media (max-width: 479px) { .sub-brand img { block-size: 72px; } .sub-brand { padding: var(--sp-4); } .sub-brand-name { font-size: var(--fs-md); } }
 
 /* ---------- articles (blog pages are rendered by the worker) ---------- */
 .post-list { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); }
@@ -1110,7 +1131,7 @@ html.i18n-wait body { visibility: hidden; }
 .req-dialog { width: min(760px, calc(100vw - 2 * var(--sp-4))); max-height: calc(100dvh - 2 * var(--sp-4)); margin: auto; padding: 0; border: 0; border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
 .req-dialog::backdrop { background: var(--navy-a4); }
 .req-dialog-in { position: relative; max-height: calc(100dvh - 2 * var(--sp-4)); overflow-y: auto; overscroll-behavior: contain; padding: clamp(var(--sp-5), 3vw, var(--sp-7)); }
-.req-dialog-in::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--hvac) 0 33.33%, var(--fire) 0 66.66%, var(--bms) 0); }
+.req-dialog-in::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--hvac) 0 25%, var(--fire) 0 50%, var(--bms) 0 75%, var(--elev) 0); }
 .req-dialog .req-title { padding-inline-end: var(--sp-7); }
 .req-close { position: absolute; top: var(--sp-4); inset-inline-end: var(--sp-4); width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; z-index: 1; }
 .req-close:hover { border-color: var(--ink); }

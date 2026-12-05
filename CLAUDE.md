@@ -1,10 +1,11 @@
 # Albahrany Group website
 
-Marketing website for Albahrany Group (مجموعة البحراني), a building-services company in Iraq. Its three main service areas, which the site is built around, are:
+Marketing website for Albahrany Group (مجموعة البحراني), a building-services company in Iraq. Its four main divisions, which the site is built around, are:
 
 1. Central cooling & HVAC (`central-cooling.html`), colour-coded blue.
 2. Fire protection & suppression (`fire-protection.html`), colour-coded red.
 3. Building management systems, BMS (`building-management.html`), colour-coded green. Call it "Building Management" or "Building Management Systems (BMS)". Never call it "data management".
+4. Elevators & escalators (`elevators-escalators.html`), colour-coded bronze (`--elev`). Delivered by «سما الأبراج الهندسي للمصاعد والسلالم», one of the group's companies: its name and original logo (`images/sama-alabraj-logo.jpg`, from the owner's company profile) appear on the elevators page only.
 
 Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and tri-generation. Public domain: `albahranygroup.com` (see `CNAME`).
 

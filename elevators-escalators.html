@@ -45,12 +45,6 @@
         {
           "@type": "ListItem",
           "position": 2,
-          "name": "الخدمات",
-          "item": "https://albahranygroup.com/services.html"
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
           "name": "المصاعد والسلالم الكهربائية",
           "item": "https://albahranygroup.com/elevators-escalators.html"
         }
@@ -70,6 +64,7 @@
         "@type": "Organization",
         "@id": "https://albahranygroup.com/elevators-escalators.html#sama-alabraj",
         "name": "سما الأبراج الهندسي للمصاعد والسلالم",
+        "logo": "https://albahranygroup.com/images/sama-alabraj-logo.jpg",
         "parentOrganization": {
           "@id": "https://albahranygroup.com/#organization",
           "@type": [
@@ -92,9 +87,9 @@
 <meta name="theme-color" content="#0B2236">
 <link rel="preload" href="/assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=99b88d547a">
+<link rel="stylesheet" href="/assets/site.css?v=b68ae1641e">
 </head>
-<body class="" data-service="elevators">
+<body class="theme-elevators" data-service="elevators">
 
 <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 
@@ -117,12 +112,12 @@
       <ul class="nav-list">
         <li class="nav-sys" data-sys="hvac"><a href="/central-cooling.html" data-nav="hvac"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
         <li class="nav-sys" data-sys="fire"><a href="/fire-protection.html" data-nav="fire"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
-        <li class="nav-sys" data-sys="bms"><a href="/building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
-        <li class="nav-more" data-navgroup="specialist" data-current="true">
+        <li class="nav-sys" data-sys="bms"><a href="/building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات</span></a></li>
+        <li class="nav-sys" data-sys="elevators"><a href="/elevators-escalators.html" data-nav="elevators" aria-current="page"><span class="sys-mark" aria-hidden="true"></span><span>المصاعد والسلالم الكهربائية</span></a></li>
+        <li class="nav-more" data-navgroup="specialist">
           <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span>خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="nav-panel" id="navMore">
             <ul>
-              <li><a href="/elevators-escalators.html" data-nav="elevators" aria-current="page"><span>المصاعد والسلالم الكهربائية</span></a></li>
               <li><a href="/refrigeration.html" data-nav="refrigeration"><span>التبريد الصناعي والتجاري</span></a></li>
               <li><a href="/testing-balancing-commissioning.html" data-nav="tab"><span>الاختبار والموازنة والتشغيل</span></a></li>
               <li><a href="/after-sales.html" data-nav="after-sales"><span>ما بعد البيع والصيانة</span></a></li>
@@ -157,22 +152,25 @@
       <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="فتح القائمة"><span class="menu-bars" aria-hidden="true"></span></button>
     </div>
   </div>
-  <div class="sys-rule" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="sys-rule" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
 </header>
 
 <main id="main">
 <section class="page-head" aria-labelledby="pageTitle">
   <div class="wrap ph-grid no-media">
     <div class="ph-copy">
-      <nav class="crumbs" aria-label="مسار التنقل"><ol><li><a href="/">الرئيسية</a></li><li><a href="/services.html">الخدمات</a></li><li><span aria-current="page">المصاعد والسلالم الكهربائية</span></li></ol></nav>
-      <p class="eyebrow">خدمة تخصصية</p>
+      <nav class="crumbs" aria-label="مسار التنقل"><ol><li><a href="/">الرئيسية</a></li><li><span aria-current="page">المصاعد والسلالم الكهربائية</span></li></ol></nav>
+      <span class="sys-code">ELEVATORS</span>
       <h1 id="pageTitle">المصاعد والسلالم الكهربائية</h1>
       <p class="kicker">دراسة وتصميم، تجهيز، تركيب، صيانة وتحديث</p>
-      <p class="lede">من قياس البئر وتصميم المصعد، إلى تجهيز مكوّناته وتركيبه وفحصه وتشغيله، ثم صيانته — لمصاعد الركاب والمستشفيات والبضائع والبانوراما والمصاعد الهيدروليكية والسلالم الكهربائية، في المباني السكنية والتجارية والطبية والعامة.</p>
       <div class="sub-brand" id="sama-alabraj">
-        <p class="sub-brand-name"><span>شركة سما الأبراج الهندسي للمصاعد والسلالم</span></p>
-        <p class="sub-brand-note">إحدى شركات مجموعة البحراني</p>
+        <picture><source type="image/webp" srcset="/images/sama-alabraj-logo-240.webp 240w, /images/sama-alabraj-logo-480.webp 480w" sizes="123px"><img src="/images/sama-alabraj-logo.jpg" width="595" height="446" alt="شعار سما الأبراج الهندسي للمصاعد والسلالم (LT Lifts)" fetchpriority="high" decoding="async"></picture>
+        <div class="sub-brand-text">
+          <p class="sub-brand-name"><span>سما الأبراج الهندسي للمصاعد والسلالم</span></p>
+          <p class="sub-brand-note">إحدى شركات مجموعة البحراني</p>
+        </div>
       </div>
+      <p class="lede">من قياس البئر وتصميم المصعد، إلى تجهيز مكوّناته وتركيبه وفحصه وتشغيله، ثم صيانته — لمصاعد الركاب والمستشفيات والبضائع والبانوراما والمصاعد الهيدروليكية والسلالم الكهربائية، في المباني السكنية والتجارية والطبية والعامة.</p>
       <div class="btn-row">
         <a class="btn btn-primary" href="contact.html?service=elevators"><span>اطلب دراسة أو عرض سعر</span></a>
         <a class="btn btn-secondary" href="#works"><span>اطّلع على الأعمال المنفّذة</span></a>
@@ -362,16 +360,17 @@
   <div class="wrap footer-grid">
     <div class="footer-brand">
       <img src="/images/logo-light.png" width="753" height="120" alt="مجموعة البحراني" loading="lazy">
-      <p>تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات في العراق منذ 2002.</p>
+      <p>تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات والمصاعد والسلالم الكهربائية في العراق منذ 2002.</p>
       <p class="footer-agency">الوكالة الحصرية لشركة Euroclima في العراق · موزّع معتمد لشركة Baltimore Aircoil</p>
     </div>
 
-    <nav class="footer-col" aria-label="الأنظمة الرئيسية">
-      <h2>الأنظمة الرئيسية</h2>
+    <nav class="footer-col" aria-label="الأقسام الرئيسية">
+      <h2>الأقسام الرئيسية</h2>
       <ul>
         <li data-sys="hvac"><a href="/central-cooling.html"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
         <li data-sys="fire"><a href="/fire-protection.html"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
         <li data-sys="bms"><a href="/building-management.html"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
+        <li data-sys="elevators"><a href="/elevators-escalators.html"><span class="sys-mark" aria-hidden="true"></span><span>المصاعد والسلالم الكهربائية</span></a></li>
       </ul>
       <h2 class="footer-sub">المجموعة</h2>
       <ul>
@@ -385,7 +384,6 @@
     <nav class="footer-col" aria-label="الخدمات التخصصية">
       <h2>خدمات تخصصية</h2>
       <ul>
-        <li><a href="/elevators-escalators.html">المصاعد والسلالم الكهربائية</a></li>
         <li><a href="/refrigeration.html">التبريد الصناعي والتجاري</a></li>
         <li><a href="/testing-balancing-commissioning.html">الاختبار والموازنة والتشغيل</a></li>
         <li><a href="/after-sales.html">ما بعد البيع والصيانة</a></li>
@@ -562,7 +560,7 @@
   </dialog>
 </template>
 
-<script src="/assets/site.js?v=99b88d547a" defer></script>
+<script src="/assets/site.js?v=b68ae1641e" defer></script>
 
 </body>
 </html>

@@ -2,6 +2,7 @@
 # Folders starting with "_" (such as _build/ and _worker/) and dot-folders (.claude/) are already excluded.
 exclude:
   - CLAUDE.md
+  - docs
   - wrangler.jsonc
   - package.json
   - package-lock.json

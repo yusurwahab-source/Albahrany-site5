@@ -8,6 +8,8 @@ Marketing website for Albahrany Group (مجموعة البحراني), a buildin
 
 Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and tri-generation. Public domain: `albahranygroup.com` (see `CNAME`).
 
+**Work in progress (Dec 2026):** the expansion on branch `claude/hopeful-thompson-viq5k0` (PR #13) is code-complete; Cloudflare setup, DNS move and deploy remain. Read `docs/LOCAL-SESSION-HANDOVER.md` before continuing it.
+
 ## How the site is built
 
 - Static HTML pages, served by a Cloudflare Worker with static assets (`wrangler.jsonc`, `_worker/`). GitHub Pages (Jekyll, from `main`) stays configured as the fallback host. The public pages use no framework; `package.json` holds dev tools only (Wrangler, esbuild, the admin editor).

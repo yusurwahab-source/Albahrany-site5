@@ -15,7 +15,9 @@ window.ALBAHRANY_FORM = {
   endpoint: '/api/requests',
 
   // Cloudflare Turnstile (spam protection). The public site key only — never the secret.
-  turnstileSiteKey: '',
+  // It loads on the public domain only; staging and local previews run without it
+  // (the server still requires it in production).
+  turnstileSiteKey: /(^|\.)albahranygroup\.com$/.test(location.hostname) ? '' : '',
 
   // limits (the server enforces the same ones)
   maxFiles: 5,

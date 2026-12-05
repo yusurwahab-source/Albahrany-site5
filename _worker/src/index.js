@@ -9,6 +9,7 @@
 import { STATIC_URLS, PREFIX, LANGS, SERVICES, CSP } from './generated/site.js';
 import { json, text, redirect, SECURITY_HEADERS } from './lib/util.js';
 import { verifyAccess } from './lib/auth.js';
+import { relatedCacheKey, RELATED_TTL } from './lib/related-cache.js';
 import { createRequest } from './api/requests.js';
 import { handleAdminApi } from './api/admin.js';
 import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
@@ -159,13 +160,13 @@ async function staticPage(request, env, ctx, url) {
 
 async function cachedRelated(env, ctx, lang, service) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const key = new Request('https://cache.internal/related/' + lang + '/' + service);
+  const key = relatedCacheKey(lang, service);
   if (cache) {
     const hit = await cache.match(key);
     if (hit) return hit.text();
   }
   const html = await relatedForService(env, lang, service);
-  if (cache) ctx.waitUntil(cache.put(key, new Response(html, { headers: { 'Cache-Control': 'public, max-age=300' } })));
+  if (cache) ctx.waitUntil(cache.put(key, new Response(html, { headers: { 'Cache-Control': 'public, max-age=' + RELATED_TTL } })));
   return html;
 }
 

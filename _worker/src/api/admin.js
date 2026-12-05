@@ -5,6 +5,7 @@ import { json, nowIso, cleanLine, cleanText, slugify, validSlug } from '../lib/u
 import { sanitizeHtml, htmlToText } from '../lib/sanitize.js';
 import { checkFile, imageSize, safeName, IMAGE_KINDS } from '../lib/files.js';
 import { SERVICES, LANGS } from '../generated/site.js';
+import { purgeRelatedCache } from '../lib/related-cache.js';
 
 const STATUSES = ['new', 'review', 'progress', 'done', 'archived'];
 const SERVICE_KEYS = SERVICES.map((s) => s.key);
@@ -29,6 +30,13 @@ export function csrfOk(request) {
 
 export async function handleAdminApi(request, env, user, path) {
   if (!csrfOk(request)) return json({ ok: false, error: 'csrf' }, 403);
+  const res = await route(request, env, user, path);
+  // any change to the articles: drop the cached "related articles" blocks so the public pages follow at once
+  if (request.method !== 'GET' && request.method !== 'HEAD' && /^posts(\/|$)/.test(path) && res.ok) await purgeRelatedCache();
+  return res;
+}
+
+async function route(request, env, user, path) {
   const m = request.method;
   let r;
   if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email });

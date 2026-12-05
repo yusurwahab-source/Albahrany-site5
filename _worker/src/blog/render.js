@@ -57,7 +57,9 @@ export function page({ lang, title, desc, url, alternates = {}, noindex = false,
   return html;
 }
 
-export function htmlHeaders(cache = 'public, max-age=60') {
+// Blog pages are rendered from D1 on every request; browsers must re-check them, so an article
+// that is unpublished disappears at once instead of staying in a browser cache.
+export function htmlHeaders(cache = 'public, max-age=0, must-revalidate') {
   return { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': cache, 'Content-Security-Policy': CSP, ...SECURITY_HEADERS };
 }
 

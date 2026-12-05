@@ -31,6 +31,10 @@ Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
   reusable policy "Albahrany admin (owner)". Login method: the account's existing identity provider.
 - Staging URL: `https://albahrany-website-staging.yusur-wahab.workers.dev` (separate data, no Turnstile).
 - Check what is live: `npx wrangler deployments list` (production) and `--env staging`.
+- **Open at go-live:** `TURNSTILE_SECRET` was not yet set in production. Until it is, the server refuses every
+  form request (403) and the form shows its fallback (send by WhatsApp or email); nothing is saved. Set it with
+  `npx wrangler secret put TURNSTILE_SECRET --env=""` (value: the Secret key of the Turnstile widget
+  `albahrany-website`), then send one test request and delete it in the dashboard.
 
 ## Release (every future change)
 

@@ -5,11 +5,14 @@ configured as the fallback host. Nothing here may touch other projects in the sa
 
 ## Resources (one Cloudflare account, isolated by name)
 
+The account also holds an unrelated D1 database and R2 bucket both named `albahrany-media` (another project,
+created 2026-11-27). They are not part of this website: never bind, change or delete them.
+
 | What | Production | Staging |
 |---|---|---|
 | Worker | `albahrany-website` (custom domains `albahranygroup.com`, `www.albahranygroup.com`; workers.dev off) | `albahrany-website-staging` (workers.dev) |
 | D1 | `albahrany-db` | `albahrany-db-staging` |
-| R2, public blog images | `albahrany-media` | `albahrany-media-staging` |
+| R2, public blog images | `albahrany-website-media` | `albahrany-website-media-staging` |
 | R2, private attachments | `albahrany-private-files` | `albahrany-private-files-staging` |
 | Access app | `/admin`, `/api/admin` on both hostnames | `/admin`, `/api/admin` on the workers.dev host |
 | Turnstile | widget `albahrany-website` (site key in `assets/form-config.js`) | not used (server skips it outside production) |

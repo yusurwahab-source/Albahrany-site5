@@ -27,10 +27,10 @@
   ],
   "vars": { "ENVIRONMENT": "production" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "albahrany-db", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "_worker/migrations" }
+    { "binding": "DB", "database_name": "albahrany-db", "database_id": "0a1ecfa1-7185-4d64-96c1-aa56edd04c80", "migrations_dir": "_worker/migrations" }
   ],
   "r2_buckets": [
-    { "binding": "MEDIA", "bucket_name": "albahrany-media" },
+    { "binding": "MEDIA", "bucket_name": "albahrany-website-media" },
     { "binding": "FILES", "bucket_name": "albahrany-private-files" }
   ],
   "observability": { "enabled": true },
@@ -43,10 +43,10 @@
       "routes": [],
       "vars": { "ENVIRONMENT": "staging" },
       "d1_databases": [
-        { "binding": "DB", "database_name": "albahrany-db-staging", "database_id": "00000000-0000-0000-0000-000000000001", "migrations_dir": "_worker/migrations" }
+        { "binding": "DB", "database_name": "albahrany-db-staging", "database_id": "d3490376-4704-41a9-82e9-960d5d746af4", "migrations_dir": "_worker/migrations" }
       ],
       "r2_buckets": [
-        { "binding": "MEDIA", "bucket_name": "albahrany-media-staging" },
+        { "binding": "MEDIA", "bucket_name": "albahrany-website-media-staging" },
         { "binding": "FILES", "bucket_name": "albahrany-private-files-staging" }
       ]
     }

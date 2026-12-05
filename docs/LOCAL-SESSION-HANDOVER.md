@@ -139,7 +139,7 @@ Keep the Phase 0 baseline (live, Lighthouse mobile lab): home **98**, LCP **2.0 
 ### Infrastructure, cost and security
 - Use the **existing** Cloudflare account (it also hosts GIN CASH and other projects). Do not create
   a new account.
-- Isolated resources: `albahrany-website`, `albahrany-db`, `albahrany-media`, `albahrany-private-files`,
+- Isolated resources: `albahrany-website`, `albahrany-db`, `albahrany-website-media`, `albahrany-private-files`,
   with separate staging resources. Separate secrets, a separate Access app and a scoped token.
   **Never modify, delete or reuse GIN CASH or other projects' resources.** No Global API Key.
 - Free tiers only; the card already on file may be used to activate free tiers. No new subscriptions,
@@ -166,7 +166,7 @@ Languages were client-side switches on one URL. The contact form opened WhatsApp
 Browser ──► Cloudflare (zone albahranygroup.com) ──► Worker "albahrany-website"
                                                      ├─ static assets binding ASSETS (repo root, see .assetsignore)
                                                      ├─ D1 "albahrany-db"            (binding DB)
-                                                     ├─ R2 "albahrany-media"         (binding MEDIA, public via /media/)
+                                                     ├─ R2 "albahrany-website-media"         (binding MEDIA, public via /media/)
                                                      └─ R2 "albahrany-private-files" (binding FILES, never public)
 Cloudflare Access protects /admin* and /api/admin* (and the Worker verifies the Access JWT again).
 Turnstile protects POST /api/requests in production.
@@ -180,7 +180,7 @@ GitHub Pages keeps serving `main` as a fallback host (form falls back to WhatsAp
   through the Worker.
 - Custom domains for the apex and `www`. The Worker redirects `www` to the apex with a 301.
 - `env.staging` (`albahrany-website-staging`, workers.dev on) uses `albahrany-db-staging`,
-  `albahrany-media-staging` and `albahrany-private-files-staging`.
+  `albahrany-website-media-staging` and `albahrany-private-files-staging`.
 
 ### Technologies
 - Python 3 standard library (static build).
@@ -534,9 +534,9 @@ API calls on the scoped token. Never store either in the repo.
 npx wrangler whoami
 npx wrangler d1 create albahrany-db-staging
 npx wrangler d1 create albahrany-db
-npx wrangler r2 bucket create albahrany-media-staging
+npx wrangler r2 bucket create albahrany-website-media-staging
 npx wrangler r2 bucket create albahrany-private-files-staging
-npx wrangler r2 bucket create albahrany-media
+npx wrangler r2 bucket create albahrany-website-media
 npx wrangler r2 bucket create albahrany-private-files
 ```
 Before creating anything, list what exists and do not touch other names:

@@ -8,9 +8,11 @@ Marketing website for Albahrany Group (مجموعة البحراني), a buildin
 
 Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and tri-generation. Public domain: `albahranygroup.com` (see `CNAME`).
 
+**Live on Cloudflare since 5 Dec 2026** (PR #13). Release steps, backup and rollback: `_worker/DEPLOY.md`. History of the setup: `docs/LOCAL-SESSION-HANDOVER.md`.
+
 ## How the site is built
 
-- Static HTML on GitHub Pages (deployed from the branch, with Jekyll). There is no framework and no package manager.
+- Static HTML pages, served by a Cloudflare Worker with static assets (`wrangler.jsonc`, `_worker/`). GitHub Pages (Jekyll, from `main`) stays configured as the fallback host. The public pages use no framework; `package.json` holds dev tools only (Wrangler, esbuild, the admin editor).
 - **Pages are generated.** Edit the sources in `_build/`, never the root `*.html` files, then run:
   `python3 _build/build.py --check` (Python 3 standard library only).
   - `_build/layout.html` holds the shared `<head>`, top bar, header and navigation, footer, mobile contact bar and SVG icons.
@@ -20,26 +22,35 @@ Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and
   - `<x-photo name="…" alt-ar alt-en sizes>` expands to a `<picture>` using the existing WebP sizes in `images/`.
   - The build also writes `sitemap.xml`. The `--check` flag reports missing English or Kurdish translations, broken links and anchors, duplicate ids, and images without bilingual alt text. It must show "no problems found".
 - `assets/site.css` holds the design tokens (top of file) and all components. `assets/site.js` handles the language switch, navigation, project filter and old-anchor redirects.
-- Contact form: `assets/contact-form.js` holds the logic and `assets/form-config.js` holds the **only** setting to edit.
+- Request form: one form on every page (dialog) and on `contact.html`. `assets/request-form.js` holds the logic, `assets/form-config.js` holds the endpoint and the Turnstile site key, and `_build/services.json` is the one list of services (form, schema, Worker). The build copies it to `assets/services.json` and writes `_worker/src/generated/site.js`.
+
+## Worker, admin and blog (`_worker/`)
+
+- `src/index.js` routes: `POST /api/requests` (saves to D1, attachments to the private R2 bucket), `/admin/` and `/api/admin/*` (Cloudflare Access JWT verified in the Worker, `ADMIN_EMAILS` allowlist, fails closed), `/blog/`, `/en/blog/`, `/ku/blog/` (rendered on the server), `/media/*` (public blog images) and `/sitemap.xml` (static pages plus published posts).
+- `admin/` is the staff dashboard (Arabic only): Requests & Studies, and Blog Management with a TipTap editor bundled by `scripts/build-admin.mjs`. Pasted HTML is always sanitized on the server (`src/lib/sanitize.js`).
+- `migrations/` holds the D1 schema. `seed/drafts.json` holds the 12 initial articles; `npm run seed:sql` turns them into drafts only, never published.
+- Secrets live only in Cloudflare (`wrangler secret put`): `TURNSTILE_SECRET`, `HASH_SALT`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ADMIN_EMAILS`. Never in the repo.
+- Tests: `npm test` (unit), `npm run test:integration` (local `wrangler dev`), `node --test _worker/test/e2e/*.test.mjs` (Playwright). Run `npm run build` before deploying; `npm run deploy:staging` uses separate staging data.
+- Attachments are never public. Do not add an email service or notifications without the owner's approval.
 - `_config.yml` keeps `CLAUDE.md` out of the published site. Folders starting with `_` or `.` are never published.
 
 ## Language
 
-Arabic is the default (`lang="ar" dir="rtl"`). English (`lang="en"`, LTR) and Kurdish Sorani (`lang="ckb"`, RTL) are client-side switches on the same URL, chosen from the language menu in the header:
+Arabic is the default (`lang="ar" dir="rtl"`) at the original URLs. The build also pre-renders English (`/en/…`, `lang="en"`, LTR) and Kurdish Sorani (`/ku/…`, `lang="ckb"`, RTL), each with canonical and `hreflang` links (ar, en, ku, x-default → Arabic). The language menu links between them. Page sources stay in one file:
 - Arabic text lives in the element.
 - English lives in `data-en`, with `data-en-label`, `data-en-alt`, `data-en-placeholder` and `data-en-title` for attributes.
 - Kurdish lives in `_build/i18n/ku.json`, keyed by the English text. The build adds the matching `data-ku` / `data-ku-*` attributes, so page sources stay bilingual. **If you change an English string, update its key in `ku.json`** (the check reports any English text with no Kurdish). The Kurdish was drafted without native review; have a native Sorani speaker review `ku.json`.
-- JavaScript strings (form messages in `assets/contact-form.js`, filter and menu labels in `assets/site.js`) carry `ar`, `en` and `ku` versions.
+- JavaScript strings (form messages in `assets/request-form.js`, filter and menu labels in `assets/site.js`) carry `ar`, `en` and `ku` versions.
 - An element with `data-en` must contain text only, no child tags.
 - The visitor's choice is stored in `localStorage` (`ab-lang`: `ar`, `en` or `ku`).
 
-There are no separate English or Kurdish URLs and no `hreflang`. Changing that is an SEO decision for the owner. Use logical CSS properties. Phone numbers, emails and Latin names in Arabic or Kurdish text get `dir="ltr"`.
+Never edit the generated `en/` and `ku/` folders. Use logical CSS properties. Phone numbers, emails and Latin names in Arabic or Kurdish text get `dir="ltr"`.
 
 ## Non-negotiable rules
 
 1. **Company facts come only from this repo.** Do not invent or "improve" services, projects, clients, partners, numbers, years, certifications or contact details. Ask the owner when a fact is missing. Fire protection and BMS have no project list in the repo, so do not add one without owner-supplied facts.
 2. **All languages, everywhere.** Every visible string, `aria-label`, `alt` and form message needs Arabic, English and Kurdish.
-3. **Keep public URLs.** The 14 public `.html` URLs (13 original pages plus `services.html`) are in the sitemap. GitHub Pages cannot redirect server-side, so any URL change needs an owner-approved plan. Keep the in-page anchor ids that older links use (`#systems`, `#choose`, `#products`, `#method`, `#faq`, `#process` and others).
+3. **Keep public URLs.** The 15 public Arabic `.html` URLs (13 original pages, `services.html` and `elevators-escalators.html`) and their `/en/` and `/ku/` copies are in the sitemap. GitHub Pages (the fallback) cannot redirect server-side, so any URL change needs an owner-approved plan. Keep the in-page anchor ids that older links use (`#systems`, `#choose`, `#products`, `#method`, `#faq`, `#process` and others).
 4. **The contact form must never claim delivery it did not make.** With no endpoint it only prepares the message, and the visitor sends it by WhatsApp or email.
 5. **Read before you design or edit**, and present major design or architecture changes to the owner first.
 6. **Commits and pushes to unpublished branches are pre-approved** (owner, 24 Nov 2026): commit and push finished work without asking. **Merging into `main` is a deploy** and still needs the owner's approval each time, as do new dependencies and third-party plugins.

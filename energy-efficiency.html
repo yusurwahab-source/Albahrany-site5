@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(d){try{var l=localStorage.getItem('ab-lang');if(l==='en'){d.lang='en';d.dir='ltr';}else if(l==='ku'){d.lang='ckb';}if(l==='en'||l==='ku'){d.classList.add('i18n-wait');setTimeout(function(){d.classList.remove('i18n-wait');},1500);}}catch(e){}d.classList.add('js');})(document.documentElement);</script>
+<script>(function(d){d.classList.add('js');try{var l=localStorage.getItem('ab-lang');if((l==='en'||l==='ku')&&d.lang==='ar'&&d.getAttribute('data-alt')!=='0'){var p=location.pathname;location.replace('/'+l+(p.charAt(0)==='/'?p:'/'+p)+location.search+location.hash);}}catch(e){}})(document.documentElement);</script>
 <title>حلول رفع كفاءة الطاقة لمنظومات التبريد — مجموعة البحراني</title>
 <meta name="description" content="تدقيق الطاقة، وتحديث المنظومات، واسترجاع الحرارة، ومحركات السرعة المتغيّرة، وتحسين تشغيل غرف الشلرات ومنظومة إدارة البناية لخفض استهلاك التبريد.">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <link rel="canonical" href="https://albahranygroup.com/energy-efficiency.html">
-<meta property="og:site_name" content="Albahrany Group">
+<link rel="alternate" hreflang="ar" href="https://albahranygroup.com/energy-efficiency.html">
+<link rel="alternate" hreflang="en" href="https://albahranygroup.com/en/energy-efficiency.html">
+<link rel="alternate" hreflang="ku" href="https://albahranygroup.com/ku/energy-efficiency.html">
+<link rel="alternate" hreflang="x-default" href="https://albahranygroup.com/energy-efficiency.html">
+<meta property="og:site_name" content="مجموعة البحراني">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://albahranygroup.com/energy-efficiency.html">
 <meta property="og:locale" content="ar_IQ">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ckb_IQ">
 <meta property="og:title" content="حلول رفع كفاءة الطاقة لمنظومات التبريد — مجموعة البحراني">
 <meta property="og:description" content="تدقيق الطاقة، وتحديث المنظومات، واسترجاع الحرارة، ومحركات السرعة المتغيّرة، وتحسين تشغيل غرف الشلرات ومنظومة إدارة البناية لخفض استهلاك التبريد.">
 <meta property="og:image" content="https://albahranygroup.com/images/band-chiller-room.jpg">
@@ -63,7 +68,10 @@
       },
       "provider": {
         "@id": "https://albahranygroup.com/#organization",
-        "@type": "HVACBusiness",
+        "@type": [
+          "Organization",
+          "LocalBusiness"
+        ],
         "name": "Albahrany Group",
         "url": "https://albahranygroup.com/"
       },
@@ -72,25 +80,25 @@
   ]
 }
 </script>
-<link rel="icon" href="favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="images/favicon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
 <meta name="theme-color" content="#0B2236">
-<link rel="preload" href="assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=20261125">
+<link rel="preload" href="/assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=99b88d547a">
 </head>
-<body class="theme-bms">
+<body class="theme-bms" data-service="energy">
 
-<a class="skip-link" href="#main" data-en="Skip to content" data-ku="بازدان بۆ ناوەڕۆک">تخطَّ إلى المحتوى</a>
+<a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 
-<aside class="topbar" aria-label="تواصل سريع" data-en-label="Quick contact" data-ku-label="پەیوەندیی خێرا">
+<aside class="topbar" aria-label="تواصل سريع">
   <div class="wrap topbar-in">
-    <p class="topbar-note" data-en="Building services engineering in Iraq since 2002" data-ku="ئەندازیاریی خزمەتگوزارییەکانی باڵەخانە لە عێراق لە ساڵی 2002ەوە">هندسة خدمات البنايات في العراق منذ 2002</p>
+    <p class="topbar-note">هندسة خدمات البنايات في العراق منذ 2002</p>
     <ul class="topbar-links">
       <li><a href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span dir="ltr">+964 773 411 4077</span></a></li>
-      <li><a href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="WhatsApp" data-ku="واتساپ">واتساب</span></a></li>
+      <li><a href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>واتساب</span></a></li>
       <li><a href="mailto:Mahmood@albahranygroup.com"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span dir="ltr">Mahmood@albahranygroup.com</span></a></li>
     </ul>
   </div>
@@ -98,48 +106,50 @@
 
 <header class="site-header" id="siteHeader">
   <div class="wrap header-in">
-    <a class="brand" href="./"><img src="images/logo.png" width="753" height="120" alt="مجموعة البحراني — الصفحة الرئيسية" data-en-alt="Albahrany Group — home" data-ku-alt="گرووپی بەحرانی — پەڕەی سەرەکی"></a>
+    <a class="brand" href="/"><img src="/images/logo.png" width="753" height="120" alt="مجموعة البحراني — الصفحة الرئيسية"></a>
 
-    <nav class="nav" id="siteNav" aria-label="القائمة الرئيسية" data-en-label="Main navigation" data-ku-label="لیستی سەرەکی">
+    <nav class="nav" id="siteNav" aria-label="القائمة الرئيسية">
       <ul class="nav-list">
-        <li class="nav-sys" data-sys="hvac"><a href="central-cooling.html" data-nav="hvac"><span class="sys-mark" aria-hidden="true"></span><span data-en="Central Cooling &amp; HVAC" data-ku="فێنککردنەوە و ئێرکۆندیشنی ناوەندی">التبريد والتكييف المركزي</span></a></li>
-        <li class="nav-sys" data-sys="fire"><a href="fire-protection.html" data-nav="fire"><span class="sys-mark" aria-hidden="true"></span><span data-en="Fire Protection" data-ku="بەرگری لە ئاگر">مكافحة الحرائق</span></a></li>
-        <li class="nav-sys" data-sys="bms"><a href="building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span data-en="Building Management" data-ku="بەڕێوەبردنی باڵەخانە">إدارة البنايات (BMS)</span></a></li>
+        <li class="nav-sys" data-sys="hvac"><a href="/central-cooling.html" data-nav="hvac"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
+        <li class="nav-sys" data-sys="fire"><a href="/fire-protection.html" data-nav="fire"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
+        <li class="nav-sys" data-sys="bms"><a href="/building-management.html" data-nav="bms"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
         <li class="nav-more" data-navgroup="specialist" data-current="true">
-          <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span data-en="Specialist services" data-ku="خزمەتگوزارییە پسپۆڕییەکان">خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span>خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="nav-panel" id="navMore">
             <ul>
-              <li><a href="refrigeration.html" data-nav="refrigeration"><span data-en="Industrial &amp; commercial refrigeration" data-ku="فێنککردنەوەی پیشەسازی و بازرگانی">التبريد الصناعي والتجاري</span></a></li>
-              <li><a href="testing-balancing-commissioning.html" data-nav="tab"><span data-en="Testing, balancing &amp; commissioning" data-ku="تاقیکردنەوە و هاوسەنگکردن و خستنەکار">الاختبار والموازنة والتشغيل</span></a></li>
-              <li><a href="after-sales.html" data-nav="after-sales"><span data-en="After-sales &amp; maintenance" data-ku="خزمەتگوزاری دوای فرۆشتن و چاککاری">ما بعد البيع والصيانة</span></a></li>
-              <li><a href="energy-efficiency.html" data-nav="energy" aria-current="page"><span data-en="Energy efficiency" data-ku="کارایی وزە">رفع كفاءة الطاقة</span></a></li>
-              <li><a href="indoor-air-quality.html" data-nav="iaq"><span data-en="Indoor air quality (IAQ)" data-ku="کوالیتی هەوای ناوەوە (IAQ)">جودة الهواء الداخلي</span></a></li>
-              <li><a href="tri-generation.html" data-nav="trigen"><span data-en="Tri-generation (CCHP)" data-ku="بەرهەمهێنانی سێیانە (CCHP)">التوليد الثلاثي</span></a></li>
-              <li class="nav-panel-all"><a href="services.html" data-nav="services"><span data-en="All services" data-ku="هەموو خزمەتگوزارییەکان">كل الخدمات</span></a></li>
+              <li><a href="/elevators-escalators.html" data-nav="elevators"><span>المصاعد والسلالم الكهربائية</span></a></li>
+              <li><a href="/refrigeration.html" data-nav="refrigeration"><span>التبريد الصناعي والتجاري</span></a></li>
+              <li><a href="/testing-balancing-commissioning.html" data-nav="tab"><span>الاختبار والموازنة والتشغيل</span></a></li>
+              <li><a href="/after-sales.html" data-nav="after-sales"><span>ما بعد البيع والصيانة</span></a></li>
+              <li><a href="/energy-efficiency.html" data-nav="energy" aria-current="page"><span>رفع كفاءة الطاقة</span></a></li>
+              <li><a href="/indoor-air-quality.html" data-nav="iaq"><span>جودة الهواء الداخلي</span></a></li>
+              <li><a href="/tri-generation.html" data-nav="trigen"><span>التوليد الثلاثي</span></a></li>
+              <li class="nav-panel-all"><a href="/services.html" data-nav="services"><span>كل الخدمات</span></a></li>
             </ul>
           </div>
         </li>
-        <li><a href="projects.html" data-nav="projects"><span data-en="Projects" data-ku="پڕۆژەکان">المشاريع</span></a></li>
-        <li><a href="about.html" data-nav="about"><span data-en="About" data-ku="دەربارە">عن المجموعة</span></a></li>
-        <li class="nav-only-drawer"><a href="contact.html" data-nav="contact-drawer"><span data-en="Contact" data-ku="پەیوەندی">تواصل معنا</span></a></li>
+        <li><a href="/projects.html" data-nav="projects"><span>المشاريع</span></a></li>
+        <li><a href="/blog/" data-nav="blog"><span>المقالات</span></a></li>
+        <li><a href="/about.html" data-nav="about"><span>عن المجموعة</span></a></li>
+        <li class="nav-only-drawer"><a href="/contact.html" data-nav="contact-drawer"><span>تواصل معنا</span></a></li>
       </ul>
       <div class="nav-drawer-contact">
-        <a class="btn btn-primary btn-block" href="contact.html"><span data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</span></a>
+        <a class="btn btn-primary btn-block" href="/contact.html"><span>اطلب دراسة فنية أو عرض سعر</span></a>
         <a class="drawer-phone" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span dir="ltr">+964 773 411 4077</span></a>
       </div>
     </nav>
 
     <div class="header-actions">
       <div class="lang">
-        <button class="lang-btn" id="langBtn" type="button" aria-expanded="false" aria-controls="langMenu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="visually-hidden" data-en="Language: English" data-ku="زمان: کوردی">اللغة: العربية</span><span class="lang-cur" id="langCur">AR</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <button class="lang-btn" id="langBtn" type="button" aria-expanded="false" aria-controls="langMenu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="visually-hidden">اللغة: العربية</span><span class="lang-cur" id="langCur">AR</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
         <ul class="lang-menu" id="langMenu">
-          <li><button type="button" data-set-lang="ar" lang="ar" dir="rtl">العربية</button></li>
-          <li><button type="button" data-set-lang="en" lang="en" dir="ltr">English</button></li>
-          <li><button type="button" data-set-lang="ku" lang="ckb" dir="rtl">کوردی</button></li>
+          <li><a href="/energy-efficiency.html" data-set-lang="ar" hreflang="ar" lang="ar" dir="rtl">العربية</a></li>
+          <li><a href="/en/energy-efficiency.html" data-set-lang="en" hreflang="en" lang="en" dir="ltr">English</a></li>
+          <li><a href="/ku/energy-efficiency.html" data-set-lang="ku" hreflang="ku" lang="ckb" dir="rtl">کوردی</a></li>
         </ul>
       </div>
-      <a class="btn btn-primary btn-sm header-cta" href="contact.html" data-nav="contact"><span data-en="Request a quote" data-ku="داوای نرخ بکە">اطلب عرض سعر</span></a>
-      <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="فتح القائمة" data-en-label="Open menu" data-ku-label="لیستەکە بکەرەوە"><span class="menu-bars" aria-hidden="true"></span></button>
+      <a class="btn btn-primary btn-sm header-cta" href="/contact.html" data-nav="contact"><span>اطلب عرض سعر</span></a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="فتح القائمة"><span class="menu-bars" aria-hidden="true"></span></button>
     </div>
   </div>
   <div class="sys-rule" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -149,13 +159,13 @@
 <section class="page-head" aria-labelledby="pageTitle">
   <div class="wrap ph-grid no-media">
     <div class="ph-copy">
-      <nav class="crumbs" aria-label="مسار التنقل" data-en-label="Breadcrumb" data-ku-label="ڕێڕەوی ڕێنیشاندان"><ol><li><a href="./" data-en="Home" data-ku="سەرەکی">الرئيسية</a></li><li><a href="services.html" data-en="Services" data-ku="خزمەتگوزارییەکان">الخدمات</a></li><li><span aria-current="page" data-en="Energy Efficiency Solutions" data-ku="چارەسەرەکانی کارایی وزە">حلول رفع كفاءة الطاقة</span></li></ol></nav>
-      <p class="eyebrow" data-en="Specialist service" data-ku="خزمەتگوزاریی پسپۆڕی">خدمة تخصصية</p>
-      <h1 id="pageTitle" data-en="Energy Efficiency Solutions" data-ku="چارەسەرەکانی کارایی وزە">حلول رفع كفاءة الطاقة</h1>
-      <p class="kicker" data-en="Cutting system consumption without giving up performance" data-ku="کەمکردنەوەی بەکارهێنانی وزەی سیستەم بەبێ دەستبەرداربوون لە ئەدا">تقليل استهلاك المنظومة دون التضحية بالأداء</p>
-      <p class="lede" data-en="Cooling is the largest item in most buildings’ energy bills. We start by measuring what the existing system actually does, then propose changes ranging from operating adjustments to equipment upgrades — each one justified by its effect on consumption." data-ku="فێنککردنەوە گەورەترین بڕگەیە لە پسوولەی وزەی زۆربەی باڵەخانەکاندا. سەرەتا ئەوە دەپێوین کە سیستەمی هەنووکەیی بە ڕاستی چی دەکات، پاشان گۆڕانکاری پێشنیار دەکەین کە لە ڕێکخستنی کارپێکردنەوە تا نوێکردنەوەی ئامێرەکان دەگرێتەوە — هەر یەکێکیان بە کاریگەرییەکەی لەسەر بەکارهێنانی وزە پاساو دەدرێت.">التبريد هو أكبر بند في فاتورة طاقة أغلب البنايات. نبدأ من قياس ما يجري فعلاً في المنظومة القائمة، ثم نقترح تعديلات تبدأ من ضبط التشغيل وتصل إلى تحديث المعدّات — بحيث يكون كل إجراء مبرّراً بأثره على الاستهلاك.</p>
+      <nav class="crumbs" aria-label="مسار التنقل"><ol><li><a href="/">الرئيسية</a></li><li><a href="/services.html">الخدمات</a></li><li><span aria-current="page">حلول رفع كفاءة الطاقة</span></li></ol></nav>
+      <p class="eyebrow">خدمة تخصصية</p>
+      <h1 id="pageTitle">حلول رفع كفاءة الطاقة</h1>
+      <p class="kicker">تقليل استهلاك المنظومة دون التضحية بالأداء</p>
+      <p class="lede">التبريد هو أكبر بند في فاتورة طاقة أغلب البنايات. نبدأ من قياس ما يجري فعلاً في المنظومة القائمة، ثم نقترح تعديلات تبدأ من ضبط التشغيل وتصل إلى تحديث المعدّات — بحيث يكون كل إجراء مبرّراً بأثره على الاستهلاك.</p>
       <div class="btn-row">
-        <a class="btn btn-primary" href="contact.html"><span data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</span></a>
+        <a class="btn btn-primary" href="contact.html"><span>اطلب دراسة فنية أو عرض سعر</span></a>
       </div>
     </div>
   </div>
@@ -163,57 +173,58 @@
 
 <section class="sec" id="offer" aria-labelledby="offerTitle">
   <div class="wrap">
-    <div class="sec-head"><h2 id="offerTitle" data-en="What we offer" data-ku="ئەوەی پێشکەشی دەکەین">ما نقدمه</h2></div>
+    <div class="sec-head"><h2 id="offerTitle">ما نقدمه</h2></div>
     <ul class="items">
-      <li><h3 data-en="Energy audits" data-ku="وردبینیی وزە">تدقيق الطاقة</h3><p data-en="A survey of the existing system, its real consumption, and where energy is being lost." data-ku="ڕووپێوییەکی سیستەمی هەنووکەیی، بەکارهێنانی ڕاستەقینەی وزەکەی، و ئەو شوێنانەی کە وزەیان لێ بەفیڕۆ دەچێت.">مسح للمنظومة القائمة وقراءة استهلاكها الفعلي وتحديد مواضع الهدر.</p></li>
-      <li><h3 data-en="System retrofits" data-ku="نوێکردنەوەی سیستەمەکان">تحديث المنظومات</h3><p data-en="Replacing or upgrading the parts that consume more than they should, instead of changing the whole system." data-ku="گۆڕین یان نوێکردنەوەی ئەو بەشانەی لە پێویست زیاتر وزە بەکاردەهێنن، لە جیاتی گۆڕینی هەموو سیستەمەکە.">استبدال أو تطوير الأجزاء التي تستهلك أكثر من اللازم بدل تغيير المنظومة كاملة.</p></li>
-      <li><h3 data-en="Heat recovery" data-ku="گەڕاندنەوەی گەرما">استرجاع الحرارة</h3><p data-en="Using the heat in exhaust air to treat incoming air and reduce the cooling load." data-ku="سوود وەرگرتن لە گەرمای هەوای دەرچوو بۆ چارەسەرکردنی هەوای هاتوو و کەمکردنەوەی باری فێنککردنەوە.">الاستفادة من حرارة الهواء الخارج لمعالجة الهواء الداخل وتقليل حمل التبريد.</p></li>
-      <li><h3 data-en="Variable frequency drives (VFD)" data-ku="درایڤی لەرەلەری گۆڕاو (VFD)">محركات السرعة المتغيّرة (VFD)</h3><p data-en="Running pumps and fans at a speed that follows the actual load, rather than fixed speed." data-ku="کارپێکردنی پەمپ و پانکەکان بە خێراییەک کە شوێن باری ڕاستەقینە دەکەوێت، نەک بە خێرایی جێگیر.">تشغيل المضخات والمراوح بسرعة تتبع الحمل الفعلي بدل التشغيل الثابت.</p></li>
-      <li><h3 data-en="Chiller plant optimization" data-ku="باشترکردنی کارپێکردنی ژووری چیلەرەکان">تحسين غرفة الشلرات</h3><p data-en="Tuning chiller and pump staging and set points for the best efficiency at each load." data-ku="ڕێکخستنی ڕیزبەندیی کارپێکردنی چیلەر و پەمپ و خاڵەکانی ڕێکخستن بۆ باشترین کارایی لە هەر بارێکدا.">ضبط تسلسل تشغيل الشلرات والمضخات ونقاط الضبط للحصول على أفضل كفاءة عند كل حمل.</p></li>
-      <li><h3 data-en="Optimization through BMS" data-ku="باشترکردن لە ڕێگەی BMS ـەوە">التحسين عبر BMS</h3><p data-en="Using the building management system for continuous monitoring and automatic operating adjustment." data-ku="بەکارهێنانی سیستەمی بەڕێوەبردنی باڵەخانە بۆ چاودێریی بەردەوام و ڕێکخستنی خۆکاری کارپێکردن.">استخدام منظومة إدارة البناية للمراقبة المستمرة وضبط التشغيل تلقائياً.</p></li>
+      <li><h3>تدقيق الطاقة</h3><p>مسح للمنظومة القائمة وقراءة استهلاكها الفعلي وتحديد مواضع الهدر.</p></li>
+      <li><h3>تحديث المنظومات</h3><p>استبدال أو تطوير الأجزاء التي تستهلك أكثر من اللازم بدل تغيير المنظومة كاملة.</p></li>
+      <li><h3>استرجاع الحرارة</h3><p>الاستفادة من حرارة الهواء الخارج لمعالجة الهواء الداخل وتقليل حمل التبريد.</p></li>
+      <li><h3>محركات السرعة المتغيّرة (VFD)</h3><p>تشغيل المضخات والمراوح بسرعة تتبع الحمل الفعلي بدل التشغيل الثابت.</p></li>
+      <li><h3>تحسين غرفة الشلرات</h3><p>ضبط تسلسل تشغيل الشلرات والمضخات ونقاط الضبط للحصول على أفضل كفاءة عند كل حمل.</p></li>
+      <li><h3>التحسين عبر BMS</h3><p>استخدام منظومة إدارة البناية للمراقبة المستمرة وضبط التشغيل تلقائياً.</p></li>
     </ul>
   </div>
 </section>
 
 <section class="sec sec-alt" id="benefits" aria-labelledby="benTitle">
   <div class="wrap">
-    <div class="sec-head"><h2 id="benTitle" data-en="Key benefits" data-ku="سوودە سەرەکییەکان">الفائدة</h2></div>
+    <div class="sec-head"><h2 id="benTitle">الفائدة</h2></div>
     <ul class="benefits">
-      <li><h3 data-en="A lower bill" data-ku="پسوولەی کەمتر">فاتورة أقل</h3><p data-en="Lower consumption shows up directly in the monthly operating cost." data-ku="کەمبوونەوەی بەکارهێنان ڕاستەوخۆ لە تێچووی مانگانەی کارپێکردندا دەردەکەوێت.">تقليل الاستهلاك ينعكس مباشرة على كلفة التشغيل الشهرية.</p></li>
-      <li><h3 data-en="Less load on generators" data-ku="باری کەمتر لەسەر مۆلیدەکان">حمل أقل على المولّدات</h3><p data-en="Significant on sites that run part of the time on their own generation." data-ku="گرنگە لەو شوێنانەی کە بەشێک لە کاتەکەیان پشت بە بەرهەمهێنانی کارەبای خۆیان دەبەستن.">مهم في المواقع التي تعتمد جزءاً من تشغيلها على التوليد الذاتي.</p></li>
-      <li><h3 data-en="Equipment under less stress" data-ku="فشاری کەمتر لەسەر ئامێرەکان">معدّات تعمل أهدأ</h3><p data-en="Operating in step with the load reduces wear and extends equipment life." data-ku="کارکردن بە گوێرەی بار سووان کەم دەکاتەوە و تەمەنی ئامێرەکان درێژ دەکاتەوە.">التشغيل المتوافق مع الحمل يقلّل التآكل ويطيل عمر المعدّة.</p></li>
+      <li><h3>فاتورة أقل</h3><p>تقليل الاستهلاك ينعكس مباشرة على كلفة التشغيل الشهرية.</p></li>
+      <li><h3>حمل أقل على المولّدات</h3><p>مهم في المواقع التي تعتمد جزءاً من تشغيلها على التوليد الذاتي.</p></li>
+      <li><h3>معدّات تعمل أهدأ</h3><p>التشغيل المتوافق مع الحمل يقلّل التآكل ويطيل عمر المعدّة.</p></li>
     </ul>
-    <p class="note gap-above" data-en="We use Euroclima air handling units with heat recovery and Baltimore Aircoil cooling towers, and cooperate with Carrier on chiller supply within retrofit works." data-ku="یەکەکانی مامەڵەکردنی هەوای Euroclima لەگەڵ گەڕاندنەوەی گەرما و تاوەرەکانی فێنککەرەوەی Baltimore Aircoil بەکاردەهێنین، و لە دابینکردنی چیلەر لە چوارچێوەی کارەکانی نوێکردنەوەدا هاوکاری Carrier دەکەین.">نستخدم وحدات مناولة الهواء مع استرجاع الحرارة من Euroclima، وأبراج التبريد من Baltimore Aircoil، ونتعاون مع Carrier في تجهيز الشلرات ضمن أعمال التحديث.</p>
+    <p class="note gap-above">نستخدم وحدات مناولة الهواء مع استرجاع الحرارة من Euroclima، وأبراج التبريد من Baltimore Aircoil، ونتعاون مع Carrier في تجهيز الشلرات ضمن أعمال التحديث.</p>
   </div>
 </section>
 
 <section class="sec sec-tight" id="related" aria-labelledby="relatedTitle">
   <div class="wrap">
-    <div class="sec-head"><h2 id="relatedTitle" data-en="Related services" data-ku="خزمەتگوزارییە پەیوەندیدارەکان">خدمات ذات علاقة</h2></div>
+    <div class="sec-head"><h2 id="relatedTitle">خدمات ذات علاقة</h2></div>
     <ul class="spec-list">
-      <li><a href="building-management.html"><span class="spec-t" data-en="Building Management (BMS)" data-ku="بەڕێوەبردنی باڵەخانە (BMS)">أنظمة إدارة البنايات (BMS)</span><span class="spec-d" data-en="Central control and monitoring from one interface" data-ku="کۆنترۆڵ و چاودێریی ناوەندی لە یەک ڕووکارەوە">سيطرة ومراقبة مركزية من واجهة واحدة</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
-      <li><a href="central-cooling.html"><span class="spec-t" data-en="Central Cooling &amp; HVAC" data-ku="فێنککردنەوە و ئێرکۆندیشنی ناوەندی">التبريد والتكييف المركزي</span><span class="spec-d" data-en="Chillers, VRF systems and air handling units" data-ku="چیلەر، سیستەمەکانی VRF و یەکەکانی مامەڵەکردنی هەوا">الشلرات وأنظمة VRF ووحدات مناولة الهواء</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
-      <li><a href="indoor-air-quality.html"><span class="spec-t" data-en="Indoor air quality (IAQ)" data-ku="کوالیتی هەوای ناوەوە (IAQ)">جودة الهواء الداخلي (IAQ)</span><span class="spec-d" data-en="Clean, renewed air inside the building" data-ku="هەوای پاک و نوێکراوە لە ناو باڵەخانەکەدا">هواء نظيف ومتجدّد داخل البناية</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
-      <li><a href="tri-generation.html"><span class="spec-t" data-en="Tri-generation (CCHP)" data-ku="بەرهەمهێنانی سێیانە (CCHP)">التوليد الثلاثي (CCHP)</span><span class="spec-d" data-en="Cooling, heating and power from one fuel input" data-ku="فێنککردنەوە و گەرمکردنەوە و کارەبا لە یەک سەرچاوەی سووتەمەنی">تبريد وتدفئة وكهرباء من مصدر طاقة واحد</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
+      <li><a href="building-management.html"><span class="spec-t">أنظمة إدارة البنايات (BMS)</span><span class="spec-d">سيطرة ومراقبة مركزية من واجهة واحدة</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
+      <li><a href="central-cooling.html"><span class="spec-t">التبريد والتكييف المركزي</span><span class="spec-d">الشلرات وأنظمة VRF ووحدات مناولة الهواء</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
+      <li><a href="indoor-air-quality.html"><span class="spec-t">جودة الهواء الداخلي (IAQ)</span><span class="spec-d">هواء نظيف ومتجدّد داخل البناية</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
+      <li><a href="tri-generation.html"><span class="spec-t">التوليد الثلاثي (CCHP)</span><span class="spec-d">تبريد وتدفئة وكهرباء من مصدر طاقة واحد</span><svg class="i i-dir" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
     </ul>
   </div>
 </section>
 
+<section class="sec sec-tight related-posts" data-related-posts="energy" hidden></section>
 <section class="cta-band" id="cta" aria-labelledby="ctaTitle">
   <div class="wrap cta-grid">
     <div class="cta-copy">
-      <h2 id="ctaTitle" data-en="Want to talk about your project?" data-ku="دەتەوێت دەربارەی پڕۆژەکەت قسە بکەین؟">نتكلم عن مشروعك؟</h2>
-      <p data-en="Send us the system details and the site, and we’ll come back with an assessment and a suitable proposal." data-ku="وردەکارییەکانی سیستەم و شوێنەکەمان بۆ بنێرە، و بە هەڵسەنگاندن و پێشنیارێکی گونجاوەوە وەڵامت دەدەینەوە.">أرسل لنا تفاصيل المنظومة والموقع، ونرجع لك بالتقييم والعرض المناسب.</p>
+      <h2 id="ctaTitle">نتكلم عن مشروعك؟</h2>
+      <p>أرسل لنا تفاصيل المنظومة والموقع، ونرجع لك بالتقييم والعرض المناسب.</p>
       <div class="btn-row">
-        <a class="btn btn-light" href="contact.html"><span data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</span></a>
-        <a class="btn btn-ghost-light" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="Message us on WhatsApp" data-ku="لە واتساپ نامەمان بۆ بنێرە">مراسلة عبر واتساب</span></a>
+        <a class="btn btn-light" href="/contact.html"><span>اطلب دراسة فنية أو عرض سعر</span></a>
+        <a class="btn btn-ghost-light" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>مراسلة عبر واتساب</span></a>
       </div>
     </div>
     <dl class="cta-contacts">
-      <div><dt data-en="Iraq" data-ku="عێراق">العراق</dt><dd><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></dd></div>
-      <div><dt data-en="Belgium" data-ku="بەلجیکا">بلجيكا</dt><dd><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></dd></div>
-      <div><dt data-en="Türkiye" data-ku="تورکیا">تركيا</dt><dd><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></dd></div>
-      <div><dt data-en="Email" data-ku="ئیمەیڵ">البريد</dt><dd><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></dd></div>
+      <div><dt>العراق</dt><dd><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></dd></div>
+      <div><dt>بلجيكا</dt><dd><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></dd></div>
+      <div><dt>تركيا</dt><dd><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></dd></div>
+      <div><dt>البريد</dt><dd><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></dd></div>
     </dl>
   </div>
 </section>
@@ -223,60 +234,62 @@
 <footer class="site-footer">
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <img src="images/logo-light.png" width="753" height="120" alt="مجموعة البحراني" data-en-alt="Albahrany Group" data-ku-alt="گرووپی بەحرانی" loading="lazy">
-      <p data-en="Design, installation and maintenance of central cooling, fire protection and building management systems in Iraq since 2002." data-ku="دیزاین و دامەزراندن و چاککاریی سیستەمەکانی فێنککردنەوەی ناوەندی و بەرگری لە ئاگر و بەڕێوەبردنی باڵەخانە لە عێراق لە ساڵی 2002ەوە.">تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات في العراق منذ 2002.</p>
-      <p class="footer-agency" data-en="Exclusive Euroclima agency in Iraq · Authorised Baltimore Aircoil distributor" data-ku="بریکاریی تایبەتی Euroclima لە عێراق · دابەشکەری فەرمیی Baltimore Aircoil">الوكالة الحصرية لشركة Euroclima في العراق · موزّع معتمد لشركة Baltimore Aircoil</p>
+      <img src="/images/logo-light.png" width="753" height="120" alt="مجموعة البحراني" loading="lazy">
+      <p>تصميم وتنفيذ وصيانة منظومات التبريد المركزي ومكافحة الحرائق وإدارة البنايات في العراق منذ 2002.</p>
+      <p class="footer-agency">الوكالة الحصرية لشركة Euroclima في العراق · موزّع معتمد لشركة Baltimore Aircoil</p>
     </div>
 
-    <nav class="footer-col" aria-label="الأنظمة الرئيسية" data-en-label="Main systems" data-ku-label="سیستەمە سەرەکییەکان">
-      <h2 data-en="Main systems" data-ku="سیستەمە سەرەکییەکان">الأنظمة الرئيسية</h2>
+    <nav class="footer-col" aria-label="الأنظمة الرئيسية">
+      <h2>الأنظمة الرئيسية</h2>
       <ul>
-        <li data-sys="hvac"><a href="central-cooling.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Central Cooling &amp; HVAC" data-ku="فێنککردنەوە و ئێرکۆندیشنی ناوەندی">التبريد والتكييف المركزي</span></a></li>
-        <li data-sys="fire"><a href="fire-protection.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Fire Protection" data-ku="بەرگری لە ئاگر">مكافحة الحرائق</span></a></li>
-        <li data-sys="bms"><a href="building-management.html"><span class="sys-mark" aria-hidden="true"></span><span data-en="Building Management (BMS)" data-ku="بەڕێوەبردنی باڵەخانە (BMS)">إدارة البنايات (BMS)</span></a></li>
+        <li data-sys="hvac"><a href="/central-cooling.html"><span class="sys-mark" aria-hidden="true"></span><span>التبريد والتكييف المركزي</span></a></li>
+        <li data-sys="fire"><a href="/fire-protection.html"><span class="sys-mark" aria-hidden="true"></span><span>مكافحة الحرائق</span></a></li>
+        <li data-sys="bms"><a href="/building-management.html"><span class="sys-mark" aria-hidden="true"></span><span>إدارة البنايات (BMS)</span></a></li>
       </ul>
-      <h2 class="footer-sub" data-en="Company" data-ku="گرووپ">المجموعة</h2>
+      <h2 class="footer-sub">المجموعة</h2>
       <ul>
-        <li><a href="projects.html" data-en="Projects" data-ku="پڕۆژەکان">المشاريع</a></li>
-        <li><a href="about.html" data-en="About the group" data-ku="دەربارەی گرووپ">عن المجموعة</a></li>
-        <li><a href="services.html" data-en="All services" data-ku="هەموو خزمەتگوزارییەکان">كل الخدمات</a></li>
+        <li><a href="/projects.html">المشاريع</a></li>
+        <li><a href="/about.html">عن المجموعة</a></li>
+        <li><a href="/blog/">المقالات</a></li>
+        <li><a href="/services.html">كل الخدمات</a></li>
       </ul>
     </nav>
 
-    <nav class="footer-col" aria-label="الخدمات التخصصية" data-en-label="Specialist services" data-ku-label="خزمەتگوزارییە پسپۆڕییەکان">
-      <h2 data-en="Specialist services" data-ku="خزمەتگوزارییە پسپۆڕییەکان">خدمات تخصصية</h2>
+    <nav class="footer-col" aria-label="الخدمات التخصصية">
+      <h2>خدمات تخصصية</h2>
       <ul>
-        <li><a href="refrigeration.html" data-en="Industrial &amp; commercial refrigeration" data-ku="فێنککردنەوەی پیشەسازی و بازرگانی">التبريد الصناعي والتجاري</a></li>
-        <li><a href="testing-balancing-commissioning.html" data-en="Testing, balancing &amp; commissioning" data-ku="تاقیکردنەوە و هاوسەنگکردن و خستنەکار">الاختبار والموازنة والتشغيل</a></li>
-        <li><a href="after-sales.html" data-en="After-sales &amp; maintenance" data-ku="خزمەتگوزاری دوای فرۆشتن و چاککاری">ما بعد البيع والصيانة</a></li>
-        <li><a href="energy-efficiency.html" data-en="Energy efficiency" data-ku="کارایی وزە">رفع كفاءة الطاقة</a></li>
-        <li><a href="indoor-air-quality.html" data-en="Indoor air quality (IAQ)" data-ku="کوالیتی هەوای ناوەوە (IAQ)">جودة الهواء الداخلي</a></li>
-        <li><a href="tri-generation.html" data-en="Tri-generation (CCHP)" data-ku="بەرهەمهێنانی سێیانە (CCHP)">التوليد الثلاثي</a></li>
+        <li><a href="/elevators-escalators.html">المصاعد والسلالم الكهربائية</a></li>
+        <li><a href="/refrigeration.html">التبريد الصناعي والتجاري</a></li>
+        <li><a href="/testing-balancing-commissioning.html">الاختبار والموازنة والتشغيل</a></li>
+        <li><a href="/after-sales.html">ما بعد البيع والصيانة</a></li>
+        <li><a href="/energy-efficiency.html">رفع كفاءة الطاقة</a></li>
+        <li><a href="/indoor-air-quality.html">جودة الهواء الداخلي</a></li>
+        <li><a href="/tri-generation.html">التوليد الثلاثي</a></li>
       </ul>
     </nav>
 
     <div class="footer-col">
-      <h2 data-en="Contact" data-ku="پەیوەندی">التواصل</h2>
+      <h2>التواصل</h2>
       <ul class="footer-contact">
-        <li><span class="k" data-en="Iraq" data-ku="عێراق">العراق</span><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></li>
-        <li><span class="k" data-en="Belgium" data-ku="بەلجیکا">بلجيكا</span><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></li>
-        <li><span class="k" data-en="Türkiye" data-ku="تورکیا">تركيا</span><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></li>
-        <li><span class="k" data-en="Email" data-ku="ئیمەیڵ">البريد</span><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></li>
-        <li><span class="k" data-en="Office" data-ku="نووسینگە">المقر</span><span data-en="Baghdad, Iraq" data-ku="بەغدا، عێراق">بغداد، العراق</span></li>
+        <li><span class="k">العراق</span><a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a></li>
+        <li><span class="k">بلجيكا</span><a href="tel:+32492409022" dir="ltr">+32 492 409 022</a></li>
+        <li><span class="k">تركيا</span><a href="tel:+905346581577" dir="ltr">+90 534 658 1577</a></li>
+        <li><span class="k">البريد</span><a href="mailto:Mahmood@albahranygroup.com" dir="ltr">Mahmood@albahranygroup.com</a></li>
+        <li><span class="k">المقر</span><span>بغداد، العراق</span></li>
       </ul>
-      <a class="btn btn-ghost-light btn-sm" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="Message us on WhatsApp" data-ku="لە واتساپ نامەمان بۆ بنێرە">مراسلة عبر واتساب</span></a>
+      <a class="btn btn-ghost-light btn-sm" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>مراسلة عبر واتساب</span></a>
     </div>
   </div>
   <div class="wrap footer-bottom">
-    <p><span data-en="© Albahrany Group" data-ku="© گرووپی بەحرانی">© مجموعة البحراني</span> <span class="year" dir="ltr">2026</span></p>
-    <p><a href="contact.html" data-en="Request a technical study or quote" data-ku="داوای لێکۆڵینەوەی تەکنیکی یان نرخ بکە">اطلب دراسة فنية أو عرض سعر</a></p>
+    <p><span>© مجموعة البحراني</span> <span class="year" dir="ltr">2026</span></p>
+    <p><a href="/contact.html">اطلب دراسة فنية أو عرض سعر</a></p>
   </div>
 </footer>
 
-<aside class="quick-contact" aria-label="تواصل سريع" data-en-label="Quick contact" data-ku-label="پەیوەندیی خێرا">
-  <a class="qc-call" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span data-en="Call us" data-ku="پەیوەندیمان پێوە بکە">اتصل بنا</span></a>
-  <a class="qc-wa" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span data-en="WhatsApp" data-ku="واتساپ">واتساب</span></a>
-  <a class="qc-quote" href="contact.html"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span data-en="Quote" data-ku="نرخ">عرض سعر</span></a>
+<aside class="quick-contact" aria-label="تواصل سريع">
+  <a class="qc-call" href="tel:+9647734114077"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>اتصل بنا</span></a>
+  <a class="qc-wa" href="https://wa.me/9647734114077" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>واتساب</span></a>
+  <a class="qc-quote" href="/contact.html"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>عرض سعر</span></a>
 </aside>
 
 <svg class="svg-defs" width="0" height="0" aria-hidden="true">
@@ -294,8 +307,135 @@
   <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></g></symbol>
 </svg>
 
-<script>window.SITE_I18N = {"title": {"ar": "حلول رفع كفاءة الطاقة لمنظومات التبريد — مجموعة البحراني", "en": "Energy Efficiency Solutions for Cooling Systems — Albahrany Group", "ku": "چارەسەرەکانی کارایی وزە بۆ سیستەمەکانی فێنککردنەوە — گرووپی بەحرانی"}, "desc": {"ar": "تدقيق الطاقة، وتحديث المنظومات، واسترجاع الحرارة، ومحركات السرعة المتغيّرة، وتحسين تشغيل غرف الشلرات ومنظومة إدارة البناية لخفض استهلاك التبريد.", "en": "Energy audits, system retrofits, heat recovery, variable frequency drives, chiller plant optimization and BMS tuning to cut cooling energy use.", "ku": "وردبینیی وزە، نوێکردنەوەی سیستەمەکان، گەڕاندنەوەی گەرما، درایڤی لەرەلەری گۆڕاو، باشترکردنی کارپێکردنی ژووری چیلەرەکان و ڕێکخستنی BMS بۆ کەمکردنەوەی وزەی بەکارهاتوو لە فێنککردنەوەدا."}};</script>
-<script src="assets/site.js?v=20261125" defer></script>
+<template id="requestTpl">
+  <dialog class="req-dialog" aria-labelledby="requestTitle">
+    <div class="req-dialog-in">
+      <button class="req-close" type="button" data-close aria-label="إغلاق النموذج"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg></button>
+<div class="req-wrap" data-request-root>
+  <form class="req-form" id="requestForm" novalidate aria-labelledby="requestTitle">
+    <h2 id="requestTitle" class="req-title">طلب دراسة أو مشروع أو عرض سعر</h2>
+    <p class="form-intro">أخبرنا عن مشروعك. يمكنك اختيار أكثر من خدمة في الطلب نفسه.</p>
+
+    <p class="form-status" id="rqStatus" role="alert" hidden></p>
+    <p class="note">الحقول المعلّمة بـ * مطلوبة.</p>
+
+    <div class="form-grid">
+      <div class="field full">
+        <label for="rqType"><span>نوع الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <select id="rqType" name="type" aria-required="true" aria-describedby="rqTypeErr">
+<option value="">اختر…</option>
+<option value="study">طلب دراسة فنية</option>
+<option value="project">طلب مشروع</option>
+<option value="quote">طلب عرض سعر</option>
+<option value="consultation">استشارة هندسية</option>
+<option value="inquiry">استفسار عام</option>
+        </select>
+        <p class="field-error" id="rqTypeErr" hidden></p>
+      </div>
+
+      <fieldset class="field full svc-field" id="rqServices" aria-describedby="rqServicesHint rqServicesErr">
+        <legend><span>الخدمة أو الخدمات المطلوبة</span><span class="req" aria-hidden="true">*</span></legend>
+        <span class="hint" id="rqServicesHint">اختر خدمة أو أكثر.</span>
+        <ul class="svc-list">
+<li><label class="chk"><input type="checkbox" name="services" value="hvac"><span>التبريد والتكييف المركزي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="fire"><span>مكافحة الحرائق</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="bms"><span>إدارة البنايات (BMS)</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="elevators"><span>المصاعد والسلالم الكهربائية</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="refrigeration"><span>التبريد الصناعي والتجاري</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="tab"><span>الاختبار والموازنة والتشغيل</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="after-sales"><span>ما بعد البيع والصيانة</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="energy"><span>رفع كفاءة الطاقة</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="iaq"><span>جودة الهواء الداخلي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="trigen"><span>التوليد الثلاثي</span></label></li>
+<li><label class="chk"><input type="checkbox" name="services" value="other"><span>خدمة أخرى أو غير محددة</span></label></li>
+        </ul>
+        <p class="field-error" id="rqServicesErr" hidden></p>
+      </fieldset>
+
+      <div class="field">
+        <label for="rqName"><span>الاسم أو اسم الجهة</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqName" name="name" type="text" autocomplete="name" maxlength="120" aria-required="true" aria-describedby="rqNameErr">
+        <p class="field-error" id="rqNameErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqPhone"><span>رقم الهاتف أو واتساب</span><span class="req" aria-hidden="true">*</span></label>
+        <input id="rqPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" class="ltr-input" dir="ltr" aria-required="true" aria-describedby="rqPhoneErr">
+        <p class="field-error" id="rqPhoneErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqEmail"><span>البريد الإلكتروني</span><span class="opt">(اختياري)</span></label>
+        <input id="rqEmail" name="email" type="email" inputmode="email" autocomplete="email" maxlength="160" class="ltr-input" dir="ltr" aria-describedby="rqEmailErr">
+        <p class="field-error" id="rqEmailErr" hidden></p>
+      </div>
+      <div class="field">
+        <label for="rqLocation"><span>موقع المشروع</span><span class="opt">(اختياري)</span></label>
+        <input id="rqLocation" name="location" type="text" autocomplete="address-level1" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqTitle"><span>عنوان المشروع أو الطلب</span><span class="opt">(اختياري)</span></label>
+        <input id="rqTitle" name="title" type="text" maxlength="160">
+      </div>
+      <div class="field full">
+        <label for="rqDetails"><span>تفاصيل الطلب</span><span class="req" aria-hidden="true">*</span></label>
+        <span class="hint" id="rqDetailsHint">مثلاً: نوع البناية، والمساحة أو الحمل التقريبي، وعدد الطوابق، وهل تتوفر مخططات أو جدول كميات.</span>
+        <textarea id="rqDetails" name="details" rows="5" maxlength="5000" aria-required="true" aria-describedby="rqDetailsHint rqDetailsErr"></textarea>
+        <p class="field-error" id="rqDetailsErr" hidden></p>
+      </div>
+      <div class="field full">
+        <label for="rqFiles"><span>المخططات أو الصور أو المستندات</span><span class="opt">(اختياري)</span></label>
+        <span class="hint" id="rqFilesHint">حتى 5 ملفات، بحد أقصى 10 ميغابايت للملف: PDF أو JPG أو PNG أو WebP أو DWG أو DXF أو Word أو Excel.</span>
+        <input id="rqFiles" name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dwg,.dxf,.doc,.docx,.xls,.xlsx" aria-describedby="rqFilesHint rqFilesErr">
+        <ul class="file-list" id="rqFileList" aria-live="polite"></ul>
+        <p class="field-error" id="rqFilesErr" hidden></p>
+      </div>
+      <div class="hp" aria-hidden="true">
+        <label for="rqWebsite">Website</label>
+        <input id="rqWebsite" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="field full turnstile" id="rqTurnstile"></div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit" id="rqSubmit"><span>أرسل الطلب</span></button>
+      <p class="form-privacy">يُحفظ طلبك ومرفقاتك لدى مجموعة البحراني، وتُستخدم للرد عليك فقط.</p>
+    </div>
+    <p class="form-progress" id="rqProgress" role="status" aria-live="polite"></p>
+  </form>
+
+  <div class="result" id="rqResult" tabindex="-1" hidden>
+    <div class="result-head" data-state="sent">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg>
+      <div>
+        <h2>تم استلام طلبك</h2>
+        <p><span>رقمك المرجعي:</span> <strong class="ref" id="rqRef" dir="ltr"></strong></p>
+        <p>احتفظ بهذا الرقم. سيدرس فريقنا المتطلبات ويتواصل معك.</p>
+      </div>
+    </div>
+    <div class="result-head" data-state="failed" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="m9 9 6 6M15 9l-6 6"/></g></svg>
+      <div>
+        <h2>لم يُحفظ طلبك</h2>
+        <p id="rqFailMsg">لم يصلنا شيء. حاول مرة أخرى، أو أرسل النص أدناه بنفسك عبر واتساب أو البريد الإلكتروني (المرفقات لا تُرسَل بهذه الطريقة).</p>
+      </div>
+    </div>
+    <label class="visually-hidden" for="rqPreview">نص طلبك</label>
+    <textarea class="result-preview" id="rqPreview" readonly data-state="failed" hidden></textarea>
+    <div class="result-actions">
+      <button class="btn btn-primary" id="rqRetry" type="button" data-state="failed"><span>حاول مرة أخرى</span></button>
+      <a class="btn wa-btn" id="rqWa" href="https://wa.me/9647734114077" target="_blank" rel="noopener" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span>أرسل عبر واتساب</span></a>
+      <a class="btn btn-secondary" id="rqMail" href="mailto:Mahmood@albahranygroup.com" data-state="failed"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span>أرسل بالبريد الإلكتروني</span></a>
+      <button class="btn btn-secondary" id="rqNew" type="button" data-state="sent"><span>طلب جديد</span></button>
+      <button class="btn btn-secondary" id="rqDone" type="button" data-state="sent" data-close><span>إغلاق</span></button>
+    </div>
+  </div>
+</div>
+
+      <p class="req-alt"><span>تفضّل التواصل المباشر؟</span> <a href="tel:+9647734114077" dir="ltr">+964 773 411 4077</a> · <a href="https://wa.me/9647734114077" target="_blank" rel="noopener">واتساب</a></p>
+    </div>
+  </dialog>
+</template>
+
+<script src="/assets/site.js?v=99b88d547a" defer></script>
 
 </body>
 </html>

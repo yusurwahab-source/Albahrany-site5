@@ -1,5 +1,9 @@
-# GitHub Pages (Jekyll) — keep project notes out of the published site.
-# Folders starting with "_" (such as _build/) and dot-folders (.claude/) are already excluded.
+# GitHub Pages (Jekyll) — keep project notes and tooling out of the published site.
+# Folders starting with "_" (such as _build/ and _worker/) and dot-folders (.claude/) are already excluded.
 exclude:
   - CLAUDE.md
+  - docs
   - wrangler.jsonc
+  - package.json
+  - package-lock.json
+  - node_modules

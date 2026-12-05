@@ -1,77 +1,24 @@
 /* Albahrany Group — shared behaviour
-   - Arabic is the page's default language (text in the HTML).
-   - English text sits in data-en / data-en-label / data-en-alt / data-en-placeholder / data-en-title.
-   - Kurdish (Sorani) sits in data-ku / data-ku-* (added by the build from _build/i18n/ku.json).
-     Where an element has no Kurdish, the Arabic is shown (same script and direction).
-   - Blocks with data-lang="ar" / "en" / "ku" are shown for their language only.
-   - The visitor's choice is remembered in localStorage ("ab-lang"): "ar", "en" or "ku". */
+   - Each language has its own address: Arabic at the original URLs, English under /en/, Kurdish under /ku/.
+     The page arrives already in its language; nothing is swapped in the browser.
+   - The language menu links to the same page in the other languages; the choice is remembered in
+     localStorage ("ab-lang": "ar", "en" or "ku") and the small script at the top of <head> uses it.
+   - Buttons and links that ask for a study or a quotation open the request form in a dialog
+     (assets/request-form.js, loaded on first use); without JavaScript they lead to the contact page. */
 (function () {
   var root = document.documentElement;
   var KEY = 'ab-lang';
-  var LANGS = {
-    ar: { html: 'ar', dir: 'rtl', code: 'AR', label: 'اللغة: العربية', locale: 'ar_IQ' },
-    en: { html: 'en', dir: 'ltr', code: 'EN', label: 'Language: English', locale: 'en_US' },
-    ku: { html: 'ckb', dir: 'rtl', code: 'KU', label: 'زمان: کوردی', locale: 'ckb_IQ' }
-  };
-  var ATTRS = [['label', 'aria-label'], ['alt', 'alt'], ['placeholder', 'placeholder'], ['title', 'title']];
-  var current = 'ar';
+  var current = root.lang === 'en' ? 'en' : (root.lang === 'ckb' ? 'ku' : 'ar');
 
-  /* ---------- language ---------- */
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
-
-  // remember the Arabic originals before anything is swapped
-  each('[data-en]', function (el) { if (!el.hasAttribute('data-ar')) el.setAttribute('data-ar', el.textContent); });
-  ATTRS.forEach(function (pair) {
-    each('[data-en-' + pair[0] + ']', function (el) {
-      if (!el.hasAttribute('data-ar-' + pair[0])) el.setAttribute('data-ar-' + pair[0], el.getAttribute(pair[1]) || '');
-    });
-  });
-
-  function pick(el, lang, suffix) {
-    var s = suffix ? '-' + suffix : '';
-    if (el.hasAttribute('data-' + lang + s)) return el.getAttribute('data-' + lang + s);
-    return el.getAttribute('data-ar' + s);
-  }
-
-  var I18N = window.SITE_I18N || {};
-  function setMeta(sel, value) { var m = document.querySelector(sel); if (m && value) m.setAttribute('content', value); }
-  function i18n(field, lang) { return I18N[field] && (I18N[field][lang] || I18N[field].ar); }
-
-  function setLang(lang) {
-    if (!LANGS[lang]) lang = 'ar';
-    current = lang;
-    var L = LANGS[lang];
-    root.lang = L.html;
-    root.dir = L.dir;
-    each('[data-en]', function (el) { el.textContent = pick(el, lang); });
-    ATTRS.forEach(function (pair) {
-      each('[data-en-' + pair[0] + ']', function (el) { el.setAttribute(pair[1], pick(el, lang, pair[0])); });
-    });
-    each('[data-lang]', function (el) { el.hidden = el.getAttribute('data-lang') !== lang; });
-    if (i18n('title', lang)) document.title = i18n('title', lang);
-    setMeta('meta[name="description"]', i18n('desc', lang));
-    setMeta('meta[property="og:description"]', i18n('desc', lang));
-    setMeta('meta[name="twitter:description"]', i18n('desc', lang));
-    setMeta('meta[property="og:title"]', i18n('title', lang));
-    setMeta('meta[name="twitter:title"]', i18n('title', lang));
-    setMeta('meta[property="og:locale"]', L.locale);
-
-    // the language button is named by its own text: a hidden label (swapped like any other string) plus the visible code
-    var cur = document.getElementById('langCur');
-    if (cur) cur.textContent = L.code;
-    each('[data-set-lang]', function (b) {
-      if (b.getAttribute('data-set-lang') === lang) b.setAttribute('aria-current', 'true');
-      else b.removeAttribute('aria-current');
-    });
-    syncMenuLabel();
-    try { localStorage.setItem(KEY, lang); } catch (e) {}
-    document.dispatchEvent(new CustomEvent('langchange', { detail: { lang: lang } }));
-  }
   window.AB_LANG = function () { return current; };
 
   /* ---------- language menu ---------- */
   var langBtn = document.getElementById('langBtn');
   var langMenu = document.getElementById('langMenu');
+  each('[data-set-lang]', function (a) {
+    if (a.getAttribute('data-set-lang') === current) a.setAttribute('aria-current', 'true');
+  });
   function setLangMenu(open) {
     if (!langBtn || !langMenu) return;
     langBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -82,19 +29,18 @@
       e.stopPropagation();
       var open = langBtn.getAttribute('aria-expanded') !== 'true';
       setLangMenu(open);
-      if (open) { var a = langMenu.querySelector('[aria-current="true"]') || langMenu.querySelector('button'); if (a) a.focus(); }
+      if (open) { var a = langMenu.querySelector('[aria-current="true"]') || langMenu.querySelector('a'); if (a) a.focus(); }
     });
     langMenu.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-set-lang]');
-      if (!b) return;
-      setLang(b.getAttribute('data-set-lang'));
-      setLangMenu(false);
-      langBtn.focus();
+      var a = e.target.closest('[data-set-lang]');
+      if (!a) return;
+      try { localStorage.setItem(KEY, a.getAttribute('data-set-lang')); } catch (er) {}
+      if (a.getAttribute('data-set-lang') === current) { e.preventDefault(); setLangMenu(false); langBtn.focus(); }
     });
     langMenu.addEventListener('keydown', function (e) {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
-      var items = Array.prototype.slice.call(langMenu.querySelectorAll('button'));
+      var items = Array.prototype.slice.call(langMenu.querySelectorAll('a'));
       var i = items.indexOf(document.activeElement);
       items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
     });
@@ -221,7 +167,6 @@
       updateStatus();
     });
   });
-  document.addEventListener('langchange', updateStatus);
 
   /* ---------- small things ---------- */
   each('.year', function (el) { el.textContent = String(new Date().getFullYear()); });
@@ -230,9 +175,48 @@
   var moved = { '#process': 'about.html#process', '#products': 'central-cooling.html#products', '#why': '#together' };
   if (document.body.classList.contains('page-home') && moved[location.hash]) location.replace(moved[location.hash]);
 
+  /* ---------- request form: one dialog for every "request" link ---------- */
+  var formLoading = null;
+  function loadForm() {
+    if (window.AB_REQUEST) return Promise.resolve(true);
+    if (formLoading) return formLoading;
+    var v = (document.querySelector('script[src*="assets/site.js"]') || {}).src;
+    var q = v && v.indexOf('?') > -1 ? v.slice(v.indexOf('?')) : '';
+    function add(src) {
+      return new Promise(function (resolve, reject) {
+        var s = document.createElement('script'); s.src = '/assets/' + src + q; s.onload = resolve; s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+    formLoading = (window.ALBAHRANY_FORM ? Promise.resolve() : add('form-config.js'))
+      .then(function () { return add('request-form.js'); })
+      .then(function () { return !!window.AB_REQUEST; }, function () { formLoading = null; return false; });
+    return formLoading;
+  }
+  function isRequestLink(a) {
+    if (!a || a.hasAttribute('data-nav') || a.closest('.crumbs, .footer-col')) return false;
+    var href = a.getAttribute('href') || '';
+    return /(^|\/)contact\.html(#.*)?$/.test(href.split('?')[0]);
+  }
+  if (!document.querySelector('main [data-request-root]') && document.getElementById('requestTpl') && window.HTMLDialogElement) {
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest('a');
+      if (!isRequestLink(a)) return;
+      e.preventDefault();
+      var key = a.getAttribute('data-service') || document.body.getAttribute('data-service') || '';
+      loadForm().then(function (ok) {
+        if (!ok || !window.AB_REQUEST.open(key, a)) location.href = a.href;
+      });
+    });
+    // start loading on intent, so the dialog opens without a wait
+    var warm = function (e) { var a = e.target.closest && e.target.closest('a'); if (isRequestLink(a)) loadForm(); };
+    document.addEventListener('pointerover', warm, { passive: true });
+    document.addEventListener('focusin', warm);
+    document.addEventListener('touchstart', warm, { passive: true });
+  }
+
   /* ---------- start ---------- */
-  var saved = 'ar';
-  try { var v = localStorage.getItem(KEY); if (LANGS[v]) saved = v; } catch (e) {}
-  setLang(saved);
-  root.classList.remove('i18n-wait');
+  syncMenuLabel();
+  updateStatus();
 })();

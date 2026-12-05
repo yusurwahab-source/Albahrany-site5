@@ -3,18 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(d){try{var l=localStorage.getItem('ab-lang');if(l==='en'){d.lang='en';d.dir='ltr';}else if(l==='ku'){d.lang='ckb';}if(l==='en'||l==='ku'){d.classList.add('i18n-wait');setTimeout(function(){d.classList.remove('i18n-wait');},1500);}}catch(e){}d.classList.add('js');})(document.documentElement);</script>
+<script>{{head_script}}</script>
 <!--head-->
 <link rel="icon" href="{{base}}favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="{{base}}images/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="{{base}}images/favicon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="{{base}}images/apple-touch-icon.png">
 <meta name="theme-color" content="#0B2236">
-<link rel="preload" href="{{base}}assets/fonts/plex-sans-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="{{base}}assets/fonts/plex-sans-arabic-600.woff2" as="font" type="font/woff2" crossorigin>
+{{font_preload}}
 <link rel="stylesheet" href="{{base}}assets/site.css?v={{v}}">
 </head>
-<body class="<!--body-class-->">
+<body class="<!--body-class-->" data-service="<!--body-service-->">
 
 <a class="skip-link" href="#main" data-en="Skip to content">تخطَّ إلى المحتوى</a>
 
@@ -42,6 +41,7 @@
           <button class="nav-more-btn" type="button" aria-expanded="false" aria-controls="navMore"><span data-en="Specialist services">خدمات تخصصية</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="nav-panel" id="navMore">
             <ul>
+              <li><a href="{{base}}elevators-escalators.html" data-nav="elevators"><span data-en="Elevators &amp; escalators">المصاعد والسلالم الكهربائية</span></a></li>
               <li><a href="{{base}}refrigeration.html" data-nav="refrigeration"><span data-en="Industrial &amp; commercial refrigeration">التبريد الصناعي والتجاري</span></a></li>
               <li><a href="{{base}}testing-balancing-commissioning.html" data-nav="tab"><span data-en="Testing, balancing &amp; commissioning">الاختبار والموازنة والتشغيل</span></a></li>
               <li><a href="{{base}}after-sales.html" data-nav="after-sales"><span data-en="After-sales &amp; maintenance">ما بعد البيع والصيانة</span></a></li>
@@ -53,6 +53,7 @@
           </div>
         </li>
         <li><a href="{{base}}projects.html" data-nav="projects"><span data-en="Projects">المشاريع</span></a></li>
+        <li><a href="{{base}}blog/" data-nav="blog"><span data-en="Articles">المقالات</span></a></li>
         <li><a href="{{base}}about.html" data-nav="about"><span data-en="About">عن المجموعة</span></a></li>
         <li class="nav-only-drawer"><a href="{{base}}contact.html" data-nav="contact-drawer"><span data-en="Contact">تواصل معنا</span></a></li>
       </ul>
@@ -66,9 +67,9 @@
       <div class="lang">
         <button class="lang-btn" id="langBtn" type="button" aria-expanded="false" aria-controls="langMenu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="visually-hidden" data-en="Language: English">اللغة: العربية</span><span class="lang-cur" id="langCur">AR</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
         <ul class="lang-menu" id="langMenu">
-          <li><button type="button" data-set-lang="ar" lang="ar" dir="rtl">العربية</button></li>
-          <li><button type="button" data-set-lang="en" lang="en" dir="ltr">English</button></li>
-          <li><button type="button" data-set-lang="ku" lang="ckb" dir="rtl">کوردی</button></li>
+          <li><a href="{{alt_ar}}" data-set-lang="ar" hreflang="ar" lang="ar" dir="rtl">العربية</a></li>
+          <li><a href="{{alt_en}}" data-set-lang="en" hreflang="en" lang="en" dir="ltr">English</a></li>
+          <li><a href="{{alt_ku}}" data-set-lang="ku" hreflang="ku" lang="ckb" dir="rtl">کوردی</a></li>
         </ul>
       </div>
       <a class="btn btn-primary btn-sm header-cta" href="{{base}}contact.html" data-nav="contact"><span data-en="Request a quote">اطلب عرض سعر</span></a>
@@ -101,6 +102,7 @@
       <ul>
         <li><a href="{{base}}projects.html" data-en="Projects">المشاريع</a></li>
         <li><a href="{{base}}about.html" data-en="About the group">عن المجموعة</a></li>
+        <li><a href="{{base}}blog/" data-en="Articles">المقالات</a></li>
         <li><a href="{{base}}services.html" data-en="All services">كل الخدمات</a></li>
       </ul>
     </nav>
@@ -108,6 +110,7 @@
     <nav class="footer-col" aria-label="الخدمات التخصصية" data-en-label="Specialist services">
       <h2 data-en="Specialist services">خدمات تخصصية</h2>
       <ul>
+        <li><a href="{{base}}elevators-escalators.html" data-en="Elevators &amp; escalators">المصاعد والسلالم الكهربائية</a></li>
         <li><a href="{{base}}refrigeration.html" data-en="Industrial &amp; commercial refrigeration">التبريد الصناعي والتجاري</a></li>
         <li><a href="{{base}}testing-balancing-commissioning.html" data-en="Testing, balancing &amp; commissioning">الاختبار والموازنة والتشغيل</a></li>
         <li><a href="{{base}}after-sales.html" data-en="After-sales &amp; maintenance">ما بعد البيع والصيانة</a></li>
@@ -156,7 +159,7 @@
   <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></g></symbol>
 </svg>
 
-<!--i18n-->
+<!--request-template-->
 <script src="{{base}}assets/site.js?v={{v}}" defer></script>
 <!--scripts-->
 </body>

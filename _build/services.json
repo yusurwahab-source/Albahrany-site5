@@ -1,0 +1,13 @@
+[
+  {"key": "hvac", "page": "central-cooling.html", "ar": "التبريد والتكييف المركزي", "en": "Central Cooling & HVAC"},
+  {"key": "fire", "page": "fire-protection.html", "ar": "مكافحة الحرائق", "en": "Fire Protection"},
+  {"key": "bms", "page": "building-management.html", "ar": "إدارة البنايات (BMS)", "en": "Building Management (BMS)"},
+  {"key": "elevators", "page": "elevators-escalators.html", "ar": "المصاعد والسلالم الكهربائية", "en": "Elevators & escalators"},
+  {"key": "refrigeration", "page": "refrigeration.html", "ar": "التبريد الصناعي والتجاري", "en": "Industrial & commercial refrigeration"},
+  {"key": "tab", "page": "testing-balancing-commissioning.html", "ar": "الاختبار والموازنة والتشغيل", "en": "Testing, balancing & commissioning"},
+  {"key": "after-sales", "page": "after-sales.html", "ar": "ما بعد البيع والصيانة", "en": "After-sales & maintenance"},
+  {"key": "energy", "page": "energy-efficiency.html", "ar": "رفع كفاءة الطاقة", "en": "Energy efficiency"},
+  {"key": "iaq", "page": "indoor-air-quality.html", "ar": "جودة الهواء الداخلي", "en": "Indoor air quality (IAQ)"},
+  {"key": "trigen", "page": "tri-generation.html", "ar": "التوليد الثلاثي", "en": "Tri-generation (CCHP)"},
+  {"key": "other", "page": null, "ar": "خدمة أخرى أو غير محددة", "en": "Other or not sure yet"}
+]

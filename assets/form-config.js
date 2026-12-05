@@ -1,25 +1,30 @@
 /* ==========================================================================
-   Contact form settings — the ONLY file to edit to connect the form.
+   Request form settings — the ONLY file to edit for the form.
 
-   While "endpoint" is empty, the form does NOT send anything. It checks the
-   visitor's answers and prepares their request as text, which they send to
-   the company themselves by WhatsApp or by email (using the phone number and
-   email address already published on this website). The page says so clearly.
+   The form sends each request to the website's own server ("endpoint"), which
+   saves it with any attachments, gives the visitor a reference number and shows
+   it in the dashboard. The page says "received" only when the server confirms
+   that the request was saved.
 
-   To deliver submissions automatically, paste the form endpoint URL from your
-   form delivery service (for example Formspree, Web3Forms, Getform or your
-   own server) into "endpoint". The form then POSTs the fields below and shows
-   "sent" only when the service confirms receipt (HTTP 2xx).
-
-   Fields posted: name, organisation, phone, email, location, service, details,
-   language, page — plus anything in "extraFields" (e.g. an access key or
-   a subject line some services require).
+   If the server cannot be reached (or answers with an error), nothing is said to
+   be sent: the visitor sees the request as text and can send it themselves by
+   WhatsApp or email, using the number and address below (both already published
+   on this website).
    ========================================================================== */
 window.ALBAHRANY_FORM = {
-  endpoint: '',
-  extraFields: {},
+  endpoint: '/api/requests',
 
-  // Hand-off while no endpoint is set (both already published on the site).
+  // Cloudflare Turnstile (spam protection). The public site key only — never the secret.
+  // It loads on the public domain only; staging and local previews run without it
+  // (the server still requires it in production).
+  turnstileSiteKey: /(^|\.)albahranygroup\.com$/.test(location.hostname) ? '0x4AAAAAAGglwT_xkMtwihlB' : '',
+
+  // limits (the server enforces the same ones)
+  maxFiles: 5,
+  maxFileMB: 10,
+  maxTotalMB: 25,
+
+  // hand-off when the server cannot be reached
   whatsappNumber: '9647734114077',
   handoffEmail: 'Mahmood@albahranygroup.com'
 };

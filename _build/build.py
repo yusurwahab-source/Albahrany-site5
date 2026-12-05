@@ -419,11 +419,18 @@ def head_tags(lang, url, title, desc, alternates, og_img=None, og_w=None, og_h=N
     return "\n".join(head)
 
 
+def font_preload(lang):
+    """Preload the fonts the first screen is set in: Arabic script for ar and ku, Latin for en."""
+    fonts = ["plex-sans-var"] if lang == "en" else ["plex-sans-arabic-400", "plex-sans-arabic-600"]
+    return "\n".join('<link rel="preload" href="/assets/fonts/%s.woff2" as="font" type="font/woff2" crossorigin>' % f
+                     for f in fonts)
+
+
 def chrome(layout, lang, nav=None, navgroup=None, body_class=None, service=None, outs=()):
     """The shared layout for one language, with <!--head-->, <!--main--> and {{alt_*}} still open
     (and <!--body-class--> / <!--body-service--> too, unless given)."""
     page = include(layout.replace("<!--request-template-->", "<!--include:request-template-->"))
-    variables = {"base": "/", "home": "/", "v": VERSION, "head_script": HEAD_SCRIPT}
+    variables = {"base": "/", "home": "/", "v": VERSION, "head_script": HEAD_SCRIPT, "font_preload": font_preload(lang)}
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: variables.get(m.group(1), m.group(0)), page)
     if nav:
         page = page.replace('data-nav="%s"' % nav, 'data-nav="%s" aria-current="page"' % nav)
@@ -454,7 +461,8 @@ def build_page(meta, layout, lang, outs):
     page = page.replace("<!--request-template-->", "" if meta.get("inline_form") else "<!--include:request-template-->")
     page = include(page)
 
-    variables = {"base": "/", "home": "/", "v": VERSION, "url": url, "head_script": HEAD_SCRIPT}
+    variables = {"base": "/", "home": "/", "v": VERSION, "url": url, "head_script": HEAD_SCRIPT,
+                 "font_preload": font_preload(lang)}
     for k, v in meta.get("vars", {}).items():
         variables[k] = esc(v)
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: variables.get(m.group(1), m.group(0)), page)
@@ -710,6 +718,10 @@ def check(outputs, text_checks):
             problems.append("%s: duplicate ids %s" % (name, sorted(dup)))
         ids[name] = set(c.ids)
         problems += ["%s: %s" % (name, p) for p in c.problems]
+        # published pages only: the bilingual "(source)" copies keep {{alt_*}} on purpose
+        left = sorted(set(re.findall(r"\{\{\w+\}\}", text)))
+        if left and not name.startswith("(source)"):
+            problems.append("%s: unfilled placeholders %s" % (name, left))
         parsed[name] = c.links
     for name, links in parsed.items():
         folder = os.path.dirname(name)

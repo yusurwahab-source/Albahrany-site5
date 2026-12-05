@@ -6,10 +6,14 @@
 .webdev-studio
 .wrangler
 .assetsignore
+.dev.vars*
 _build
+_worker
 _config.yml
 CLAUDE.md
 CNAME
 wrangler.jsonc
+package.json
+package-lock.json
 node_modules
 __pycache__

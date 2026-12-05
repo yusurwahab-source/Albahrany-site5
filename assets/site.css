@@ -665,8 +665,46 @@ html[lang="en"] .schedule thead th { font-variant-numeric: tabular-nums; font-si
 .sub-brand-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
 .sub-brand img { block-size: 48px; inline-size: auto; }
 
-/* related articles (filled on the server from the blog) */
-.related-posts { margin-top: var(--sp-7); }
+/* ---------- articles (blog pages are rendered by the worker) ---------- */
+.post-list { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); }
+.post-card a { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: inherit; text-decoration: none; overflow: hidden; }
+.post-card a:hover { border-color: var(--accent); }
+.post-card a:hover .post-title { color: var(--link); text-decoration: underline; }
+.post-cover img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.post-card-body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5); flex: 1; }
+.post-cat { font-size: var(--fs-2xs); font-weight: var(--fw-strong); color: var(--accent); }
+.post-title { font-size: var(--fs-lg); line-height: var(--lh-head); color: var(--ink); margin: 0; }
+.post-excerpt { color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.post-date { margin-top: auto; padding-top: var(--sp-2); color: var(--muted); font-size: var(--fs-2xs); }
+.post-cats ul { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-6); }
+.post-cats a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--sp-4); border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: var(--fs-sm); }
+.post-cats a[aria-current="page"] { background: var(--navy-900); border-color: var(--navy-900); color: var(--on-solid); }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-top: var(--sp-6); color: var(--muted); font-size: var(--fs-sm); }
+.pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: var(--fw-strong); color: var(--link); }
+.post-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); color: var(--muted); font-size: var(--fs-xs); margin: 0; }
+.post-layout { display: grid; gap: var(--sp-6); }
+.post-hero { margin: 0; max-width: 70ch; }
+.post-hero img { width: 100%; border-radius: var(--r-lg); }
+.post-body { font-size: var(--fs-md); line-height: var(--lh-body); }
+.post-body h2 { font-size: var(--fs-xl); margin: 1.6em 0 .5em; }
+.post-body h3 { font-size: var(--fs-lg); margin: 1.4em 0 .4em; }
+.post-body h4 { font-size: var(--fs-md); margin: 1.2em 0 .4em; }
+.post-body ul, .post-body ol { padding-inline-start: 1.4em; margin-bottom: 1.1em; }
+.post-body li { margin-bottom: .4em; }
+.post-body a { color: var(--link); }
+.post-body blockquote { border-inline-start: 3px solid var(--accent); padding-inline-start: var(--sp-4); color: var(--text); margin: 1.2em 0; }
+.post-body img { max-width: 100%; height: auto; border-radius: var(--r); }
+.post-body figure { margin: 1.4em 0; }
+.post-body figcaption { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--sp-2); }
+.post-body table { width: 100%; border-collapse: collapse; margin: 1.2em 0; font-size: var(--fs-sm); display: block; overflow-x: auto; }
+.post-body th, .post-body td { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); text-align: start; vertical-align: top; }
+.post-body th { background: var(--bg-2); color: var(--ink); font-weight: var(--fw-strong); }
+.post-body code { font-size: .92em; background: var(--bg-2); padding: 0 .3em; border-radius: var(--r); }
+.post-services { max-width: 70ch; }
+.post-services h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
+.preview-banner { background: var(--warn-bg); border-block-end: 1px solid var(--warn-line); color: var(--warn-ink); text-align: center; padding: var(--sp-3) var(--gutter); font-weight: var(--fw-strong); margin: 0; }
+@media (max-width: 1023px) { .post-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .post-list { grid-template-columns: 1fr; } }
 
 /* ---------- process steps ---------- */
 .steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--line-2); }

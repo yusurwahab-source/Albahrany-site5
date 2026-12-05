@@ -6,8 +6,8 @@
   "scripts": {
     "build": "python3 _build/build.py --check && node _worker/scripts/build-admin.mjs",
     "dev": "npm run build && wrangler dev",
-    "test": "node --test _worker/test/unit/",
-    "test:integration": "node --test --test-concurrency=1 _worker/test/integration/",
+    "test": "node --test _worker/test/unit/*.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 _worker/test/integration/*.test.mjs",
     "seed:sql": "node _worker/scripts/seed-sql.mjs",
     "deploy:staging": "npm run build && wrangler deploy --env staging",
     "deploy": "npm run build && wrangler deploy"

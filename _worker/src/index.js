@@ -1,0 +1,187 @@
+// Albahrany Group website worker.
+// Static pages, styles and images come from the repository (the ASSETS binding). This worker adds:
+//   /api/requests            the public request form (D1 + private R2 bucket)
+//   /admin/, /api/admin/*    the dashboard, only after the Cloudflare Access token is verified here
+//   /blog/, /en/blog/, /ku/blog/   articles rendered from D1
+//   /media/*                 article images (public R2 bucket)
+//   /sitemap.xml             static pages + published articles
+// and puts related articles into the service pages.
+import { STATIC_URLS, PREFIX, LANGS, SERVICES, CSP } from './generated/site.js';
+import { json, text, redirect, SECURITY_HEADERS } from './lib/util.js';
+import { verifyAccess } from './lib/auth.js';
+import { createRequest } from './api/requests.js';
+import { handleAdminApi } from './api/admin.js';
+import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
+import { ADMIN_FILES } from './generated/admin-assets.js';
+
+const CANONICAL_HOST = 'albahranygroup.com';
+const SERVICE_BY_PAGE = Object.fromEntries(SERVICES.filter((s) => s.page).map((s) => [s.page, s.key]));
+const LANG_PREFIX = Object.fromEntries(LANGS.map((l) => [PREFIX[l].replace(/\/$/, ''), l])); // "" -> ar, "en" -> en, "ku" -> ku
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await route(request, env, ctx);
+    } catch (e) {
+      console.error('unhandled', e && e.stack);
+      return json({ ok: false, error: 'server' }, 500);
+    }
+  },
+};
+
+async function route(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  // one address for the site: www and plain http go to https://albahranygroup.com
+  if (env.ENVIRONMENT === 'production' && url.hostname === 'www.' + CANONICAL_HOST) {
+    url.hostname = CANONICAL_HOST;
+    return redirect(url.toString(), 301);
+  }
+
+  // ---------------- API
+  if (path === '/api/requests') {
+    if (request.method !== 'POST') return json({ ok: false, error: 'method' }, 405, { Allow: 'POST' });
+    return createRequest(request, env);
+  }
+  if (path.startsWith('/api/admin/')) {
+    const user = await verifyAccess(request, env);
+    if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
+    return handleAdminApi(request, env, user, path.slice('/api/admin/'.length));
+  }
+  if (path.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
+
+  // ---------------- dashboard
+  if (path === '/admin') return redirect('/admin/', 302);
+  if (path.startsWith('/admin/')) {
+    const user = await verifyAccess(request, env);
+    if (!user) return text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
+    return serveAdmin(request, env, user, path);
+  }
+
+  // ---------------- public media and sitemap
+  if (path.startsWith('/media/')) return serveMedia(request, env, path.slice('/media/'.length));
+  if (path === '/sitemap.xml') {
+    const xml = await sitemap(env, STATIC_URLS);
+    return new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
+  }
+
+  // ---------------- blog
+  const blog = path.match(/^\/(?:(en|ku)\/)?blog(\/.*)?$/);
+  if (blog) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return text('Method not allowed', 405, { Allow: 'GET, HEAD' });
+    return blogRoute(request, env, blog[1] || 'ar', blog[2] || '', url);
+  }
+
+  // ---------------- static site
+  return staticPage(request, env, ctx, url);
+}
+
+async function blogRoute(request, env, lang, rest, url) {
+  if (rest === '') return redirect(url.pathname + '/' + url.search, 301);
+  const pageNo = url.searchParams.has('page') ? parseInt(url.searchParams.get('page'), 10) : 1;
+  if (!(pageNo >= 1) || pageNo > 500) return notFound(request, env);
+  let html = null;
+  let m;
+  if (rest === '/') html = await renderList(env, lang, { pageNo });
+  else if ((m = rest.match(/^\/category\/([^/]+)\/?$/))) {
+    if (!rest.endsWith('/')) return redirect(url.pathname + '/', 301);
+    html = await renderList(env, lang, { categorySlug: safeDecode(m[1]), pageNo });
+  } else if ((m = rest.match(/^\/([^/]+)\/?$/))) {
+    if (!rest.endsWith('/')) return redirect(url.pathname + '/', 301);
+    const tr = await findPost(env, lang, safeDecode(m[1]));
+    if (tr) html = await renderPost(env, tr);
+  }
+  if (!html) return notFound(request, env);
+  return new Response(request.method === 'HEAD' ? null : html, { headers: htmlHeaders() });
+}
+
+function safeDecode(s) { try { return decodeURIComponent(s); } catch (e) { return ''; } }
+
+async function notFound(request, env) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url)));
+  return new Response(r.body, { status: 404, headers: { ...htmlHeaders('no-store') } });
+}
+
+async function serveMedia(request, env, key) {
+  if (!/^[A-Za-z0-9/_.-]+$/.test(key) || key.includes('..')) return notFound(request, env);
+  const obj = await env.MEDIA.get(key);
+  if (!obj) return notFound(request, env);
+  const type = obj.httpMetadata && obj.httpMetadata.contentType;
+  if (!/^image\/(jpeg|png|webp)$/.test(type || '')) return notFound(request, env);
+  return new Response(obj.body, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable', ETag: obj.httpEtag, 'X-Content-Type-Options': 'nosniff' } });
+}
+
+// ---------------------------------------------------------------- static pages
+const REDIRECTS = new Set(['about', 'after-sales', 'building-management', 'central-cooling', 'contact', 'elevators-escalators', 'energy-efficiency',
+  'fire-protection', 'indoor-air-quality', 'projects', 'refrigeration', 'services', 'testing-balancing-commissioning', 'tri-generation']);
+
+async function staticPage(request, env, ctx, url) {
+  let path = url.pathname;
+  // older addresses without ".html" (GitHub Pages answered them too)
+  const m = path.match(/^\/(?:(en|ku)\/)?([a-z-]+)\/?$/);
+  if (m && REDIRECTS.has(m[2])) return redirect('/' + (m[1] ? m[1] + '/' : '') + m[2] + '.html' + url.search, 301);
+  if (path === '/index.html' || path === '/en/index.html' || path === '/ku/index.html') return redirect(path.replace(/index\.html$/, '') + url.search, 301);
+  if (path === '/en' || path === '/ku') return redirect(path + '/' + url.search, 301);
+
+  // the folder pages are stored as index.html
+  const assetUrl = new URL(url);
+  if (path === '/' || path === '/en/' || path === '/ku/') assetUrl.pathname = path + 'index.html';
+  const res = await env.ASSETS.fetch(new Request(assetUrl, request));
+  const type = res.headers.get('Content-Type') || '';
+  if (!type.includes('text/html')) return res;
+
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  headers.set('Content-Security-Policy', CSP);
+  if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'public, max-age=300');
+  let out = new Response(res.body, { status: res.status, headers });
+
+  // related articles on the service pages
+  const pm = path.match(/^\/(?:(en|ku)\/)?([a-z-]+\.html)$/);
+  const service = pm && SERVICE_BY_PAGE[pm[2]];
+  if (service && res.status === 200 && env.DB) {
+    const lang = pm[1] || 'ar';
+    let fragment = '';
+    try { fragment = await cachedRelated(env, ctx, lang, service); } catch (e) { console.error('related', e && e.message); }
+    if (fragment) {
+      out = new HTMLRewriter().on('[data-related-posts]', {
+        element(el) {
+          el.removeAttribute('hidden');
+          el.setAttribute('aria-labelledby', 'relatedPostsTitle');
+          el.setInnerContent('<div class="wrap">' + fragment + '</div>', { html: true });
+        },
+      }).transform(out);
+    }
+  }
+  return out;
+}
+
+async function cachedRelated(env, ctx, lang, service) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request('https://cache.internal/related/' + lang + '/' + service);
+  if (cache) {
+    const hit = await cache.match(key);
+    if (hit) return hit.text();
+  }
+  const html = await relatedForService(env, lang, service);
+  if (cache) ctx.waitUntil(cache.put(key, new Response(html, { headers: { 'Cache-Control': 'public, max-age=300' } })));
+  return html;
+}
+
+// ---------------------------------------------------------------- dashboard files and previews
+async function serveAdmin(request, env, user, path) {
+  const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS };
+  const pv = path.match(/^\/admin\/preview\/(\d+)\/(ar|en|ku)\/?$/);
+  if (pv) {
+    const tr = await env.DB.prepare('SELECT t.*, p.category_id, p.services, p.cover_key FROM post_translations t JOIN posts p ON p.id = t.post_id WHERE t.post_id = ?1 AND t.lang = ?2')
+      .bind(+pv[1], pv[2]).first();
+    if (!tr) return text('Not found', 404, noStore);
+    const html = await renderPost(env, tr, { preview: true });
+    return new Response(html, { headers: { ...htmlHeaders('no-store'), 'X-Robots-Tag': 'noindex, nofollow' } });
+  }
+  const name = path === '/admin/' ? 'index.html' : path.slice('/admin/'.length);
+  const f = ADMIN_FILES[name];
+  if (!f) return text('Not found', 404, noStore);
+  return new Response(f.body, { headers: { 'Content-Type': f.type, ...noStore, 'Content-Security-Policy': f.csp || "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" } });
+}

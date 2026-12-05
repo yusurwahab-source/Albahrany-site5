@@ -7,6 +7,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const WRANGLER = join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+const WIN = process.platform === 'win32';
 export const TEAM = 'albahrany-test.cloudflareaccess.com';
 export const AUD = 'test-aud-0123456789';
 export const ADMIN = 'owner@example.com';
@@ -36,10 +38,11 @@ export async function startWorker() {
     'HASH_SALT=test-salt',
     "ACCESS_TEST_JWKS='" + JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] }) + "'",
   ].join('\n') + '\n');
-  execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'albahrany-db', '--local', '--persist-to', join(dir, 'state')], { cwd: ROOT, stdio: 'ignore' });
+  // Run Wrangler's own script with this Node, so it also works on Windows (no npx shell shim needed).
+  execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'albahrany-db', '--local', '--persist-to', join(dir, 'state')], { cwd: ROOT, stdio: 'ignore' });
   const port = 18000 + Math.floor(Math.random() * 1000);
-  const proc = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(dir, 'state'), '--env-file', envFile,
-    '--show-interactive-dev-session=false'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  const proc = spawn(process.execPath, [WRANGLER, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(dir, 'state'), '--env-file', envFile,
+    '--show-interactive-dev-session=false'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });
@@ -51,7 +54,14 @@ export async function startWorker() {
   }
   return {
     base, dir, log: () => log,
-    stop() { try { process.kill(-proc.pid, 'SIGTERM'); } catch (e) { /* gone */ } rmSync(dir, { recursive: true, force: true }); },
+    stop() {
+      try {
+        // Windows has no process groups: end the whole process tree instead.
+        if (WIN) execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+        else process.kill(-proc.pid, 'SIGTERM');
+      } catch (e) { /* gone */ }
+      try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* files still locked; temp dir */ }
+    },
   };
 }
 

@@ -130,6 +130,8 @@ SWAP_ATTRS = {"label": "aria-label", "alt": "alt", "placeholder": "placeholder",
 
 def localize(page, lang):
     """The published page for one language, without data-en / data-ku attributes."""
+    # the language button shows the code of the page's own language
+    page = page.replace('id="langCur">AR<', 'id="langCur">%s<' % {"ar": "AR", "en": "EN", "ku": "KU"}[lang])
     # 1. element text
     if lang != "ar":
         key = "data-en" if lang == "en" else "data-ku"

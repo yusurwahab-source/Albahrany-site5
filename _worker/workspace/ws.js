@@ -1799,6 +1799,7 @@
   var AI_ALERT = {
     quiet: function (a) { return 'لا نشاط منذ ' + a.days + ' يومًا'; },
     open_long: function (a) { return 'مهام مفتوحة منذ ' + a.days + ' يومًا أو أكثر دون تحديث: ' + a.count; },
+    deadline_passed: function (a) { return 'مواعيد في الأجندة فات تاريخها (تأكّد من إنجازها): ' + a.count; },
     waiting: function (a) { return 'عناصر بانتظار معلومة أو رد: ' + a.count; },
     open: function (a) { return 'مهام غير مكتملة: ' + a.count; },
     no_checklist: function () { return 'لا توجد قائمة مهام للمشروع'; },
@@ -1807,7 +1808,28 @@
   var AI_EXAMPLES_ALL = ['أي المشاريع تحتاج متابعة؟', 'ما الذي أُنجز هذا الأسبوع؟', 'ما المهام المتبقية في كل مشروع؟'];
   var AI_EXAMPLES_ONE = ['أين وصل المشروع؟', 'ما المتبقي؟', 'ما القرارات المسجلة؟'];
 
-  function aiText(body) {
+  /** Maha's [سجل:uid] and [ملف:id] references: a link when the server sent it in refs, else nothing. */
+  function refParts(txt, refs) {
+    if (!refs || !/\[(سجل|ملف):/.test(txt)) return txt;
+    var recs = {}, files = {};
+    (refs.records || []).forEach(function (r) { recs[r.uid] = r; });
+    (refs.files || []).forEach(function (f) { files[String(f.id)] = f; });
+    var out = [], last = 0, re = /\[(سجل|ملف):([0-9A-Za-z]+)\]/g, m;
+    while ((m = re.exec(txt))) {
+      out.push(txt.slice(last, m.index)); last = re.lastIndex;
+      if (m[1] === 'سجل' && recs[m[2]]) {
+        var r = recs[m[2]];
+        out.push(h('a', { class: 'ai-ref', href: '#/memory/r/' + r.uid }, icon('book'), h('bdi', null, r.title), r.status === 'superseded' ? ' (سابق)' : null));
+      } else if (m[1] === 'ملف' && files[m[2]]) {
+        var f = files[m[2]];
+        var attrs = fileLink(f); attrs.class = 'ai-ref';
+        out.push(h('a', attrs, icon('file'), h('bdi', null, f.name)));
+      }
+    }
+    out.push(txt.slice(last));
+    return out;
+  }
+  function aiText(body, refs) {
     var out = h('div', { class: 'ai-text' }), list = null;
     String(body || '').split('\n').forEach(function (raw) {
       var line = raw.replace(/\*\*/g, '').replace(/^\s+|\s+$/g, '');
@@ -1817,7 +1839,7 @@
       var lm = line.match(/^[-•*]\s+(.+)$/);
       var txt = lm ? lm[1] : line;
       var sugg = /^اقتراح\s*:/.test(txt);
-      var el = h(lm ? 'li' : 'p', { class: sugg ? 'sugg' : null }, txt);
+      var el = h(lm ? 'li' : 'p', { class: sugg ? 'sugg' : null }, refParts(txt, refs));
       if (lm) { if (!list) { list = h('ul'); add(out, list); } add(list, el); } else { list = null; add(out, el); }
     });
     return out;
@@ -1827,7 +1849,7 @@
     return 'أُنشئ ' + date(r.created_at) + ' ' + time(r.created_at) + ' · ' + by;
   }
   function time(iso) { try { return new Date(iso).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
-  function aiNote() { return h('p', { class: 'ai-note' }, 'تكتب ست مها (مساعدة ذكاء اصطناعي) من سجلات مساحة العمل فقط (المهام، الرسائل المحفوظة، أسماء الملفات)، ولا تقرأ محتوى الملفات ولا تغيّر شيئًا. السطور التي تبدأ بـ«اقتراح» رأيٌ من ست مها وليست حقائق مسجّلة. راجع المعلومات المهمة قبل الاعتماد عليها.'); }
+  function aiNote() { return h('p', { class: 'ai-note' }, 'تكتب ست مها (مساعدة ذكاء اصطناعي) من سجلات مساحة العمل فقط (ذاكرة الشركة المعتمدة، الأجندة، المهام، الرسائل المحفوظة، وبطاقات الملفات المعتمدة لها)، ولا تقرأ محتوى الملفات ولا تغيّر شيئًا. السطور التي تبدأ بـ«اقتراح» رأيٌ من ست مها وليست حقائق مسجّلة. راجع المعلومات المهمة قبل الاعتماد عليها.'); }
   function aiStatusBanner(st) {
     if (!st || st.ready) return null;
     return h('p', { class: 'banner' }, ERR[st.reason] || errText({}));
@@ -1882,11 +1904,37 @@
       clear(answer);
       var pid = fixedProjectId || (sel && sel.value ? +sel.value : null);
       api('POST', 'ai/ask', { question: text, project_id: pid }).then(function (d) {
-        add(clear(answer), h('div', { class: 'card ai-card' }, h('p', { class: 'ai-label' }, 'إجابة ست مها (لا تُحفظ)'), aiText(d.answer)));
+        add(clear(answer), h('div', { class: 'card ai-card' }, h('p', { class: 'ai-label' }, 'إجابة ست مها (لا تُحفظ)'), aiText(d.answer, d.refs),
+          d.refs && (d.refs.records.length || d.refs.files.length) ? h('p', { class: 'ai-meta' }, 'الروابط تفتح السجل أو الملف الأصلي. لم تقرأ ست مها محتوى الملفات، بل بطاقاتها فقط.') : null));
       }, function (e) { add(clear(answer), h('p', { class: 'err-msg' }, errText(e))); })
         .then(function () { btn.disabled = false; btn.textContent = 'اسأل ست مها'; });
     } }, sel ? h('label', { class: 'field' }, 'عن', sel) : null, h('label', { class: 'field' }, 'سؤالك', q), chips, btn);
     return h('div', null, form, answer);
+  }
+
+  /** Maha's pending suggestions from saved messages: accept (a pre-filled form you still save) or dismiss. */
+  function suggestionList(list, projects, withProject, reload) {
+    if (!list || !list.length) return null;
+    function row(s) {
+      var p = s.proposal, isEvent = s.kind === 'event';
+      var when = isEvent ? date(p.date + 'T09:00:00Z') + (p.time ? ' · الساعة ' + p.time.replace(/\d/g, function (n) { return '٠١٢٣٤٥٦٧٨٩'[n]; }) : ' · طوال اليوم') : null;
+      return h('li', { class: 'sugg-row' },
+        h('div', { class: 'txt' },
+          h('span', { class: 'name' }, h('span', { class: 'pill' }, isEvent ? 'موعد مقترح' : 'معرفة مقترحة'), ' ', h('bdi', null, p.title)),
+          h('span', { class: 'meta' }, [withProject ? h('bdi', null, s.project) : null, when, 'من رسالة ' + s.from + ' (★)'].filter(Boolean).reduce(function (a, x, i) { return a.concat(i ? [' · ', x] : [x]); }, [])),
+          s.quote ? h('span', { class: 'meta items' }, h('bdi', null, '«' + s.quote + '»')) : null),
+        h('div', { class: 'sugg-actions' },
+          h('button', { class: 'btn small', type: 'button', onclick: function () {
+            if (isEvent) eventForm(null, null, projects, { title: p.title, category: p.category, project_id: p.project_id ? String(p.project_id) : '', all_day: !p.time, date: p.date, until: '', start: p.time || '10:00', end: '', endDays: 0, local: false, remind: p.time ? '30' : '', location: '', description: '', suggestion_id: s.id });
+            else memForm(null, { projects: projects, preset: { scope: 'project', project_id: p.project_id, title: p.title, type: p.type, body: p.body, certainty: 'uncertain', source_ref: 'ai:' + s.id } });
+          } }, isEvent ? 'مراجعة وإضافة' : 'مراجعة وحفظ'),
+          h('button', { class: 'btn small light', type: 'button', onclick: function () {
+            api('POST', 'ai/suggestions/' + s.id + '/dismiss', {}).then(function () { toast('تم تجاهل الاقتراح.'); reload(); }, function (e) { toast(errText(e), true); });
+          } }, 'تجاهل')));
+    }
+    return [h('p', { class: 'section-title' }, h('span', null, 'اقتراحات ست مها'), h('span', null, String(list.length))),
+      h('p', { class: 'sheet-note' }, 'اقترحتها ست مها من الرسائل المحفوظة. لا يُضاف شيء إلا إذا راجعته وحفظته بنفسك.'),
+      h('ul', { class: 'list suggestions' }, list.map(row))];
   }
 
   function showAi() {
@@ -1910,11 +1958,12 @@
     var projectSel = h('select', { 'aria-label': 'اختر مشروعًا' }, h('option', { value: '' }, 'اختر مشروعًا…'),
       d.projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
     render([
-      h('section', { class: 'maha-hero' }, mahaHead(true), h('p', null, 'تتابع ست مها المشاريع والمهام والرسائل المحفوظة، وتكتب تقرير اليوم وتنبّه إلى ما يحتاج متابعة. لا تغيّر أي سجل.')),
+      h('section', { class: 'maha-hero' }, mahaHead(true), h('p', null, 'تتابع ست مها المشاريع والمهام والأجندة والرسائل المحفوظة، وتجيب من ذاكرة الشركة المعتمدة، وتكتب تقرير اليوم وتنبّه إلى ما يحتاج متابعة. لا تغيّر أي سجل.')),
       aiStatusBanner(st),
       dailyCard,
       h('p', { class: 'section-title' }, h('span', null, 'تنبيهات'), h('span', null, String(d.alerts.filter(function (a) { return a.level >= 2; }).length))),
       alertList(d.alerts, true),
+      suggestionList(d.suggestions, d.projects, true, showAi),
       h('p', { class: 'section-title' }, h('span', null, 'تقرير مشروع')),
       h('div', { class: 'card pick' }, projectSel, h('button', { class: 'btn', type: 'button', onclick: function () {
         if (!projectSel.value) return toast('اختر مشروعًا أولًا.', true);
@@ -1962,6 +2011,7 @@
           }))) : null;
         add(clear(box), [aiStatusBanner(st),
           h('p', { class: 'section-title' }, h('span', null, 'تنبيهات المشروع')), alertList(d.alerts, false),
+          suggestionList(d.suggestions, [{ id: project.id, name: project.name }], false, load),
           report, summary, kept,
           h('p', { class: 'section-title' }, h('span', null, 'اسأل عن هذا المشروع')),
           st.ready ? askBox([], project.id) : null,
@@ -2199,7 +2249,8 @@
     sync();
     function read() {
       return { title: title.value.trim(), category: cat.value, project_id: proj.value, all_day: allDay.checked, date: dateIn.value, until: untilIn.value,
-        start: startIn.value, end: endIn.value, endDays: v.endDays || 0, local: !!(localIn && localIn.checked), remind: remind.value, location: loc.value.trim(), description: desc.value.trim() };
+        start: startIn.value, end: endIn.value, endDays: v.endDays || 0, local: !!(localIn && localIn.checked), remind: remind.value, location: loc.value.trim(), description: desc.value.trim(),
+        suggestion_id: v.suggestion_id };
     }
     sheet({ title: e ? 'تعديل الموعد' : 'موعد جديد', body: [
       h('label', null, 'العنوان', title),
@@ -2242,6 +2293,7 @@
     if (!x.date) return { error: 'اختر التاريخ.' };
     var b = { title: x.title, category: x.category, project_id: x.project_id ? +x.project_id : null, all_day: x.all_day,
       remind_minutes: x.remind === '' ? null : +x.remind, location: x.location || null, description: x.description || null };
+    if (x.suggestion_id) b.suggestion_id = x.suggestion_id; // saved from one of Maha's suggestions
     if (x.all_day) {
       if (x.until && x.until < x.date) return { error: 'تاريخ النهاية قبل تاريخ البداية.' };
       b.start_date = x.date; b.end_date = addD(x.until || x.date, 1);
@@ -2616,7 +2668,7 @@
     var v = opts.draft || (rec ? { scope: rec.scope, project_id: rec.project_id ? String(rec.project_id) : '', type: opts.from.type, title: opts.from.title, body: opts.from.body,
         tags: opts.from.tags || '', certainty: opts.from.certainty, storage: rec.storage, direct: approver }
       : { scope: p.scope || (MEM.scope && MEM.scope !== 'company' ? 'project' : 'company'), project_id: p.project_id ? String(p.project_id) : (MEM.scope && MEM.scope !== 'company' ? MEM.scope : ''),
-        type: '', title: '', body: p.body || '', tags: '', certainty: 'confirmed', storage: 'github', direct: approver });
+        type: p.type || '', title: p.title || '', body: p.body || '', tags: '', certainty: p.certainty || 'confirmed', storage: 'github', direct: approver });
     var scope = h('select', { name: 'scope', disabled: rec ? true : null }, h('option', { value: 'company', selected: v.scope === 'company' ? true : null }, 'معرفة عامة للشركة'),
       h('option', { value: 'project', selected: v.scope === 'project' ? true : null }, 'خاصة بمشروع'));
     var proj = h('select', { name: 'project', disabled: rec ? true : null }, (opts.projects || []).map(function (x) { return h('option', { value: String(x.id), selected: v.project_id === String(x.id) ? true : null }, x.name); }));

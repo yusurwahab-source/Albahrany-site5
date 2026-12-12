@@ -111,7 +111,7 @@ test('chat summaries and questions see ordinary voice messages only as a label',
   assert.ok(u.includes(TRANSCRIPT));
   assert.equal((await ws('ai/ask', { method: 'POST', body: { question: 'ما القرارات؟', project_id: P } })).status, 200);
   u = prompt();
-  assert.ok(u.includes('لا تُفرَّغ') && u.includes(TRANSCRIPT));
+  assert.ok(!u.includes('لا تُفرَّغ') && u.includes(TRANSCRIPT), 'questions use saved messages only (brief D7)');
   assert.equal(stt.length, 1);
 });
 
@@ -168,7 +168,7 @@ test('un-starring removes the transcript; the message is not transcribed again',
   assert.equal(stt.length, n, 'an ordinary message is never transcribed');
   assert.ok(!prompt().includes('23 ث'), 'and it is no longer in the stored report');
   await ws('ai/ask', { method: 'POST', body: { question: 'ماذا قيل؟', project_id: P } });
-  assert.ok(prompt().includes('[رسالة صوتية عادية، 23 ث — لا تُفرَّغ]'), 'only its label remains while the message lives');
+  assert.ok(!prompt().includes('23 ث'), 'an ordinary message is not part of a question at all');
   // starred again: transcribed again (the old text was not kept)
   await ws('chat/' + starred, { method: 'PATCH', body: { important: true } });
   await touch(P, 'بند 7');

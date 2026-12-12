@@ -42,4 +42,9 @@ test('alert rules', () => {
   const waiting = alertsFor([p({ open: [item('بانتظار موافقة المالك', t)], saved: [{ text: 'هل وصلت العينات؟' }] })], t).find((a) => a.type === 'waiting');
   assert.equal(waiting.count, 2);
   assert.deepEqual(alertsFor([p({ files: { n: 0 } })], t).map((a) => a.type).sort(), ['no_checklist', 'no_files']);
+  // agenda: a deadline (or quotation, delivery, payment) whose date passed; a past meeting is not an alert
+  const ev = (category, end) => ({ title: category, category, span_end: end });
+  const passed = alertsFor([p({ done: [item('y', t)], events: [ev('deadline', '2026-12-18T21:00:00.000Z'), ev('meeting', '2026-12-18T21:00:00.000Z'), ev('payment', '2026-12-25T21:00:00.000Z')] })], t);
+  assert.deepEqual(passed.map((a) => a.type), ['deadline_passed']);
+  assert.deepEqual(passed[0].items, ['deadline']);
 });

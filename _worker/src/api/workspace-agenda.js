@@ -5,6 +5,7 @@
 // (cancelling is reversible). Reminders show inside the workspace; people who turn phone
 // notifications on also get an empty Web Push, and their service worker (workspace/sw.js) fetches
 // the reminder text from agenda/reminders over their own signed-in session.
+import { acceptSuggestion } from './workspace-suggest.js';
 import { json, nowIso } from '../lib/util.js';
 import { EVENT_CATEGORIES, checkEvent, cleanInstant, cleanEndpoint, vapidKeys, sendPushes, baghdadMidnight, addDays, BAGHDAD_OFFSET_MS, LONGEST_EVENT_MS, REMINDER_OPEN_MS } from '../lib/agenda.js';
 import { audit, auditStmt, body, bad } from './workspace.js';
@@ -115,11 +116,14 @@ async function createEvent(env, user, b, t) {
   const c = checkEvent(b, await projectIds(env));
   if (c.error) return bad(c.error);
   const row = c.row;
+  // saved from one of Maha's suggestions: the event records that, and the suggestion is marked accepted
+  const sid = Number.isInteger(b.suggestion_id) && b.suggestion_id > 0 ? b.suggestion_id : null;
   const res = await env.DB.prepare(`INSERT INTO ws_events (title, category, project_id, location, description, all_day, start_at, end_at,
       start_date, end_date, span_start, span_end, remind_minutes, remind_at, push_at, status, source, created_at, created_by, updated_at, updated_by)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?17, 'active', 'manual', ?15, ?16, ?15, ?16) RETURNING id`)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?17, 'active', ?18, ?15, ?16, ?15, ?16) RETURNING id`)
     .bind(row.title, row.category, row.project_id, row.location, row.description, row.all_day, row.start_at, row.end_at,
-      row.start_date, row.end_date, row.span_start, row.span_end, row.remind_minutes, row.remind_at, t, user.email, row.push_at).first();
+      row.start_date, row.end_date, row.span_start, row.span_end, row.remind_minutes, row.remind_at, t, user.email, row.push_at,
+      sid && await acceptSuggestion(env, sid, 'event', user.email, t) ? 'ai:' + sid : 'manual').first();
   await audit(env, user.email, 'event-add', 'event:' + res.id, row.title);
   return json({ ok: true, event: await getRow(env, res.id) }, 201);
 }

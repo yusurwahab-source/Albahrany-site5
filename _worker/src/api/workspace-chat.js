@@ -286,6 +286,9 @@ async function markMessage(request, env, id, b, user) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM ws_ai_reports WHERE (kind = 'project' AND project_id = ?1) OR kind = 'daily'").bind(item.project_id),
       env.DB.prepare('DELETE FROM ws_voice_transcripts WHERE message_id = ?1').bind(id),
+      // Maha's pending suggestions that quoted it go too, and a later star makes it a new candidate
+      env.DB.prepare("DELETE FROM ws_ai_suggestions WHERE message_id = ?1 AND status = 'pending'").bind(id),
+      env.DB.prepare('DELETE FROM ws_ai_processed WHERE message_id = ?1').bind(id),
     ]);
   }
   delete item.audio_key;

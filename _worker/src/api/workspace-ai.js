@@ -439,7 +439,7 @@ function filesBlock(files) {
     `<file id="${f.id}" category="${safe(CATEGORY_LABEL[f.category] || 'غير مصنّف', 40)}" folder="${safe(f.path, 200)}" uploaded="${bdt(f.created_at).slice(0, 10)}" by="${safe(person(f.created_by), 40)}">${safe(f.name, 150)}${f.description ? ' — ' + safe(f.description, 200) : ''}</file>`).join('\n') + '\n</files>';
 }
 function agendaBlock(events, period, t) {
-  return `<agenda period="${period.label}">\n${events.length ? events.map((e) => eventLine(e, t, safe)).join('\n') : '(nothing in the agenda for this period)'}\n</agenda>`;
+  return `<agenda period="${period.label}, and deadlines whose date passed in the last ${PASSED_DAYS} days">\n${events.length ? events.map((e) => eventLine(e, t, safe)).join('\n') : '(nothing in the agenda for this period)'}\n</agenda>`;
 }
 
 const REF_RE = /\[\s*(سجل|ملف)\s*[:：]\s*([0-9A-Za-z]+)\s*\]/g;
@@ -473,10 +473,17 @@ async function ask(env, user, b, t) {
   await transcribePending(env, { projectIds: pid !== null ? [pid] : visible });
   const terms = queryTerms(question);
   const period = periodOf(question, t);
-  const [records, files, events, projects] = await Promise.all([
+  const nowMs = Date.parse(t);
+  const [records, files, inPeriod, recent, projects] = await Promise.all([
     searchMemory(env, terms, pid), searchFiles(env, terms, pid),
-    agendaRows(env, { from: period.from, to: period.to, projectId: pid }), loadRecords(env, t, pid, visible),
+    agendaRows(env, { from: period.from, to: period.to, projectId: pid }),
+    // deadlines (and quotations, deliveries, payments) whose date passed in the last two weeks are always
+    // part of the agenda block, also for a question about the coming days
+    period.from > nowMs - PASSED_DAYS * DAY ? agendaRows(env, { from: nowMs - PASSED_DAYS * DAY, to: Math.min(period.from, nowMs), projectId: pid }) : [],
+    loadRecords(env, t, pid, visible),
   ]);
+  const seen = new Set(inPeriod.map((e) => e.id));
+  const events = recent.filter((e) => DEADLINE_CATS.has(e.category) && e.span_end <= t && !seen.has(e.id)).concat(inPeriod);
   const mine = (id) => id === null || id === undefined || visible.has(id);
   const recs = records.filter((r) => mine(r.project_id)), fls = files.filter((f) => mine(f.project_id));
   const evs = events.filter((e) => mine(e.project_id));

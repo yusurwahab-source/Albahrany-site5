@@ -245,7 +245,9 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
 
 **Identity** (owner decision 2026-12-12): «ست مها — سكرتيرة مجموعة البحراني الذكية» (English: MAHA, AI
 Company Secretary), always labelled as an AI assistant («مساعدة ذكاء اصطناعي»), never as an employee.
-Phase 1 renamed the interface; her prompts and persona follow in Phase 5.
+Phase 1 renamed the interface; Phase 5 (2026-12-13) gave her prompts this persona and rules: always
+Arabic, dates in Baghdad time, memory status and certainty kept, superseded knowledge marked as
+replaced, «لا توجد معلومة معتمدة» when nothing approved answers, never a claim to have read a file.
 
 An Arabic administrative assistant inside the workspace: menu entry «المساعد الذكي» (`#/ai`) and a fourth
 tab «المساعد» in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,
@@ -262,16 +264,48 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   today's report if the schedule has not); (2) project report (checklist, saved messages, approved files;
   cached until the records change); (3) chat summary; (4) alerts by database rules only (no activity for
   7 days, items open 14+ days, items or saved messages marked as waiting / missing, no checklist, no
-  files; never "overdue", because there are no deadlines); (5) questions («اسأل المساعد»), answers not stored.
+  files; agenda deadlines, quotations, deliveries and payments whose date passed in the last 14 days);
+(5) questions («اسأل ست مها»), answers not stored; (6) suggestions from saved messages (below).
+- **Questions (Phase 5, `src/lib/retrieve.js`)**: a question sends a selection, not every record: the
+  approved memory records that match it (current and superseded, with status, certainty and type; at
+  most 8 and 8,000 characters), the cards of matching files marked «ملف معتمد — متاح لست مها» (at most
+  8), the agenda for the period the question names (today, tomorrow, this or next week or month; by
+  default a week back to two weeks ahead) plus deadlines that passed in the last 14 days, and a compact
+  summary of open items and saved messages (about 6,000 characters). Ordinary chat text is no longer part
+  of a question. Matching is a plain D1 `LIKE` search on normalised Arabic with light stemming, weighted
+  by field (title, tags, body; file name, description, category, folder); no embeddings, no vector
+  database. A question about one project sees that project's records and the company's. Answers cite
+  `[سجل:uid]` and `[ملف:id]`; the server keeps only references it actually sent and removes any other,
+  and the page turns them into links to the record and to the original file (preview, never a copy).
+  Workspace-only memory records («في مساحة العمل فقط») are sent to Maha like the others: they stay out of
+  GitHub, not out of the assistant.
+- **Suggestions (Phase 5, `src/api/workspace-suggest.js`, migration 0011)**: once a day, after the daily
+  report, saved (★) messages of the last 30 days that contain a date or a decision (simple patterns, no
+  AI) go in one call (at most 30 messages, 2,000 output tokens) that proposes agenda events and project
+  memory drafts. The server checks each proposal (the message is in the batch; a date from the message's
+  day to a year after it; a valid time and category; project memory types only) and keeps the valid ones
+  as pending in `ws_ai_suggestions`. A message is considered once (`ws_ai_processed`, by content hash).
+  Ordinary messages are never used; a voice message only through its finished transcript. Pending
+  suggestions show on Maha's page and the project's Maha tab: «مراجعة وإضافة» opens the normal agenda or
+  memory form pre-filled, and nothing is saved until the person saves it (a memory draft then still needs
+  an approver, like any record). Saved items carry the source `ai:<id>`. «تجاهل» dismisses. Un-saving the
+  message deletes its pending suggestions. Staging has no cron: an administrator can run it with
+  `POST /api/workspace/ai/suggestions/run`.
 - **What is sent to Anthropic**: project and folder names, checklist text, saved (important) messages,
   the name, category, description, date and uploader of files marked «ملف معتمد — متاح لست مها»
-  (`ai_ok = 1`, filtered in SQL; other files never, not even their names; Phase 2), chat counts, and
-  for chat summaries and project questions the chat messages still kept. Withdrawing approval deletes
+  (`ai_ok = 1`, filtered in SQL; other files never, not even their names; Phase 2), approved memory
+  records that match a question, agenda events, chat counts, and for chat summaries only the chat
+  messages still kept. Withdrawing approval deletes
   the project's cached reports and any daily report naming the file. Never file contents, never e-mail addresses (only the part before "@"). All typed text is
   wrapped as data with angle brackets replaced, and the rules tell the model it is never an instruction.
   The model has no tools: it cannot change anything.
-- **Retention**: Anthropic deletes API inputs and outputs within 30 days and does not train on them
-  (commercial terms; privacy.claude.com). In D1: the daily and project reports read no ordinary chat
+- **Retention** (re-checked 2026-12-13): Anthropic deletes API inputs and outputs within 30 days and
+  does not train on them without permission (commercial terms; privacy.claude.com, "How long do you
+  store my organization's data?", and platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+  Zero data retention is available only by agreement with Anthropic's sales team; this organization does
+  not have it. The stricter rules for "covered models" (Fable 5, Mythos 5) do not apply to Haiku 5.5. So
+  the ordinary chat text a chat summary sends may stay at Anthropic up to 30 days, longer than its 7 days
+  in the workspace; questions no longer send ordinary chat at all. In D1: the daily and project reports read no ordinary chat
   text; a chat summary expires with the earliest ordinary message it read (at most 7 days) unless someone
   taps «الاحتفاظ بالملخص» (then it is kept like a saved message, and the project cannot be deleted until it
   is removed). When a saved message is un-saved, the project's stored report and the stored daily reports
@@ -286,6 +320,14 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   or no key each show a clear Arabic message. Usage: `npx wrangler d1 execute albahrany-db --remote
   --command "SELECT month, kind, COUNT(*), SUM(cost_micros)/1e6 usd FROM ws_ai_usage GROUP BY 1, 2"`.
   Staging has no cron, so it spends only when someone tests it.
+- **Measured cost (Phase 5, 2026-12-13, staging, same 7 fixed questions in `test/ai-eval/questions.json`
+  over the labelled test data from `scripts/seed-ai-eval.mjs`)**: before, 9,050 input and 466 output
+  tokens on average, USD 0.00114 a question, 2 of 7 answers good (the memory and file cards were not in
+  her context); after, 5,663 input and 529 output tokens, USD 0.00083 a question (27% less), 7 of 7
+  answers usable, with links. The daily suggestion run cost USD 0.00096 for 18 messages. At 40 questions
+  a person a day this stays far under `AI_MONTHLY_BUDGET_USD`. The test data is fictional, labelled
+  «تجريبي», and only on staging: remove it with `node _worker/scripts/seed-ai-eval.mjs --clean` and run the
+  SQL it prints with `--env staging --remote`. Never run the script against production.
 - **The key** (a person must do this; nobody else should handle the key):
   1. Claim the Max plan's monthly API credits ($100 USD): on claude.ai → Settings → Billing → API credits,
      link a Claude Console organization (one link per plan; it cannot be changed without support). New

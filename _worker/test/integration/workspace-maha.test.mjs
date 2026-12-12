@@ -103,6 +103,13 @@ test('a company question finds company knowledge; nothing matching sends an empt
   assert.deepEqual(r.body.refs, { records: [], files: [] });
 });
 
+test('a question about the coming days still shows deadlines whose date passed', async () => {
+  await ws('ai/ask', { method: 'POST', body: { question: 'ما المواعيد غدًا؟', project_id: P } });
+  const u = prompt();
+  assert.ok(u.includes('اجتماع مع الاستشاري'), 'tomorrow');
+  assert.ok(u.includes('تسليم مخططات المضخات') && u.includes('its date has passed'), 'and the passed deadline');
+});
+
 test('withdrawing a file from Maha removes it from the next question', async () => {
   w.sql(`UPDATE ws_files SET ai_ok = 0 WHERE id = ${okFile}`);
   await ws('ai/ask', { method: 'POST', body: { question: 'أين عرض سعر المضخات؟', project_id: P } });

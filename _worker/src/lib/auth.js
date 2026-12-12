@@ -28,8 +28,8 @@ async function loadKeys(env) {
   return jwksCache.keys;
 }
 
-function adminList(env) {
-  return String(env.ADMIN_EMAILS || '').split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+function adminList(env, name = 'ADMIN_EMAILS') {
+  return String(env[name] || '').split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 }
 
 function readCookie(request, name) {
@@ -84,9 +84,10 @@ export async function verifyAccess(request, env) {
 /** Staff workspace: its own Access application (WORKSPACE_AUD) whose policy lists the employees.
  *  Access issues a token for that audience only to someone the policy admits, so a verified token is
  *  the permission, and adding or removing an employee is done in that one policy.
- *  Returns { email, admin } or null; admin = also in ADMIN_EMAILS (may delete files for good). */
+ *  Returns { email, admin } or null; admin = in WORKSPACE_ADMIN_EMAILS, the workspace's own list,
+ *  separate from the site dashboard's ADMIN_EMAILS (trash, permanent delete, project delete, export). */
 export async function verifyWorkspace(request, env) {
   const email = await verifyToken(request, env, env.WORKSPACE_AUD);
   if (!email) return null;
-  return { email, admin: adminList(env).includes(email) };
+  return { email, admin: adminList(env, 'WORKSPACE_ADMIN_EMAILS').includes(email) };
 }

@@ -2,7 +2,8 @@
 // in the account: its own worker, database, buckets and secrets).
 // Static files come from the repository root; .assetsignore lists what is never published.
 // Secrets (set with `wrangler secret put`, never written here): TURNSTILE_SECRET, HASH_SALT,
-// ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS, WORKSPACE_AUD (the workspace's Access application).
+// ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS, WORKSPACE_AUD (the workspace's Access application),
+// WORKSPACE_ADMIN_EMAILS (workspace administrators, comma-separated; separate from ADMIN_EMAILS).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "albahrany-website",

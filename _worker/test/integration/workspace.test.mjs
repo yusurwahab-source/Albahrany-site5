@@ -224,3 +224,19 @@ test('the public site still works next to the workspace', async () => {
   assert.equal((await fetch(w.base + '/en/contact.html')).status, 200);
   assert.equal((await fetch(w.base + '/api/workspace-nope')).status, 404);
 });
+
+// ------------------------------------------------------------- administrators
+test('workspace administrators come from WORKSPACE_ADMIN_EMAILS, separate from the site dashboard', async () => {
+  // in the workspace list only: workspace administrator, but not a dashboard administrator
+  const wsAdmin = token({ email: 'wsadmin@example.com', aud: WS_AUD });
+  assert.equal((await wsJson('me', 'GET', undefined, wsAdmin)).body.admin, true);
+  assert.equal((await wsJson('trash', 'GET', undefined, wsAdmin)).status, 200);
+  const dash = await fetch(w.base + '/api/admin/me', { headers: { 'Cf-Access-Jwt-Assertion': token({ email: 'wsadmin@example.com', aud: AUD }) } });
+  assert.equal(dash.status, 401);
+  // in the dashboard list only: an ordinary employee in the workspace
+  const siteAdmin = token({ email: 'second@example.com', aud: WS_AUD });
+  assert.equal((await wsJson('me', 'GET', undefined, siteAdmin)).body.admin, false);
+  assert.equal((await wsJson('trash', 'GET', undefined, siteAdmin)).status, 403);
+  // a staff member is not an administrator
+  assert.equal((await wsJson('me', 'GET', undefined, staffTok())).body.admin, false);
+});

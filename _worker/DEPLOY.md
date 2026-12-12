@@ -79,8 +79,11 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
 - **Sign-in**: Access apps "Albahrany workspace (production)" and "(staging)", login method **One-time PIN
   only** (a code sent by email), session 7 days, reusable policy **"Albahrany workspace (staff)"**. The
   Worker verifies the token against `WORKSPACE_AUD`; a valid token for this app is the permission, so the
-  policy is the one list of who may enter. Administrator (trash, permanent delete, project delete,
-  export) = also in `ADMIN_EMAILS`.
+  policy is the one list of who may enter. Administrator (trash, restore, permanent delete, project
+  delete, export) = also in the secret `WORKSPACE_ADMIN_EMAILS` (comma-separated), which is separate from
+  the site dashboard's `ADMIN_EMAILS`. Since 2026-12-12 every account in the staff policy is a workspace
+  administrator; only the owner is a site dashboard administrator.
+  Change the list: `npx wrangler secret put WORKSPACE_ADMIN_EMAILS` (and `--env staging`).
 - **Add or remove an employee**: Zero Trust → Access controls → Policies → "Albahrany workspace (staff)"
   → Edit → Include → Emails: add or remove the address → Save. To cut off someone at once, also revoke
   their session (Zero Trust → My Team → Users → the user → Revoke session).

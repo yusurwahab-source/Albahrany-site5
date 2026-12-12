@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "static-site",
+      "runtimeExecutable": "C:\Users\usoor\AppData\Local\Programs\Python\Python312\python.exe",
+      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1"],
+      "port": 8765
+    },
+    {
+      "name": "workspace-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["_worker/test/dev-workspace.mjs", "C:/Users/usoor/AppData/Local/Temp/claude/s/484048582443/scratchpad/dev/tokens.json"],
+      "port": 18999
+    }
+  ]
+}

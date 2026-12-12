@@ -2,7 +2,7 @@
 // in the account: its own worker, database, buckets and secrets).
 // Static files come from the repository root; .assetsignore lists what is never published.
 // Secrets (set with `wrangler secret put`, never written here): TURNSTILE_SECRET, HASH_SALT,
-// ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS.
+// ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS, WORKSPACE_AUD (the workspace's Access application).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "albahrany-website",
@@ -31,7 +31,9 @@
   ],
   "r2_buckets": [
     { "binding": "MEDIA", "bucket_name": "albahrany-website-media" },
-    { "binding": "FILES", "bucket_name": "albahrany-private-files" }
+    { "binding": "FILES", "bucket_name": "albahrany-private-files" },
+    // staff workspace files (/workspace/): private, never public
+    { "binding": "WS", "bucket_name": "albahrany-workspace-files" }
   ],
   "observability": { "enabled": true },
   "env": {
@@ -47,7 +49,8 @@
       ],
       "r2_buckets": [
         { "binding": "MEDIA", "bucket_name": "albahrany-website-media-staging" },
-        { "binding": "FILES", "bucket_name": "albahrany-private-files-staging" }
+        { "binding": "FILES", "bucket_name": "albahrany-private-files-staging" },
+        { "binding": "WS", "bucket_name": "albahrany-workspace-files-staging" }
       ]
     }
   }

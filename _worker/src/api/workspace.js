@@ -1,0 +1,449 @@
+// /api/workspace/* — the staff workspace: project folders, files (private R2 bucket WS) and one
+// checklist per project. index.js has already verified the workspace's Cloudflare Access token
+// (user.email, user.admin) before any of this runs. Changes also need the X-AB-WS header and a
+// same-site Origin, so another site cannot make a signed-in browser change anything (CSRF).
+//
+// Deleting a file only moves it to the trash; only the administrator restores it or deletes it for good.
+import { json, nowIso, cleanLine } from '../lib/util.js';
+import { safeName, extOf } from '../lib/files.js';
+
+export const WS_LIMITS = {
+  maxFileBytes: 2 * 1024 * 1024 * 1024, // 2 GB per file
+  singleMax: 20 * 1024 * 1024,          // up to this size a file is sent in one request
+  partBytes: 20 * 1024 * 1024,          // larger files are sent in parts of this size (R2: equal parts, >= 5 MB)
+  maxDepth: 12,                         // folder levels under a project
+};
+
+const TYPES = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', gif: 'image/gif',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  dwg: 'application/acad', dxf: 'application/dxf', zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed',
+  txt: 'text/plain', csv: 'text/csv', mp4: 'video/mp4', mov: 'video/quicktime',
+};
+const typeOf = (name) => TYPES[extOf(name)] || 'application/octet-stream';
+
+async function audit(env, actor, action, target, detail = '') {
+  await env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)')
+    .bind(nowIso(), actor, 'ws:' + action, String(target), String(detail).slice(0, 500)).run();
+}
+async function body(request) { try { return await request.json(); } catch (e) { return null; } }
+const bad = (error, status = 400) => json({ ok: false, error }, status);
+
+function csrfOk(request) {
+  if (request.method === 'GET' || request.method === 'HEAD') return true;
+  if (request.headers.get('X-AB-WS') !== '1') return false;
+  const origin = request.headers.get('Origin');
+  if (origin) { try { if (new URL(origin).host !== new URL(request.url).host) return false; } catch (e) { return false; } }
+  return true;
+}
+
+/** A folder or file name: one line, no path characters, not empty, not "." or "..". */
+function cleanName(v) {
+  const n = safeName(cleanLine(v, 150));
+  if (!n || n === 'file' && !String(v || '').trim() || /^\.+$/.test(n)) return '';
+  return n;
+}
+
+export async function handleWorkspaceApi(request, env, user, path) {
+  if (!csrfOk(request)) return bad('csrf', 403);
+  const m = request.method;
+  let r;
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS });
+  if (path === 'projects' && m === 'GET') return listProjects(env);
+  if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
+  if ((r = path.match(/^folders\/(\d+)$/))) {
+    if (m === 'GET') return getFolder(env, +r[1]);
+    if (m === 'PATCH') return renameFolder(env, +r[1], await body(request), user);
+    if (m === 'DELETE') return deleteFolder(env, +r[1], user);
+  }
+  if ((r = path.match(/^folders\/(\d+)\/files$/)) && m === 'PUT') return uploadSmall(request, env, +r[1], user);
+  if (path === 'folders-tree' && m === 'GET') return folderTree(env);
+  if (path === 'search' && m === 'GET') return search(env, new URL(request.url).searchParams.get('q'));
+
+  if ((r = path.match(/^files\/(\d+)$/))) {
+    if (m === 'GET' || m === 'HEAD') return download(request, env, +r[1], user);
+    if (m === 'PATCH') return patchFile(env, +r[1], await body(request), user);
+    if (m === 'DELETE') return trashFile(env, +r[1], user);
+  }
+  if ((r = path.match(/^files\/(\d+)\/(restore|purge)$/)) && m === 'POST') {
+    if (!user.admin) return bad('admin_only', 403);
+    return r[2] === 'restore' ? restoreFile(env, +r[1], user) : purgeFile(env, +r[1], user);
+  }
+  if (path === 'trash' && m === 'GET') return user.admin ? listTrash(env) : bad('admin_only', 403);
+  if (path === 'export' && m === 'GET') return user.admin ? exportManifest(env, user) : bad('admin_only', 403);
+
+  if (path === 'uploads' && m === 'POST') return startUpload(env, await body(request), user);
+  if ((r = path.match(/^uploads\/([A-Za-z0-9._~-]{8,400})\/(\d{1,5})$/)) && m === 'PUT') return uploadPart(request, env, r[1], +r[2], user);
+  if ((r = path.match(/^uploads\/([A-Za-z0-9._~-]{8,400})\/complete$/)) && m === 'POST') return completeUpload(env, r[1], await body(request), user);
+  if ((r = path.match(/^uploads\/([A-Za-z0-9._~-]{8,400})$/)) && m === 'DELETE') return abortUpload(env, r[1], user);
+
+  if ((r = path.match(/^projects\/(\d+)\/checklist$/))) {
+    if (m === 'GET') return listChecklist(env, +r[1]);
+    if (m === 'POST') return addItem(env, +r[1], await body(request), user);
+  }
+  if ((r = path.match(/^checklist\/(\d+)$/))) {
+    if (m === 'PATCH') return patchItem(env, +r[1], await body(request), user);
+    if (m === 'DELETE') return deleteItem(env, +r[1], user);
+  }
+  return bad('not_found', 404);
+}
+
+// ------------------------------------------------------------------ folders
+async function allFolders(env) {
+  const rows = await env.DB.prepare('SELECT id, parent_id, name FROM ws_folders').all();
+  const byId = new Map(rows.results.map((f) => [f.id, f]));
+  const pathOf = (id) => {
+    const out = [];
+    for (let f = byId.get(id), n = 0; f && n < 50; f = byId.get(f.parent_id), n++) out.unshift({ id: f.id, name: f.name });
+    return out;
+  };
+  return { rows: rows.results, byId, pathOf };
+}
+async function folderById(env, id) {
+  return env.DB.prepare('SELECT * FROM ws_folders WHERE id = ?1').bind(id).first();
+}
+
+async function listProjects(env) {
+  const rows = await env.DB.prepare(`SELECT f.id, f.name, f.created_at,
+      (SELECT COUNT(*) FROM ws_checklist c WHERE c.project_id = f.id AND c.done = 0) open,
+      (SELECT COUNT(*) FROM ws_checklist c WHERE c.project_id = f.id) items
+    FROM ws_folders f WHERE f.parent_id IS NULL ORDER BY f.name COLLATE NOCASE`).all();
+  return json({ ok: true, projects: rows.results });
+}
+
+async function createFolder(env, b, user) {
+  const name = cleanName(b && b.name);
+  if (!name) return bad('name');
+  const parent = b && b.parent_id != null ? +b.parent_id : null;
+  if (parent !== null) {
+    if (!(await folderById(env, parent))) return bad('not_found', 404);
+    const { pathOf } = await allFolders(env);
+    if (pathOf(parent).length > WS_LIMITS.maxDepth) return bad('depth');
+  }
+  const dup = await env.DB.prepare('SELECT id FROM ws_folders WHERE parent_id IS ?1 AND name = ?2 COLLATE NOCASE').bind(parent, name).first();
+  if (dup) return bad('exists', 409);
+  const res = await env.DB.prepare('INSERT INTO ws_folders (parent_id, name, created_at, created_by) VALUES (?1, ?2, ?3, ?4)')
+    .bind(parent, name, nowIso(), user.email).run();
+  const id = res.meta.last_row_id;
+  await audit(env, user.email, parent === null ? 'project' : 'folder', 'folder:' + id, name);
+  return json({ ok: true, id }, 201);
+}
+
+async function getFolder(env, id) {
+  const folder = await folderById(env, id);
+  if (!folder) return bad('not_found', 404);
+  const { pathOf } = await allFolders(env);
+  const path = pathOf(id);
+  const [folders, files] = await Promise.all([
+    env.DB.prepare('SELECT id, name, created_at FROM ws_folders WHERE parent_id = ?1 ORDER BY name COLLATE NOCASE').bind(id).all(),
+    env.DB.prepare('SELECT id, name, size, type, created_at, created_by FROM ws_files WHERE folder_id = ?1 AND deleted_at IS NULL ORDER BY name COLLATE NOCASE').bind(id).all(),
+  ]);
+  return json({ ok: true, folder: { id: folder.id, name: folder.name, parent_id: folder.parent_id }, path, folders: folders.results, files: files.results });
+}
+
+async function renameFolder(env, id, b, user) {
+  const folder = await folderById(env, id);
+  if (!folder) return bad('not_found', 404);
+  const name = cleanName(b && b.name);
+  if (!name) return bad('name');
+  const dup = await env.DB.prepare('SELECT id FROM ws_folders WHERE parent_id IS ?1 AND name = ?2 COLLATE NOCASE AND id != ?3').bind(folder.parent_id, name, id).first();
+  if (dup) return bad('exists', 409);
+  await env.DB.prepare('UPDATE ws_folders SET name = ?1 WHERE id = ?2').bind(name, id).run();
+  await audit(env, user.email, 'rename-folder', 'folder:' + id, folder.name + ' -> ' + name);
+  return json({ ok: true });
+}
+
+/** Only an empty folder can be deleted (no folders, no files, nothing in the trash from it).
+ *  A project can only be deleted by the administrator; its checklist goes with it. */
+async function deleteFolder(env, id, user) {
+  const folder = await folderById(env, id);
+  if (!folder) return bad('not_found', 404);
+  if (folder.parent_id === null && !user.admin) return bad('admin_only', 403);
+  const sub = await env.DB.prepare('SELECT COUNT(*) n FROM ws_folders WHERE parent_id = ?1').bind(id).first();
+  const files = await env.DB.prepare('SELECT COUNT(*) n, SUM(deleted_at IS NOT NULL) trashed FROM ws_files WHERE folder_id = ?1').bind(id).first();
+  const uploads = await env.DB.prepare('SELECT COUNT(*) n FROM ws_uploads WHERE folder_id = ?1').bind(id).first();
+  if (sub.n || uploads.n) return bad('not_empty', 409);
+  if (files.n) return bad(files.trashed === files.n ? 'trash_not_empty' : 'not_empty', 409);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
+  ]);
+  await audit(env, user.email, 'delete-folder', 'folder:' + id, folder.name);
+  return json({ ok: true });
+}
+
+async function folderTree(env) {
+  const { rows, pathOf } = await allFolders(env);
+  const out = rows.map((f) => ({ id: f.id, path: pathOf(f.id).map((p) => p.name) }));
+  out.sort((a, b) => a.path.join('/').localeCompare(b.path.join('/'), 'ar'));
+  return json({ ok: true, folders: out });
+}
+
+async function search(env, q) {
+  q = cleanLine(q, 80);
+  if (q.length < 2) return bad('short');
+  const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const [folders, files, all] = await Promise.all([
+    env.DB.prepare("SELECT id, name, parent_id FROM ws_folders WHERE name LIKE ?1 ESCAPE '\\' ORDER BY name LIMIT 50").bind(like).all(),
+    env.DB.prepare("SELECT id, name, size, folder_id, created_at FROM ws_files WHERE deleted_at IS NULL AND name LIKE ?1 ESCAPE '\\' ORDER BY created_at DESC LIMIT 100").bind(like).all(),
+    allFolders(env),
+  ]);
+  return json({
+    ok: true,
+    folders: folders.results.map((f) => ({ ...f, path: all.pathOf(f.id).slice(0, -1).map((p) => p.name) })),
+    files: files.results.map((f) => ({ ...f, path: all.pathOf(f.folder_id).map((p) => p.name) })),
+  });
+}
+
+// ------------------------------------------------------------------ files
+async function uniqueName(env, folderId, name, exceptId = 0) {
+  const ext = extOf(name);
+  const stem = ext ? name.slice(0, -(ext.length + 1)) : name;
+  for (let i = 1; i < 1000; i++) {
+    const n = i === 1 ? name : `${stem} (${i})${ext ? '.' + ext : ''}`;
+    const dup = await env.DB.prepare('SELECT id FROM ws_files WHERE folder_id = ?1 AND deleted_at IS NULL AND name = ?2 COLLATE NOCASE AND id != ?3').bind(folderId, n, exceptId).first();
+    if (!dup) return n;
+  }
+  return `${stem} (${Date.now()})${ext ? '.' + ext : ''}`;
+}
+/** The request body as a stream of known length, as R2 needs (fails if the body is shorter or longer). */
+function sized(request, length) {
+  const { readable, writable } = new FixedLengthStream(length);
+  request.body.pipeTo(writable).catch(() => {});
+  return readable;
+}
+const newKey = () => 'files/' + new Date().toISOString().slice(0, 7) + '/' + crypto.randomUUID();
+
+async function addFileRow(env, folderId, name, size, type, key, user) {
+  name = await uniqueName(env, folderId, name);
+  const res = await env.DB.prepare('INSERT INTO ws_files (folder_id, name, size, type, r2_key, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+    .bind(folderId, name, size, type, key, nowIso(), user.email).run();
+  await audit(env, user.email, 'upload', 'file:' + res.meta.last_row_id, name);
+  return { id: res.meta.last_row_id, name };
+}
+
+/** A file up to WS_LIMITS.singleMax, sent as the raw request body; the name is in ?name=. */
+async function uploadSmall(request, env, folderId, user) {
+  if (!(await folderById(env, folderId))) return bad('not_found', 404);
+  const name = cleanName(new URL(request.url).searchParams.get('name'));
+  if (!name) return bad('name');
+  const size = +request.headers.get('Content-Length');
+  if (!(size > 0)) return bad('empty');
+  if (size > WS_LIMITS.singleMax) return bad('size', 413);
+  const key = newKey();
+  const type = typeOf(name);
+  const obj = await env.WS.put(key, sized(request, size), { httpMetadata: { contentType: type }, customMetadata: { name: encodeURIComponent(name), by: user.email } });
+  if (!obj || obj.size !== size) { await env.WS.delete(key).catch(() => {}); return bad('incomplete'); }
+  try {
+    const f = await addFileRow(env, folderId, name, obj.size, type, key, user);
+    return json({ ok: true, ...f }, 201);
+  } catch (e) {
+    await env.WS.delete(key).catch(() => {});
+    throw e;
+  }
+}
+
+async function startUpload(env, b, user) {
+  const folderId = b && +b.folder_id;
+  if (!folderId || !(await folderById(env, folderId))) return bad('not_found', 404);
+  const name = cleanName(b.name);
+  if (!name) return bad('name');
+  const size = +b.size;
+  if (!(size > WS_LIMITS.singleMax)) return bad('size');
+  if (size > WS_LIMITS.maxFileBytes) return bad('too_large', 413);
+  const key = newKey();
+  const type = typeOf(name);
+  const up = await env.WS.createMultipartUpload(key, { httpMetadata: { contentType: type }, customMetadata: { name: encodeURIComponent(name), by: user.email } });
+  await env.DB.prepare('INSERT INTO ws_uploads (id, r2_key, folder_id, name, size, type, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
+    .bind(up.uploadId, key, folderId, name, size, type, nowIso(), user.email).run();
+  return json({ ok: true, uploadId: up.uploadId, partBytes: WS_LIMITS.partBytes, parts: Math.ceil(size / WS_LIMITS.partBytes) }, 201);
+}
+
+async function pending(env, id, user) {
+  const u = await env.DB.prepare('SELECT * FROM ws_uploads WHERE id = ?1').bind(id).first();
+  return u && (u.created_by === user.email || user.admin) ? u : null;
+}
+
+async function uploadPart(request, env, id, n, user) {
+  const u = await pending(env, id, user);
+  if (!u) return bad('not_found', 404);
+  const parts = Math.ceil(u.size / WS_LIMITS.partBytes);
+  if (n < 1 || n > parts) return bad('part');
+  const expected = n < parts ? WS_LIMITS.partBytes : u.size - WS_LIMITS.partBytes * (parts - 1);
+  if (+request.headers.get('Content-Length') !== expected) return bad('part_size');
+  const part = await env.WS.resumeMultipartUpload(u.r2_key, u.id).uploadPart(n, sized(request, expected));
+  return json({ ok: true, partNumber: part.partNumber, etag: part.etag });
+}
+
+async function completeUpload(env, id, b, user) {
+  const u = await pending(env, id, user);
+  if (!u) return bad('not_found', 404);
+  const parts = Array.isArray(b && b.parts) ? b.parts : [];
+  const count = Math.ceil(u.size / WS_LIMITS.partBytes);
+  const list = parts.map((p) => ({ partNumber: +p.partNumber, etag: String(p.etag || '') }))
+    .filter((p) => p.partNumber >= 1 && p.partNumber <= count && p.etag).sort((a, b2) => a.partNumber - b2.partNumber);
+  if (list.length !== count || list.some((p, i) => p.partNumber !== i + 1)) return bad('parts');
+  const obj = await env.WS.resumeMultipartUpload(u.r2_key, u.id).complete(list);
+  await env.DB.prepare('DELETE FROM ws_uploads WHERE id = ?1').bind(id).run();
+  if (!obj || obj.size !== u.size) { await env.WS.delete(u.r2_key).catch(() => {}); return bad('incomplete'); }
+  if (!(await folderById(env, u.folder_id))) { await env.WS.delete(u.r2_key).catch(() => {}); return bad('not_found', 404); }
+  const f = await addFileRow(env, u.folder_id, u.name, obj.size, u.type, u.r2_key, user);
+  return json({ ok: true, ...f }, 201);
+}
+
+async function abortUpload(env, id, user) {
+  const u = await pending(env, id, user);
+  if (!u) return json({ ok: true });
+  try { await env.WS.resumeMultipartUpload(u.r2_key, u.id).abort(); } catch (e) { /* already gone */ }
+  await env.DB.prepare('DELETE FROM ws_uploads WHERE id = ?1').bind(id).run();
+  return json({ ok: true });
+}
+
+async function download(request, env, id, user) {
+  const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1').bind(id).first();
+  if (!f || (f.deleted_at && !user.admin)) return bad('not_found', 404);
+  const ranged = request.headers.has('Range');
+  const obj = await env.WS.get(f.r2_key, ranged ? { range: request.headers } : undefined);
+  if (!obj) return bad('missing', 404);
+  const ascii = f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const headers = {
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    'Accept-Ranges': 'bytes',
+    ETag: obj.httpEtag,
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cache-Control': 'private, no-store',
+  };
+  let status = 200;
+  if (ranged && obj.range && 'offset' in obj.range) {
+    const start = obj.range.offset || 0;
+    const len = obj.range.length != null ? obj.range.length : f.size - start;
+    headers['Content-Range'] = `bytes ${start}-${start + len - 1}/${f.size}`;
+    headers['Content-Length'] = String(len);
+    status = 206;
+  } else headers['Content-Length'] = String(f.size);
+  if (request.method === 'HEAD') return new Response(null, { status, headers });
+  if (!ranged) await audit(env, user.email, 'download', 'file:' + id, f.name);
+  return new Response(obj.body, { status, headers });
+}
+
+async function patchFile(env, id, b, user) {
+  const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NULL').bind(id).first();
+  if (!f) return bad('not_found', 404);
+  let name = f.name, folderId = f.folder_id;
+  if (b && b.name != null) {
+    name = cleanName(b.name);
+    if (!name) return bad('name');
+    // keep the file type: if the new name drops the extension, add it back
+    const ext = extOf(f.name);
+    if (ext && extOf(name) !== ext) name += '.' + ext;
+  }
+  if (b && b.folder_id != null) {
+    folderId = +b.folder_id;
+    if (!(await folderById(env, folderId))) return bad('not_found', 404);
+  }
+  if (name === f.name && folderId === f.folder_id) return json({ ok: true, name });
+  const dup = await env.DB.prepare('SELECT id FROM ws_files WHERE folder_id = ?1 AND deleted_at IS NULL AND name = ?2 COLLATE NOCASE AND id != ?3').bind(folderId, name, id).first();
+  if (dup) return bad('exists', 409);
+  await env.DB.prepare('UPDATE ws_files SET name = ?1, folder_id = ?2 WHERE id = ?3').bind(name, folderId, id).run();
+  await audit(env, user.email, folderId !== f.folder_id ? 'move' : 'rename', 'file:' + id, f.name + ' -> ' + name + (folderId !== f.folder_id ? ' @folder:' + folderId : ''));
+  return json({ ok: true, name });
+}
+
+async function trashFile(env, id, user) {
+  const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NULL').bind(id).first();
+  if (!f) return bad('not_found', 404);
+  await env.DB.prepare('UPDATE ws_files SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3').bind(nowIso(), user.email, id).run();
+  await audit(env, user.email, 'trash', 'file:' + id, f.name);
+  return json({ ok: true });
+}
+
+async function restoreFile(env, id, user) {
+  const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NOT NULL').bind(id).first();
+  if (!f) return bad('not_found', 404);
+  const name = await uniqueName(env, f.folder_id, f.name, id);
+  await env.DB.prepare('UPDATE ws_files SET deleted_at = NULL, deleted_by = NULL, name = ?1 WHERE id = ?2').bind(name, id).run();
+  await audit(env, user.email, 'restore', 'file:' + id, name);
+  return json({ ok: true });
+}
+
+async function purgeFile(env, id, user) {
+  const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NOT NULL').bind(id).first();
+  if (!f) return bad('not_in_trash', 404);
+  await env.WS.delete(f.r2_key);
+  await env.DB.prepare('DELETE FROM ws_files WHERE id = ?1').bind(id).run();
+  await audit(env, user.email, 'purge', 'file:' + id, f.name);
+  return json({ ok: true });
+}
+
+async function listTrash(env) {
+  const [rows, all] = await Promise.all([
+    env.DB.prepare('SELECT id, name, size, folder_id, deleted_at, deleted_by FROM ws_files WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500').all(),
+    allFolders(env),
+  ]);
+  return json({ ok: true, files: rows.results.map((f) => ({ ...f, path: all.pathOf(f.folder_id).map((p) => p.name) })) });
+}
+
+/** Everything except the file contents, for backup and for moving to another system later. */
+async function exportManifest(env, user) {
+  const [all, files, items] = await Promise.all([
+    allFolders(env),
+    env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
+    env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
+  ]);
+  await audit(env, user.email, 'export', 'workspace');
+  const manifest = {
+    format: 'albahrany-workspace-export/1',
+    exported_at: nowIso(),
+    bucket: 'R2 bucket bound as WS (see wrangler.jsonc); each file is stored under its r2_key',
+    folders: all.rows.map((f) => ({ ...f, path: all.pathOf(f.id).map((p) => p.name) })),
+    files: files.results.map((f) => ({ ...f, path: all.pathOf(f.folder_id).map((p) => p.name) })),
+    checklists: items.results,
+  };
+  return new Response(JSON.stringify(manifest, null, 1), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="workspace-${nowIso().slice(0, 10)}.json"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+  });
+}
+
+// ------------------------------------------------------------------ checklist (one per project)
+async function project(env, id) {
+  const f = await folderById(env, id);
+  return f && f.parent_id === null ? f : null;
+}
+
+async function listChecklist(env, projectId) {
+  if (!(await project(env, projectId))) return bad('not_found', 404);
+  const rows = await env.DB.prepare('SELECT id, text, done, updated_at, updated_by FROM ws_checklist WHERE project_id = ?1 ORDER BY done, id').bind(projectId).all();
+  return json({ ok: true, items: rows.results });
+}
+
+async function addItem(env, projectId, b, user) {
+  if (!(await project(env, projectId))) return bad('not_found', 404);
+  const text = cleanLine(b && b.text, 500);
+  if (!text) return bad('text');
+  const now = nowIso();
+  const res = await env.DB.prepare('INSERT INTO ws_checklist (project_id, text, done, created_at, created_by, updated_at, updated_by) VALUES (?1, ?2, 0, ?3, ?4, ?3, ?4)')
+    .bind(projectId, text, now, user.email).run();
+  return json({ ok: true, id: res.meta.last_row_id }, 201);
+}
+
+async function patchItem(env, id, b, user) {
+  const it = await env.DB.prepare('SELECT * FROM ws_checklist WHERE id = ?1').bind(id).first();
+  if (!it) return bad('not_found', 404);
+  let text = it.text, done = it.done;
+  if (b && b.text != null) { text = cleanLine(b.text, 500); if (!text) return bad('text'); }
+  if (b && b.done != null) done = b.done ? 1 : 0;
+  await env.DB.prepare('UPDATE ws_checklist SET text = ?1, done = ?2, updated_at = ?3, updated_by = ?4 WHERE id = ?5').bind(text, done, nowIso(), user.email, id).run();
+  return json({ ok: true });
+}
+
+async function deleteItem(env, id, user) {
+  const it = await env.DB.prepare('SELECT * FROM ws_checklist WHERE id = ?1').bind(id).first();
+  if (!it) return bad('not_found', 404);
+  await env.DB.prepare('DELETE FROM ws_checklist WHERE id = ?1').bind(id).run();
+  await audit(env, user.email, 'checklist-delete', 'project:' + it.project_id, it.text);
+  return json({ ok: true });
+}

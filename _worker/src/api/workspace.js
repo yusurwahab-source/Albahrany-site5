@@ -9,6 +9,8 @@ import { safeName, extOf } from '../lib/files.js';
 import { handleChat, CHAT_RETENTION_DAYS, VOICE, deleteProjectRecordings } from './workspace-chat.js';
 import { handleAi } from './workspace-ai.js';
 import { handleOverview } from './workspace-overview.js';
+import { handleFiles, applyIndex, readIndex } from './workspace-files.js';
+import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
   maxFileBytes: 2 * 1024 * 1024 * 1024, // 2 GB per file
@@ -27,12 +29,16 @@ const TYPES = {
 };
 const typeOf = (name) => TYPES[extOf(name)] || 'application/octet-stream';
 
-async function audit(env, actor, action, target, detail = '') {
+export function auditStmt(env, actor, action, target, detail = '') {
+  return env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)')
+    .bind(nowIso(), actor, 'ws:' + action, String(target), String(detail).slice(0, 500));
+}
+export async function audit(env, actor, action, target, detail = '') {
   await env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)')
     .bind(nowIso(), actor, 'ws:' + action, String(target), String(detail).slice(0, 500)).run();
 }
-async function body(request) { try { return await request.json(); } catch (e) { return null; } }
-const bad = (error, status = 400) => json({ ok: false, error }, status);
+export async function body(request) { try { return await request.json(); } catch (e) { return null; } }
+export const bad = (error, status = 400) => json({ ok: false, error }, status);
 
 function csrfOk(request) {
   if (request.method === 'GET' || request.method === 'HEAD') return true;
@@ -43,7 +49,7 @@ function csrfOk(request) {
 }
 
 /** A folder or file name: one line, no path characters, not empty, not "." or "..". */
-function cleanName(v) {
+export function cleanName(v) {
   const n = safeName(cleanLine(v, 150));
   if (!n || n === 'file' && !String(v || '').trim() || /^\.+$/.test(n)) return '';
   return n;
@@ -53,7 +59,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate } });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -64,7 +70,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if ((r = path.match(/^folders\/(\d+)\/files$/)) && m === 'PUT') return uploadSmall(request, env, +r[1], user);
   if (path === 'folders-tree' && m === 'GET') return folderTree(env);
   if (path === 'search' && m === 'GET') return search(env, new URL(request.url).searchParams.get('q'));
-  if (path === 'files/recent' && m === 'GET') return recentFiles(env);
+  if (path === 'files/recent' && m === 'GET') return recentFiles(env, new URL(request.url).searchParams);
 
   if ((r = path.match(/^files\/(\d+)$/))) {
     if (m === 'GET' || m === 'HEAD') return download(request, env, +r[1], user);
@@ -91,6 +97,8 @@ export async function handleWorkspaceApi(request, env, user, path) {
     if (m === 'PATCH') return patchItem(env, +r[1], await body(request), user);
     if (m === 'DELETE') return deleteItem(env, +r[1], user);
   }
+  const files = await handleFiles(request, env, user, path);
+  if (files) return files;
   const overview = await handleOverview(request, env, user, path);
   if (overview) return overview;
   const chat = await handleChat(request, env, user, path);
@@ -101,7 +109,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
 }
 
 // ------------------------------------------------------------------ folders
-async function allFolders(env) {
+export async function allFolders(env) {
   const rows = await env.DB.prepare('SELECT id, parent_id, name FROM ws_folders').all();
   const byId = new Map(rows.results.map((f) => [f.id, f]));
   const pathOf = (id) => {
@@ -111,7 +119,7 @@ async function allFolders(env) {
   };
   return { rows: rows.results, byId, pathOf };
 }
-async function folderById(env, id) {
+export async function folderById(env, id) {
   return env.DB.prepare('SELECT * FROM ws_folders WHERE id = ?1').bind(id).first();
 }
 
@@ -148,9 +156,9 @@ async function getFolder(env, id) {
   const path = pathOf(id);
   const [folders, files] = await Promise.all([
     env.DB.prepare('SELECT id, name, created_at FROM ws_folders WHERE parent_id = ?1 ORDER BY name COLLATE NOCASE').bind(id).all(),
-    env.DB.prepare('SELECT id, name, size, type, created_at, created_by FROM ws_files WHERE folder_id = ?1 AND deleted_at IS NULL ORDER BY name COLLATE NOCASE').bind(id).all(),
+    env.DB.prepare(`SELECT ${FILE_COLS} FROM ws_files WHERE folder_id = ?1 AND deleted_at IS NULL ORDER BY name COLLATE NOCASE`).bind(id).all(),
   ]);
-  return json({ ok: true, folder: { id: folder.id, name: folder.name, parent_id: folder.parent_id }, path, folders: folders.results, files: files.results });
+  return json({ ok: true, folder: { id: folder.id, name: folder.name, parent_id: folder.parent_id }, path, folders: folders.results, files: files.results.map(withSuggestion) });
 }
 
 async function renameFolder(env, id, b, user) {
@@ -200,15 +208,28 @@ async function folderTree(env) {
   return json({ ok: true, folders: out });
 }
 
-/** The newest files (not in the trash) across all projects, for the Files screen. */
-async function recentFiles(env) {
-  const [rows, all] = await Promise.all([
-    env.DB.prepare('SELECT id, folder_id, name, size, type, created_at, created_by FROM ws_files WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 20').all(),
-    allFolders(env),
-  ]);
+// The columns a file row carries to the page: its index card (brief D2b) included.
+const FILE_COLS = 'id, folder_id, name, size, type, created_at, created_by, category, description, ai_ok';
+/** An unclassified file also carries the category its name suggests, for the file card. */
+const withSuggestion = (f) => (f.category ? f : { ...f, suggested: suggestCategory(f.name) });
+
+/** The newest files (not in the trash) across all projects, for the Files screen; ?category=<key>
+ *  (or "none" for unclassified) and ?approved=1 narrow it, and then up to 100 are listed. */
+async function recentFiles(env, params) {
+  const cat = params.get('category');
+  const approved = params.get('approved') === '1';
+  if (cat && cat !== 'none' && !CATEGORIES.some((c) => c.key === cat)) return bad('category');
+  const where = ['deleted_at IS NULL'];
+  if (cat === 'none') where.push('category IS NULL');
+  else if (cat) where.push('category = ?1');
+  if (approved) where.push('ai_ok = 1');
+  const limit = cat || approved ? 100 : 20;
+  const q = env.DB.prepare(`SELECT ${FILE_COLS} FROM ws_files WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ${limit}`);
+  const [rows, all] = await Promise.all([(cat && cat !== 'none' ? q.bind(cat) : q).all(), allFolders(env)]);
   return json({ ok: true, files: rows.results.map((f) => {
-    const top = all.pathOf(f.folder_id)[0] || {};
-    return { ...f, project_id: top.id ?? null, project: top.name ?? '' };
+    const path = all.pathOf(f.folder_id);
+    const top = path[0] || {};
+    return { ...withSuggestion(f), project_id: top.id ?? null, project: top.name ?? '', path: path.map((x) => x.name) };
   }) });
 }
 
@@ -218,7 +239,7 @@ async function search(env, q) {
   const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
   const [folders, files, all] = await Promise.all([
     env.DB.prepare("SELECT id, name, parent_id FROM ws_folders WHERE name LIKE ?1 ESCAPE '\\' ORDER BY name LIMIT 50").bind(like).all(),
-    env.DB.prepare("SELECT id, name, size, folder_id, created_at FROM ws_files WHERE deleted_at IS NULL AND name LIKE ?1 ESCAPE '\\' ORDER BY created_at DESC LIMIT 100").bind(like).all(),
+    env.DB.prepare(`SELECT ${FILE_COLS} FROM ws_files WHERE deleted_at IS NULL AND (name LIKE ?1 ESCAPE '\\' OR description LIKE ?1 ESCAPE '\\') ORDER BY created_at DESC LIMIT 100`).bind(like).all(),
     allFolders(env),
   ]);
   return json({
@@ -229,7 +250,7 @@ async function search(env, q) {
 }
 
 // ------------------------------------------------------------------ files
-async function uniqueName(env, folderId, name, exceptId = 0) {
+export async function uniqueName(env, folderId, name, exceptId = 0) {
   const ext = extOf(name);
   const stem = ext ? name.slice(0, -(ext.length + 1)) : name;
   for (let i = 1; i < 1000; i++) {
@@ -245,21 +266,38 @@ function sized(request, length) {
   request.body.pipeTo(writable).catch(() => {});
   return readable;
 }
-const newKey = () => 'files/' + new Date().toISOString().slice(0, 7) + '/' + crypto.randomUUID();
+export const newKey = () => 'files/' + new Date().toISOString().slice(0, 7) + '/' + crypto.randomUUID();
 
-async function addFileRow(env, folderId, name, size, type, key, user) {
-  name = await uniqueName(env, folderId, name);
-  const res = await env.DB.prepare('INSERT INTO ws_files (folder_id, name, size, type, r2_key, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-    .bind(folderId, name, size, type, key, nowIso(), user.email).run();
-  await audit(env, user.email, 'upload', 'file:' + res.meta.last_row_id, name);
-  return { id: res.meta.last_row_id, name };
+/** Adds the file row for an object already in R2. index = { category, description, ai_ok } from
+ *  readIndex(): no category given = the one the name suggests; ai_ok is off unless asked for. */
+export async function addFileRow(env, folderId, name, size, type, key, user, index = {}, action = 'upload') {
+  const t = nowIso();
+  const ok = index.ai_ok ? 1 : 0;
+  for (let attempt = 0; ; attempt++) {
+    name = await uniqueName(env, folderId, name);
+    const category = index.category !== undefined ? index.category : suggestCategory(name);
+    try {
+      const res = await env.DB.prepare(`INSERT INTO ws_files (folder_id, name, size, type, r2_key, created_at, created_by, category, description, ai_ok, ai_ok_by, ai_ok_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`)
+        .bind(folderId, name, size, type, key, t, user.email, category, index.description ?? null, ok, ok ? user.email : null, ok ? t : null).run();
+      const id = res.meta.last_row_id;
+      await audit(env, user.email, action, 'file:' + id, name + (ok ? ' (ai_ok)' : ''));
+      return { id, name, category };
+    } catch (e) {
+      // another upload took the same name a moment ago (unique index): pick the next free name once
+      if (attempt || !/UNIQUE/i.test(String(e && e.message))) throw e;
+    }
+  }
 }
 
 /** A file up to WS_LIMITS.singleMax, sent as the raw request body; the name is in ?name=. */
 async function uploadSmall(request, env, folderId, user) {
   if (!(await folderById(env, folderId))) return bad('not_found', 404);
-  const name = cleanName(new URL(request.url).searchParams.get('name'));
+  const params = new URL(request.url).searchParams;
+  const name = cleanName(params.get('name'));
   if (!name) return bad('name');
+  const index = readIndex({ category: params.get('category') ?? undefined, description: params.get('description') ?? undefined, ai_ok: params.get('ai_ok') === '1' });
+  if (index.error) return bad(index.error);
   const size = +request.headers.get('Content-Length');
   if (!(size > 0)) return bad('empty');
   if (size > WS_LIMITS.singleMax) return bad('size', 413);
@@ -268,7 +306,7 @@ async function uploadSmall(request, env, folderId, user) {
   const obj = await env.WS.put(key, sized(request, size), { httpMetadata: { contentType: type }, customMetadata: { name: encodeURIComponent(name), by: user.email } });
   if (!obj || obj.size !== size) { await env.WS.delete(key).catch(() => {}); return bad('incomplete'); }
   try {
-    const f = await addFileRow(env, folderId, name, obj.size, type, key, user);
+    const f = await addFileRow(env, folderId, name, obj.size, type, key, user, index);
     return json({ ok: true, ...f }, 201);
   } catch (e) {
     await env.WS.delete(key).catch(() => {});
@@ -311,6 +349,8 @@ async function uploadPart(request, env, id, n, user) {
 async function completeUpload(env, id, b, user) {
   const u = await pending(env, id, user);
   if (!u) return bad('not_found', 404);
+  const index = readIndex({ category: b && b.category, description: b && b.description, ai_ok: !!(b && b.ai_ok) });
+  if (index.error) return bad(index.error);
   const parts = Array.isArray(b && b.parts) ? b.parts : [];
   const count = Math.ceil(u.size / WS_LIMITS.partBytes);
   const list = parts.map((p) => ({ partNumber: +p.partNumber, etag: String(p.etag || '') }))
@@ -320,7 +360,7 @@ async function completeUpload(env, id, b, user) {
   await env.DB.prepare('DELETE FROM ws_uploads WHERE id = ?1').bind(id).run();
   if (!obj || obj.size !== u.size) { await env.WS.delete(u.r2_key).catch(() => {}); return bad('incomplete'); }
   if (!(await folderById(env, u.folder_id))) { await env.WS.delete(u.r2_key).catch(() => {}); return bad('not_found', 404); }
-  const f = await addFileRow(env, u.folder_id, u.name, obj.size, u.type, u.r2_key, user);
+  const f = await addFileRow(env, u.folder_id, u.name, obj.size, u.type, u.r2_key, user, index);
   return json({ ok: true, ...f }, 201);
 }
 
@@ -378,6 +418,13 @@ async function download(request, env, id, user) {
 async function patchFile(env, id, b, user) {
   const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NULL').bind(id).first();
   if (!f) return bad('not_found', 404);
+  // the index card (category, description, «متاح لست مها») can change on its own or with a rename
+  if (b && ('category' in b || 'description' in b || 'ai_ok' in b)) {
+    const index = readIndex({ category: b.category, description: b.description, ai_ok: 'ai_ok' in b ? !!b.ai_ok : undefined });
+    if (index.error) return bad(index.error);
+    await applyIndex(env, [f], index, user);
+    if (b.name == null && b.folder_id == null) return json({ ok: true, name: f.name });
+  }
   let name = f.name, folderId = f.folder_id;
   if (b && b.name != null) {
     name = cleanName(b.name);

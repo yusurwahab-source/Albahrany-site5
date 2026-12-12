@@ -2,7 +2,8 @@
 //   - the format comes from the file's own first bytes, never from what the browser claims;
 //   - the length comes from the file itself when it says so: WebM (Chrome, Android, Edge, Firefox,
 //     Safari 18.4+) from the time of its last audio block; MP4 (older iPhones) from its "mvhd" header.
-// A file that does not state its length (rare MP4 variants) is still limited by its size.
+// A file whose length cannot be read to the end (rare MP4 variants, a damaged or odd WebM) gets
+// ms null: the Worker then uses the length the page measured, still limited by the size cap.
 
 /** -> { type, ext, ms } (ms null when the file does not state its length), or null if not WebM/MP4. */
 export function inspectAudio(b) {
@@ -60,7 +61,8 @@ function webmMs(b) {
     }
     p = body + size.v;
   }
-  if (last < 0 || !(scale > 0)) return null;
+  // only a walk that reached the end of the file knows the last block; a partial answer is not trusted
+  if (p !== b.length || last < 0 || !(scale > 0)) return null;
   return Math.round(last * scale / 1e6) + 20; // + the last block (an Opus frame is 20 ms)
 }
 

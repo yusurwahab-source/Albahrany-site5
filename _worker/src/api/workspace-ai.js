@@ -14,6 +14,7 @@
 // tables and write to the ws_ai_* tables.
 import { json, nowIso, cleanText, sha256Hex } from '../lib/util.js';
 import { askClaude, aiConfig, AiError, baghdadDay, monthSpent, userCallsToday, takeLock, releaseLock } from '../lib/ai.js';
+import { deleteExpiredRecordings } from './workspace-chat.js';
 
 const DAY = 864e5;
 const QUIET_DAYS = 7;          // a project with no activity for this long needs a look
@@ -435,6 +436,8 @@ export async function handleAi(request, env, user, path) {
 /** Daily at 03:00 UTC = 06:00 Baghdad: tidy up, then the shared daily report. */
 export async function runScheduled(env) {
   const t = nowIso();
+  // voice recordings of those messages first (the R2 lifecycle rule on chat-voice/ is the backstop)
+  await deleteExpiredRecordings(env, t);
   await env.DB.batch([
     // ordinary chat messages past their 7 days (already hidden; the chat also deletes them on the next send)
     env.DB.prepare('DELETE FROM ws_chat WHERE expires_at IS NOT NULL AND expires_at <= ?1').bind(t),

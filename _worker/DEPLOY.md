@@ -113,9 +113,9 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   anything else. A retried upload with the same message id (`cid`) is stored once. A voice message is an
   ordinary chat row (empty text, `audio_*` columns): same 7 days, same star. Recordings are private in the
   `WS` bucket and played through `/api/workspace/chat/<id>/audio` (signed-in staff only, range requests),
-  downloaded only when someone presses play (browser cache: 1 day). **Cleanup**: ordinary recordings are
-  under `chat-voice/<project>/`; they are deleted when their expired row is removed (next message sent),
-  with their project, and in any case by the bucket lifecycle rule **`chat-voice-8-days`** (prefix
+  downloaded only when someone presses play (browser's private cache: 1 hour). **Cleanup**: ordinary recordings are
+  under `chat-voice/<project>/`; they are deleted when their expired row is removed (next message sent, or
+  the daily 06:00 tidy-up), with their project, and in any case by the bucket lifecycle rule **`chat-voice-8-days`** (prefix
   `chat-voice/`, 8 days) on `albahrany-workspace-files` and `-staging`, so they go even if nobody uses the
   chat. Starring moves a recording to `chat-kept/` (no rule), unstarring moves it back (new 8 days). If a
   bucket is ever recreated, add the rule again:

@@ -128,11 +128,14 @@ async function insertMessage(env, t, projectId, cid, user, text, audio) {
   return item;
 }
 
-/** Deletes the recordings of expired ordinary messages before their rows go. Anything missed here
- *  (an R2 error, more than 1000 at once) is removed by the bucket's lifecycle rule on chat-voice/. */
-async function deleteExpiredRecordings(env, t) {
+/** Deletes the recordings of expired ordinary messages before their rows go (here on every send, and
+ *  in the daily scheduled tidy-up in workspace-ai.js). Anything missed (an R2 error, more than 1000 at
+ *  once) is removed by the bucket's lifecycle rule on chat-voice/. Never throws. */
+export async function deleteExpiredRecordings(env, t) {
+  try {
   const rows = await env.DB.prepare('SELECT audio_key FROM ws_chat WHERE expires_at IS NOT NULL AND expires_at <= ?1 AND audio_key IS NOT NULL LIMIT 1000').bind(t).all();
-  if (rows.results.length) await env.WS.delete(rows.results.map((r) => r.audio_key)).catch((e) => console.error('voice cleanup', e && e.message));
+  if (rows.results.length) await env.WS.delete(rows.results.map((r) => r.audio_key));
+  } catch (e) { console.error('voice cleanup', e && e.message); }
 }
 
 /** Deletes every ordinary recording of a project (when the project itself is deleted). */
@@ -192,8 +195,8 @@ async function playVoice(request, env, id) {
   const row = await env.DB.prepare('SELECT audio_key, audio_type FROM ws_chat WHERE id = ?1 AND audio_key IS NOT NULL AND (expires_at IS NULL OR expires_at > ?2)')
     .bind(id, now(request, env)).first();
   if (!row) return bad('not_found', 404);
-  const ranged = request.headers.has('Range');
-  const obj = await env.WS.get(row.audio_key, ranged ? { range: request.headers } : undefined);
+  const ranged = request.method === 'GET' && request.headers.has('Range');
+  const obj = request.method === 'HEAD' ? await env.WS.head(row.audio_key) : await env.WS.get(row.audio_key, ranged ? { range: request.headers } : undefined);
   if (!obj) return bad('missing', 404);
   const total = obj.size;
   const headers = {
@@ -203,8 +206,9 @@ async function playVoice(request, env, id) {
     ETag: obj.httpEtag,
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
-    // replaying costs nothing for a day; a recording never changes (only its place in the bucket)
-    'Cache-Control': 'private, max-age=86400',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    // replaying within the hour costs nothing (as file previews); a recording never changes
+    'Cache-Control': 'private, max-age=3600',
   };
   let status = 200;
   if (ranged && obj.range && 'offset' in obj.range) {

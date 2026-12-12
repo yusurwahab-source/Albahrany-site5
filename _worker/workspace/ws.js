@@ -579,7 +579,8 @@
       ? api('POST', 'projects/' + c.pid + '/chat/voice?cid=' + encodeURIComponent(p.cid) + '&ms=' + p.audio_ms, p.blob)
       : api('POST', 'projects/' + c.pid + '/chat', { text: p.text, cid: p.cid });
     req.then(function (d) {
-      c.pending.splice(c.pending.indexOf(p), 1);
+      var i = c.pending.indexOf(p);
+      if (i >= 0) c.pending.splice(i, 1); // (it may have been discarded while this send was on its way)
       c.msgs[d.item.id] = d.item;
       if (chat === c) renderMsgs(true);
     }, function (e) {
@@ -594,6 +595,7 @@
   window.addEventListener('online', function () {
     if (!chat) return;
     chat.pending.filter(function (p) { return p.failed && !p.fatal; }).forEach(sendPending);
+    renderMsgs(false); // shows them as sending (no retry or delete button while on their way)
     poll(chat);
   });
 
@@ -672,7 +674,7 @@
         : h('button', { class: 'bubble retry' + (m.voice ? ' has-voice' : ''), type: 'button', onclick: function () { sendPending(m); renderMsgs(false); } },
           content, h('span', { class: 'when err' }, meta));
       // a recording that was not sent can be thrown away (a text stays retryable, as before)
-      if (m.voice) star = h('button', { class: 'star', type: 'button', 'aria-label': 'حذف الرسالة الصوتية غير المرسلة', onclick: function () {
+      if (m.voice && !m.sending) star = h('button', { class: 'star', type: 'button', 'aria-label': 'حذف الرسالة الصوتية غير المرسلة', onclick: function () {
         if (chat) { chat.pending.splice(chat.pending.indexOf(m), 1); renderMsgs(false); }
       } }, icon('trash'));
     }

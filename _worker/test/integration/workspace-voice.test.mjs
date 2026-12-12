@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { startWorker, token, ROOT, ADMIN, WS_AUD, STAFF } from '../helpers.mjs';
 
 let w;
-before(async () => { w = await startWorker(); });
+before(async () => { w = await startWorker({ scheduled: true }); });
 after(() => w && w.stop());
 
 const DAY = 864e5;
@@ -123,7 +123,10 @@ test('playback: private, only for signed-in staff, whole file or a range (iPhone
   assert.equal(part.status, 206);
   assert.equal(part.headers.get('Content-Range'), 'bytes 0-1/' + WEBM.length);
   assert.equal((await part.arrayBuffer()).byteLength, 2);
-  assert.equal((await play(v1.id, { method: 'HEAD' })).status, 200);
+  const head = await play(v1.id, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Length'), String(WEBM.length));
+  assert.equal(full.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
   const text = (await ws('projects/' + A + '/chat', { method: 'POST', body: { text: 'رسالة نصية' } })).body.item;
   assert.equal((await play(text.id)).status, 404, 'a text message has no recording');
   assert.equal((await play(999999)).status, 404);
@@ -160,6 +163,18 @@ test('expired voice messages disappear and their recordings are deleted; starred
   assert.deepEqual(list.body.items.map((m) => m.id), [v1.id], 'only the starred voice message is left');
   assert.equal((await play(v1.id, { now: later })).status, 200);
   assert.ok(inBucket('chat-kept/' + A + '/' + v1.cid + '.webm'));
+});
+
+test('the daily tidy-up (cron) also deletes expired recordings, even with no new message', async () => {
+  const r = await voice(A, WEBM);
+  const key = 'chat-voice/' + A + '/' + r.cid + '.webm';
+  assert.ok(inBucket(key));
+  w.sql("UPDATE ws_chat SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = " + r.body.item.id);
+  const run = await fetch(w.base + '/__scheduled?cron=' + encodeURIComponent('0 3 * * *'));
+  assert.equal(run.status, 200);
+  for (let i = 0; i < 20 && inBucket(key); i++) await new Promise((ok) => setTimeout(ok, 250)); // runs in waitUntil
+  assert.ok(!inBucket(key), 'recording deleted by the scheduled tidy-up');
+  assert.ok(inBucket('chat-kept/' + A + '/' + v1.cid + '.webm'), 'starred one untouched');
 });
 
 test('export includes starred voice messages with their storage key', async () => {

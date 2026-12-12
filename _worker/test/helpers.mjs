@@ -12,6 +12,8 @@ const WIN = process.platform === 'win32';
 export const TEAM = 'albahrany-test.cloudflareaccess.com';
 export const AUD = 'test-aud-0123456789';
 export const ADMIN = 'owner@example.com';
+export const WS_AUD = 'test-ws-aud-9876543210';
+export const STAFF = 'staff@example.com';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const jwk = publicKey.export({ format: 'jwk' });
@@ -27,20 +29,21 @@ export function token({ email = ADMIN, aud = AUD, iss = 'https://' + TEAM, exp =
 }
 export const otherKey = other.privateKey;
 
-export async function startWorker() {
+export async function startWorker({ port: fixedPort } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ab-worker-'));
   const envFile = join(dir, 'test.env');
   writeFileSync(envFile, [
     'ENVIRONMENT=test',
     'ACCESS_TEAM_DOMAIN=' + TEAM,
     'ACCESS_AUD=' + AUD,
+    'WORKSPACE_AUD=' + WS_AUD,
     'ADMIN_EMAILS=' + ADMIN + ', second@example.com',
     'HASH_SALT=test-salt',
     "ACCESS_TEST_JWKS='" + JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] }) + "'",
   ].join('\n') + '\n');
   // Run Wrangler's own script with this Node, so it also works on Windows (no npx shell shim needed).
   execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'albahrany-db', '--local', '--persist-to', join(dir, 'state')], { cwd: ROOT, stdio: 'ignore' });
-  const port = 18000 + Math.floor(Math.random() * 1000);
+  const port = fixedPort || 18000 + Math.floor(Math.random() * 1000);
   const proc = spawn(process.execPath, [WRANGLER, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(dir, 'state'), '--env-file', envFile,
     '--show-interactive-dev-session=false'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
   let log = '';

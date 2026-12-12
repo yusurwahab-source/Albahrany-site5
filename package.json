@@ -9,6 +9,7 @@
     "test": "node --test _worker/test/unit/*.test.mjs",
     "test:integration": "node --test --test-concurrency=1 _worker/test/integration/*.test.mjs",
     "seed:sql": "node _worker/scripts/seed-sql.mjs",
+    "export:workspace": "node _worker/scripts/workspace-export.mjs",
     "deploy:staging": "npm run build && wrangler deploy --env staging",
     "deploy": "npm run build && wrangler deploy"
   },

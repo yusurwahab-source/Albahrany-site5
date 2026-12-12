@@ -2,18 +2,20 @@
 // Static pages, styles and images come from the repository (the ASSETS binding). This worker adds:
 //   /api/requests            the public request form (D1 + private R2 bucket)
 //   /admin/, /api/admin/*    the dashboard, only after the Cloudflare Access token is verified here
+//   /workspace/, /api/workspace/*   the staff file workspace (its own Access application, verified here)
 //   /blog/, /en/blog/, /ku/blog/   articles rendered from D1
 //   /media/*                 article images (public R2 bucket)
 //   /sitemap.xml             static pages + published articles
 // and puts related articles into the service pages.
 import { STATIC_URLS, PREFIX, LANGS, SERVICES, CSP } from './generated/site.js';
 import { json, text, redirect, SECURITY_HEADERS } from './lib/util.js';
-import { verifyAccess } from './lib/auth.js';
+import { verifyAccess, verifyWorkspace } from './lib/auth.js';
 import { relatedCacheKey, RELATED_TTL } from './lib/related-cache.js';
 import { createRequest } from './api/requests.js';
 import { handleAdminApi } from './api/admin.js';
+import { handleWorkspaceApi } from './api/workspace.js';
 import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
-import { ADMIN_FILES } from './generated/admin-assets.js';
+import { ADMIN_FILES, WORKSPACE_FILES } from './generated/admin-assets.js';
 
 const CANONICAL_HOST = 'albahranygroup.com';
 const SERVICE_BY_PAGE = Object.fromEntries(SERVICES.filter((s) => s.page).map((s) => [s.page, s.key]));
@@ -50,6 +52,11 @@ async function route(request, env, ctx) {
     if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
     return handleAdminApi(request, env, user, path.slice('/api/admin/'.length));
   }
+  if (path.startsWith('/api/workspace/')) {
+    const user = await verifyWorkspace(request, env);
+    if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
+    return handleWorkspaceApi(request, env, user, path.slice('/api/workspace/'.length));
+  }
   if (path.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
 
   // ---------------- dashboard
@@ -58,6 +65,14 @@ async function route(request, env, ctx) {
     const user = await verifyAccess(request, env);
     if (!user) return text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
     return serveAdmin(request, env, user, path);
+  }
+
+  // ---------------- staff workspace
+  if (path === '/workspace') return redirect('/workspace/', 302);
+  if (path.startsWith('/workspace/')) {
+    const user = await verifyWorkspace(request, env);
+    if (!user) return text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
+    return servePacked(WORKSPACE_FILES, path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length));
   }
 
   // ---------------- public media and sitemap
@@ -181,8 +196,13 @@ async function serveAdmin(request, env, user, path) {
     const html = await renderPost(env, tr, { preview: true });
     return new Response(html, { headers: { ...htmlHeaders('no-store'), 'X-Robots-Tag': 'noindex, nofollow' } });
   }
-  const name = path === '/admin/' ? 'index.html' : path.slice('/admin/'.length);
-  const f = ADMIN_FILES[name];
+  return servePacked(ADMIN_FILES, path === '/admin/' ? 'index.html' : path.slice('/admin/'.length));
+}
+
+/** A dashboard or workspace file packed into the worker (served only after the Access check). */
+function servePacked(files, name) {
+  const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS };
+  const f = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
   if (!f) return text('Not found', 404, noStore);
   return new Response(f.body, { headers: { 'Content-Type': f.type, ...noStore, 'Content-Security-Policy': f.csp || "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" } });
 }

@@ -38,9 +38,9 @@ function readCookie(request, name) {
   return m ? m[1] : '';
 }
 
-/** Returns { email } for a verified administrator, or null. */
-export async function verifyAccess(request, env) {
-  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD || !adminList(env).length) return null; // not configured: nobody gets in
+/** Checks the Access token for one Access application (its AUD tag); returns the e-mail, or null. */
+async function verifyToken(request, env, audTag) {
+  if (!env.ACCESS_TEAM_DOMAIN || !audTag) return null; // not configured: nobody gets in
   if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.ACCESS_TEAM_DOMAIN)) return null;
   const token = request.headers.get('Cf-Access-Jwt-Assertion') || readCookie(request, 'CF_Authorization');
   if (!token) return null;
@@ -65,11 +65,28 @@ export async function verifyAccess(request, env) {
 
   const now = Math.floor(Date.now() / 1000);
   const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!aud.includes(env.ACCESS_AUD)) return null;
+  if (!aud.includes(audTag)) return null;
   if (payload.iss !== 'https://' + env.ACCESS_TEAM_DOMAIN) return null;
   if (typeof payload.exp !== 'number' || payload.exp < now - 30) return null;
   if (typeof payload.nbf === 'number' && payload.nbf > now + 30) return null;
   const email = String(payload.email || '').toLowerCase();
+  return email || null;
+}
+
+/** Returns { email } for a verified administrator, or null. */
+export async function verifyAccess(request, env) {
+  if (!adminList(env).length) return null;
+  const email = await verifyToken(request, env, env.ACCESS_AUD);
   if (!email || !adminList(env).includes(email)) return null;
   return { email };
+}
+
+/** Staff workspace: its own Access application (WORKSPACE_AUD) whose policy lists the employees.
+ *  Access issues a token for that audience only to someone the policy admits, so a verified token is
+ *  the permission, and adding or removing an employee is done in that one policy.
+ *  Returns { email, admin } or null; admin = also in ADMIN_EMAILS (may delete files for good). */
+export async function verifyWorkspace(request, env) {
+  const email = await verifyToken(request, env, env.WORKSPACE_AUD);
+  if (!email) return null;
+  return { email, admin: adminList(env).includes(email) };
 }

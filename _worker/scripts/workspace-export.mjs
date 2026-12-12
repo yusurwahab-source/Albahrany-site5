@@ -42,7 +42,7 @@ console.log('exporting', DB, '+', BUCKET, '->', out);
 const folders = query('SELECT id, parent_id, name, created_at, created_by FROM ws_folders');
 const files = query('SELECT * FROM ws_files ORDER BY id');
 const items = query('SELECT * FROM ws_checklist ORDER BY project_id, done, id');
-const saved = query('SELECT id, project_id, author, text, created_at, important_by, important_at, audio_key, audio_type, audio_size, audio_ms FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id');
+const saved = query("SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.important_by, c.important_at, c.audio_key, c.audio_type, c.audio_size, c.audio_ms, v.text AS transcript, v.uncertain AS transcript_uncertain FROM ws_chat c LEFT JOIN ws_voice_transcripts v ON v.message_id = c.id AND v.status = 'done' WHERE c.expires_at IS NULL ORDER BY c.project_id, c.id");
 
 const byId = new Map(folders.map((f) => [f.id, f]));
 const pathOf = (id) => { const p = []; for (let f = byId.get(id), n = 0; f && n < 50; f = byId.get(f.parent_id), n++) p.unshift(f.name); return p; };
@@ -85,7 +85,9 @@ for (const s of saved.filter((m) => m.audio_key)) {
     console.error('\nfailed:', s.export_path, String(e.stderr || e.message).split('\n')[0]);
   }
 }
-const said = (s) => (s.audio_key ? '[رسالة صوتية، ' + Math.round(s.audio_ms / 1000) + ' ث] ' + s.export_path : s.text);
+// a voice message: its recording, plus the assistant's automatic transcript when there is one
+const said = (s) => (s.audio_key ? '[رسالة صوتية، ' + Math.round(s.audio_ms / 1000) + ' ث] ' + s.export_path
+  + (s.transcript ? ' — تفريغ آلي' + (s.transcript_uncertain ? ' (غير مؤكد)' : '') + ': ' + s.transcript : '') : s.text);
 
 const projects = folders.filter((f) => f.parent_id === null).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 let md = '# قوائم المهام — Project checklists\n\nExported ' + new Date().toISOString() + '\n';

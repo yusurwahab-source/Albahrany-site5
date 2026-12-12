@@ -193,6 +193,8 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   makes Whisper invent text); a result in another language, with low confidence or a known phantom phrase
   is stored as uncertain, and reports quote it only with «تفريغ غير مؤكد». The transcript lives in
   `ws_voice_transcripts`: deleted when the message is un-starred, and with the message (foreign key).
+  Transcripts are in the export (after the recording link in `important-messages.md` / `.csv`, and in
+  the manifest) and in every D1 backup.
   A failure is retried after 10 minutes, at most 3 times. Cost: $0.000513 per audio minute (about
   0.05 US cents a minute; within Cloudflare's free 10,000 neurons a day, about 200 minutes, it costs
   nothing, and on the Workers Free plan nothing is ever billed). It is logged in `ws_ai_usage` (kind

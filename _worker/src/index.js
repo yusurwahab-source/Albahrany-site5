@@ -103,7 +103,12 @@ async function route(request, env, ctx) {
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } });
     }
     // the workspace page may use the microphone (voice messages in the project chat); nothing else may
-    return servePacked(WORKSPACE_FILES, path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length),
+    const name = path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length);
+    // a mangled link (e.g. a Markdown link pasted into WhatsApp: /workspace/](https://…)) opened as a
+    // page goes to the workspace home, not a bare "Not found" on a white screen
+    if (!Object.prototype.hasOwnProperty.call(WORKSPACE_FILES, name) && request.method === 'GET'
+      && (request.headers.get('Accept') || '').includes('text/html')) return new Response(null, { status: 302, headers: { Location: '/workspace/', 'Cache-Control': 'no-store' } });
+    return servePacked(WORKSPACE_FILES, name,
       { 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()' });
   }
 

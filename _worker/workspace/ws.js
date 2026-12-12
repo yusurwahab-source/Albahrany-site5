@@ -18,6 +18,15 @@
 
   var ERR = {
     network: 'تعذر الاتصال. تحقق من الإنترنت ثم أعد المحاولة.',
+    // voice messages
+    voice_unsupported: 'هذا المتصفح لا يدعم تسجيل الصوت. حدّث المتصفح أو جرّب متصفحًا آخر.',
+    mic_denied: 'لم يُسمح باستخدام الميكروفون. اسمح لهذا الموقع باستخدام الميكروفون من إعدادات المتصفح، ثم أعد المحاولة.',
+    mic_missing: 'لم يُعثر على ميكروفون في هذا الجهاز.',
+    mic_busy: 'الميكروفون مستخدم في تطبيق آخر. أغلقه ثم أعد المحاولة.',
+    voice_format: 'صيغة التسجيل غير مدعومة. حدّث المتصفح ثم أعد التسجيل.',
+    voice_size: 'التسجيل أكبر من المسموح. سجّل رسالة أقصر.',
+    voice_long: 'التسجيل أطول من دقيقة. سجّل رسالة أقصر.',
+    voice_length: 'التسجيل فارغ. أعد التسجيل.',
     session: 'انتهت جلسة الدخول. أعد تحميل الصفحة وسجّل الدخول من جديد.',
     unauthorized: 'انتهت جلسة الدخول. أعد تحميل الصفحة وسجّل الدخول من جديد.',
     too_large: 'الملف أكبر من الحد المسموح (2 غيغابايت).',
@@ -86,7 +95,8 @@
 
   function api(method, path, body) {
     var opt = { method: method, headers: { 'X-AB-WS': '1', Accept: 'application/json' }, credentials: 'same-origin', redirect: 'manual' };
-    if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    if (window.Blob && body instanceof Blob) { opt.headers['Content-Type'] = body.type || 'application/octet-stream'; opt.body = body; } // a voice recording, sent as is
+    else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     return fetch(API + path, opt).then(function (r) {
       if (r.type === 'opaqueredirect' || r.status === 0 || r.status === 401) throw fail('session', r.status);
       return r.json().catch(function () { throw fail('session', r.status); }).then(function (d) {
@@ -450,6 +460,8 @@
   var CHAT_POLL = { active: 3000, quiet: 8000, idle: 20000 };
 
   function stopChat() {
+    cancelRecording();
+    stopPlayback();
     if (!chat) return;
     clearTimeout(chat.timer);
     chat.stopped = true;
@@ -484,6 +496,7 @@
     function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 150) + 'px'; }
     ta.addEventListener('input', function () {
       grow();
+      syncButtons();
       c.last = Date.now();
       try { if (ta.value) localStorage.setItem(draftKey, ta.value); else localStorage.removeItem(draftKey); } catch (e) { /* full */ }
     });
@@ -499,6 +512,7 @@
       if (!text) { ta.focus(); return; }
       ta.value = '';
       grow();
+      syncButtons();
       try { localStorage.removeItem(draftKey); } catch (e2) { /* ignore */ }
       var p = { cid: newCid(), text: text, author: ME.email, created_at: new Date().toISOString(), pending: true };
       c.pending.push(p);
@@ -507,8 +521,20 @@
       sendPending(p);
       ta.focus();
     }
-    var form = h('form', { class: 'composer', onsubmit: submit }, c.pill, ta,
-      h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send')));
+    // voice: the microphone button takes the send button's place while the text box is empty
+    var canVoice = !!voiceType();
+    var sendBtn = h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send'));
+    var micBtn = h('button', { class: 'btn round mic', type: 'button', 'aria-label': 'تسجيل رسالة صوتية', onclick: function () { startRecording(c); } }, icon('mic'));
+    function syncButtons() {
+      var typed = !!ta.value.trim();
+      sendBtn.hidden = canVoice && !typed;
+      micBtn.hidden = !canVoice || typed;
+    }
+    c.composerParts = [ta, sendBtn, micBtn];
+    c.syncButtons = syncButtons;
+    c.recBar = recordBar(c);
+    var form = c.form = h('form', { class: 'composer', onsubmit: submit }, c.pill, c.recBar, ta, sendBtn, micBtn);
+    syncButtons();
     setTimeout(grow, 0);
 
     var note = h('p', { class: 'chat-note' }, 'تُحذف الرسائل العادية تلقائيًا بعد ' + days + ' أيام. اضغط النجمة ☆ على رسالة مهمة لحفظها بشكل دائم.');
@@ -546,22 +572,30 @@
 
   function sendPending(p) {
     var c = chat;
+    if (!c || p.sending) return; // never two sends of the same message at once
     p.failed = false;
     p.sending = true;
-    api('POST', 'projects/' + c.pid + '/chat', { text: p.text, cid: p.cid }).then(function (d) {
-      c.pending.splice(c.pending.indexOf(p), 1);
+    var req = p.voice
+      ? api('POST', 'projects/' + c.pid + '/chat/voice?cid=' + encodeURIComponent(p.cid) + '&ms=' + p.audio_ms, p.blob)
+      : api('POST', 'projects/' + c.pid + '/chat', { text: p.text, cid: p.cid });
+    req.then(function (d) {
+      var i = c.pending.indexOf(p);
+      if (i >= 0) c.pending.splice(i, 1); // (it may have been discarded while this send was on its way)
       c.msgs[d.item.id] = d.item;
       if (chat === c) renderMsgs(true);
     }, function (e) {
       p.sending = false;
       p.failed = true;
-      p.error = e.code === 'session' ? ERR.session : 'لم تُرسل. اضغط لإعادة المحاولة.';
+      // a recording the server refused will not pass on a retry: say why, and offer only to delete it
+      p.fatal = /^voice_|^empty$/.test(e.code || '');
+      p.error = e.code === 'session' ? ERR.session : p.fatal ? errText(e) : 'لم تُرسل. اضغط لإعادة المحاولة.';
       if (chat === c) renderMsgs(false);
     });
   }
   window.addEventListener('online', function () {
     if (!chat) return;
-    chat.pending.filter(function (p) { return p.failed; }).forEach(sendPending);
+    chat.pending.filter(function (p) { return p.failed && !p.fatal; }).forEach(sendPending);
+    renderMsgs(false); // shows them as sending (no retry or delete button while on their way)
     poll(chat);
   });
 
@@ -609,7 +643,9 @@
     var c = chat;
     if (!c) return;
     var bottom = stick || nearBottom();
-    var list = Object.keys(c.msgs).map(function (id) { return c.msgs[id]; }).sort(function (a, b) { return a.id - b.id; }).concat(c.pending);
+    var stored = {};
+    var list = Object.keys(c.msgs).map(function (id) { stored[c.msgs[id].cid] = 1; return c.msgs[id]; }).sort(function (a, b) { return a.id - b.id; })
+      .concat(c.pending.filter(function (p) { return !stored[p.cid]; })); // a poll may bring a message before its send has answered
     clear(c.list);
     c.older.hidden = !c.more;
     if (!list.length) add(c.list, h('p', { class: 'empty' }, 'لا توجد رسائل بعد. اكتب أول رسالة لفريق المشروع.'));
@@ -628,13 +664,19 @@
     var meta = m.pending ? (m.failed ? m.error : 'جارٍ الإرسال…') : clock(m.created_at);
     var star = m.pending ? null : h('button', { class: 'star' + (imp ? ' on' : ''), type: 'button', 'aria-pressed': imp ? 'true' : 'false',
       'aria-label': imp ? 'إلغاء حفظ الرسالة' : 'حفظ الرسالة كمهمة', onclick: function () { toggleStar(m); } }, icon(imp ? 'star-on' : 'star'));
-    var b = h('div', { class: 'bubble' },
+    var content = isVoice(m) ? voiceBox(m) : h('p', { class: 'text', dir: 'auto' }, m.text);
+    var b = h('div', { class: 'bubble' + (isVoice(m) ? ' has-voice' : '') },
       mine ? null : h('span', { class: 'from' }, person(m.author)),
-      h('p', { class: 'text', dir: 'auto' }, m.text),
+      content,
       h('span', { class: 'when' }, imp ? h('b', { class: 'saved-tag' }, '★ محفوظة') : null, meta));
     if (m.pending && m.failed) {
-      b = h('button', { class: 'bubble retry', type: 'button', onclick: function () { sendPending(m); renderMsgs(false); } },
-        h('p', { class: 'text', dir: 'auto' }, m.text), h('span', { class: 'when err' }, meta));
+      b = m.fatal ? h('div', { class: 'bubble retry has-voice' }, content, h('span', { class: 'when err' }, meta))
+        : h('button', { class: 'bubble retry' + (m.voice ? ' has-voice' : ''), type: 'button', onclick: function () { sendPending(m); renderMsgs(false); } },
+          content, h('span', { class: 'when err' }, meta));
+      // a recording that was not sent can be thrown away (a text stays retryable, as before)
+      if (m.voice && !m.sending) star = h('button', { class: 'star', type: 'button', 'aria-label': 'حذف الرسالة الصوتية غير المرسلة', onclick: function () {
+        if (chat) { chat.pending.splice(chat.pending.indexOf(m), 1); renderMsgs(false); }
+      } }, icon('trash'));
     }
     return h('div', { class: 'msg' + (mine ? ' mine' : '') + (imp ? ' important' : '') + (m.pending ? ' pending' : '') }, b, star);
   }
@@ -651,6 +693,215 @@
     }, function (e) { toast(errText(e), true); });
   }
 
+  // ---------------------------------------------------------------- voice messages
+  // Recorded by the browser itself (MediaRecorder), sent exactly as recorded, never converted:
+  // WebM/Opus where supported (Chrome, Android, Edge, Firefox, Safari 18.4+), MP4/AAC on older iPhones.
+  // 24 kbit/s mono is about 160 KB for a full minute and clear for speech. One recording at a time,
+  // at most 60 s (stops by itself). Playback loads a recording only when its play button is pressed.
+  var VOICE_MAX = 60000, VOICE_BITRATE = 24000;
+  var VOICE_TYPES = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4'];
+  var rec = null;
+
+  function voiceType() {
+    if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+    for (var i = 0; i < VOICE_TYPES.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(VOICE_TYPES[i])) return VOICE_TYPES[i]; } catch (e) { /* old browser */ }
+    }
+    return null;
+  }
+  function isVoice(m) { return !!(m.audio_type || m.voice); }
+  var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+  /** 0:07, 1:00 in Arabic digits (shown left to right, like a clock) */
+  function mmss(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    return (Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2)).replace(/\d/g, function (d) { return AR_DIGITS[d]; });
+  }
+  function micError(e) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return ERR.mic_denied;
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return ERR.mic_missing;
+    if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return ERR.mic_busy;
+    return 'تعذر بدء التسجيل. أعد المحاولة.';
+  }
+
+  /** The bar that replaces the message box while recording: delete · time · send. */
+  function recordBar(c) {
+    var time = h('span', { class: 'rec-time', dir: 'ltr' }, mmss(0));
+    var label = h('span', { class: 'rec-label' }, 'جارٍ التسجيل');
+    var bar = h('div', { class: 'rec-bar', hidden: true, role: 'group', 'aria-label': 'تسجيل رسالة صوتية' },
+      h('button', { class: 'btn light rec-cancel', type: 'button', 'aria-label': 'حذف التسجيل', onclick: function () { cancelRecording(); } }, icon('trash')),
+      h('p', { class: 'rec-status', role: 'status' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), label, time),
+      h('button', { class: 'btn round rec-send', type: 'button', 'aria-label': 'إرسال الرسالة الصوتية', onclick: function () { sendRecording(); } }, icon('send')));
+    bar.time = time;
+    bar.label = label;
+    return bar;
+  }
+  function showRecordBar(c, on) {
+    c.recBar.hidden = !on;
+    c.composerParts.forEach(function (el) { el.hidden = on; });
+    if (!on) c.syncButtons();
+  }
+
+  function startRecording(c) {
+    if (rec) return;
+    var type = voiceType();
+    if (!type) { toast(ERR.voice_unsupported, true); return; }
+    stopPlayback();
+    var r = rec = { c: c, type: type, chunks: [], state: 'asking' };
+    showRecordBar(c, true);
+    c.recBar.label.textContent = 'جارٍ تشغيل الميكروفون…';
+    c.recBar.classList.add('stopped');
+    c.recBar.time.textContent = mmss(0);
+    c.last = Date.now();
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+      if (rec !== r) { stopTracks(stream); return; } // cancelled while the browser was asking
+      r.stream = stream;
+      var mr;
+      try { mr = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: VOICE_BITRATE }); } catch (e) { mr = new MediaRecorder(stream); }
+      r.mr = mr;
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) r.chunks.push(e.data); };
+      // the last piece of the file arrives just before 'stop': send only after it
+      mr.onstop = function () { r.stopped = true; stopTracks(stream); if (r.after) r.after(); };
+      mr.onerror = function () { if (rec === r) { endRecording(); toast('توقف التسجيل بسبب خطأ في المتصفح. أعد المحاولة.', true); } };
+      mr.start();
+      r.start = Date.now();
+      r.state = 'recording';
+      c.recBar.label.textContent = 'جارٍ التسجيل (حتى دقيقة)';
+      c.recBar.classList.remove('stopped');
+      r.timer = setInterval(function () { tickRecording(r); }, 250);
+    }).catch(function (e) {
+      if (rec !== r) return;
+      endRecording();
+      toast(r.mr ? 'تعذر بدء التسجيل. أعد المحاولة.' : micError(e), true);
+    });
+  }
+  function tickRecording(r) {
+    if (rec !== r || r.state !== 'recording') return;
+    var ms = Date.now() - r.start;
+    r.c.recBar.time.textContent = mmss(Math.min(ms, VOICE_MAX));
+    if (ms >= VOICE_MAX) stopRecorder(r, 'full'); // the limit: stop by itself, then send or delete
+  }
+  function stopRecorder(r, state) {
+    clearInterval(r.timer);
+    r.ms = Math.min(VOICE_MAX, Date.now() - r.start);
+    r.state = state;
+    r.c.recBar.classList.add('stopped');
+    if (state === 'full') {
+      r.c.recBar.label.textContent = 'بلغ الحد الأقصى: دقيقة';
+      r.c.recBar.time.textContent = mmss(VOICE_MAX);
+    }
+    if (r.mr && r.mr.state !== 'inactive') r.mr.stop();
+  }
+  function sendRecording() {
+    var r = rec;
+    if (!r || r.state === 'asking' || r.state === 'sending') return;
+    var deliver = function () {
+      if (rec !== r) return;
+      var c = r.c, type = (r.mr.mimeType || r.type).split(';')[0];
+      var blob = new Blob(r.chunks, { type: type });
+      endRecording();
+      if (r.ms < 800 || !blob.size) { toast('التسجيل قصير جدًا. اضغط الميكروفون وتحدّث ثم أرسل.', true); return; }
+      var p = { cid: newCid(), voice: true, blob: blob, audio_ms: r.ms, author: ME.email, created_at: new Date().toISOString(), pending: true };
+      c.pending.push(p);
+      c.last = Date.now();
+      renderMsgs(true);
+      sendPending(p);
+    };
+    if (r.state === 'recording') stopRecorder(r, 'sending');
+    r.state = 'sending';
+    if (r.stopped) deliver(); else r.after = deliver;
+  }
+  function cancelRecording() {
+    var r = rec;
+    if (!r) return;
+    r.after = null;
+    if (r.state === 'recording') stopRecorder(r, 'cancelled');
+    endRecording();
+  }
+  function endRecording() {
+    var r = rec;
+    if (!r) return;
+    rec = null;
+    clearInterval(r.timer);
+    if (r.mr && r.mr.state !== 'inactive') { r.after = null; try { r.mr.stop(); } catch (e) { /* already stopped */ } }
+    if (r.stream) stopTracks(r.stream);
+    if (chat === r.c) showRecordBar(r.c, false);
+  }
+  function stopTracks(stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+
+  // One player for the whole page, outside the message list (the list is redrawn on every update,
+  // which must not interrupt what is playing). Nothing is downloaded before play is pressed.
+  var player = { audio: null, id: null, ms: 0, wait: false };
+  function audioEl() {
+    if (player.audio) return player.audio;
+    var a = player.audio = new Audio();
+    a.preload = 'none';
+    ['play', 'pause', 'timeupdate'].forEach(function (ev) { a.addEventListener(ev, paintVoices); });
+    a.addEventListener('playing', function () { player.wait = false; paintVoices(); });
+    a.addEventListener('waiting', function () { player.wait = true; paintVoices(); });
+    a.addEventListener('ended', function () { player.ended = true; paintVoices(); });
+    a.addEventListener('error', function () {
+      if (!player.id) return;
+      toast(!navigator.onLine ? ERR.network : 'تعذر تشغيل الرسالة الصوتية. حدّث الصفحة، أو حدّث المتصفح إن تكرر ذلك.', true);
+      stopPlayback();
+    });
+    return a;
+  }
+  function togglePlay(m) {
+    var a = audioEl();
+    if (player.id === m.id) {
+      if (a.paused) { if (player.ended) { a.currentTime = 0; player.ended = false; } a.play().catch(playFailed); } else a.pause();
+      return;
+    }
+    a.pause();
+    player.id = m.id; player.ms = m.audio_ms || 0; player.wait = true; player.ended = false;
+    a.src = API + 'chat/' + m.id + '/audio';
+    a.play().catch(playFailed);
+    paintVoices();
+  }
+  function playFailed(e) {
+    if (e && e.name === 'AbortError') return; // another recording was started
+    if (e && e.name === 'NotSupportedError') { toast('لا يستطيع هذا المتصفح تشغيل هذه الرسالة الصوتية. حدّث المتصفح أو جرّب متصفحًا آخر.', true); stopPlayback(); }
+  }
+  function stopPlayback() {
+    if (!player.audio) return;
+    player.audio.pause();
+    player.audio.removeAttribute('src');
+    player.id = null;
+    paintVoices();
+  }
+  function voiceState(id) {
+    var a = player.audio, on = !!a && player.id === id && id != null;
+    var pos = on ? (player.ended ? 0 : a.currentTime * 1000) : 0;
+    return { playing: on && !a.paused && !player.ended, wait: on && player.wait && !a.paused, pos: pos };
+  }
+  /** The play button, a progress line and the time: the time shown is the length, or the position while playing. */
+  function voiceBox(m) {
+    var pend = !!m.pending;
+    var box = h('div', { class: 'voice', 'data-voice': pend ? null : String(m.id) },
+      h('button', { class: 'play', type: 'button', disabled: pend ? true : null, onclick: pend ? null : function () { togglePlay(m); } }),
+      h('span', { class: 'vline', 'aria-hidden': 'true' }, h('span', { class: 'vfill' })),
+      h('span', { class: 'vtime', dir: 'ltr' }));
+    box.ms = m.audio_ms || 0;
+    paintVoice(box, pend ? null : m.id);
+    return box;
+  }
+  function paintVoice(box, id) {
+    var st = voiceState(id), btn = box.firstChild;
+    clear(btn);
+    add(btn, icon(st.playing ? 'pause' : id == null ? 'mic' : 'play'));
+    btn.setAttribute('aria-label', st.playing ? 'إيقاف مؤقت' : 'تشغيل الرسالة الصوتية، ' + Math.round(box.ms / 1000) + ' ثانية');
+    box.classList.toggle('on', st.playing);
+    box.classList.toggle('wait', st.wait);
+    var pct = box.ms ? Math.min(100, st.pos / box.ms * 100) : 0;
+    box.querySelector('.vfill').style.inlineSize = pct + '%';
+    box.lastChild.textContent = mmss(st.playing || st.pos > 0 ? st.pos : box.ms);
+  }
+  function paintVoices() {
+    var boxes = document.querySelectorAll('.voice[data-voice]');
+    for (var i = 0; i < boxes.length; i++) paintVoice(boxes[i], +boxes[i].getAttribute('data-voice'));
+  }
+
   function showSaved(c) {
     var body = h('div', { class: 'saved-list' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
     sheet({ title: 'الرسائل المحفوظة', body: [body], actions: [{ label: 'إغلاق', cls: 'light', value: '' }] });
@@ -660,7 +911,7 @@
       add(body, h('ul', { class: 'plain' }, d.items.map(function (m) {
         var li = h('li', null,
           h('p', { class: 'saved-meta' }, person(m.author) + ' · ' + dayLabel(m.created_at) + ' ' + clock(m.created_at)),
-          h('p', { class: 'text', dir: 'auto' }, m.text),
+          isVoice(m) ? voiceBox(m) : h('p', { class: 'text', dir: 'auto' }, m.text),
           h('button', { class: 'link', type: 'button', onclick: function () {
             toggleStar(m).then(function (item) { if (item) li.remove(); });
           } }, 'إلغاء الحفظ'));

@@ -78,7 +78,9 @@ async function route(request, env, ctx) {
   if (path.startsWith('/workspace/')) {
     const user = await verifyWorkspace(request, env);
     if (!user) return text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
-    return servePacked(WORKSPACE_FILES, path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length));
+    // the workspace page may use the microphone (voice messages in the project chat); nothing else may
+    return servePacked(WORKSPACE_FILES, path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length),
+      { 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()' });
   }
 
   // ---------------- public media and sitemap
@@ -206,8 +208,8 @@ async function serveAdmin(request, env, user, path) {
 }
 
 /** A dashboard or workspace file packed into the worker (served only after the Access check). */
-function servePacked(files, name) {
-  const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS };
+function servePacked(files, name, extra = {}) {
+  const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS, ...extra };
   const f = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
   if (!f) return text('Not found', 404, noStore);
   return new Response(f.body, { headers: { 'Content-Type': f.type, ...noStore, 'Content-Security-Policy': f.csp || "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" } });

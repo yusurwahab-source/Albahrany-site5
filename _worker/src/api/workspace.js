@@ -6,7 +6,7 @@
 // Deleting a file only moves it to the trash; only the administrator restores it or deletes it for good.
 import { json, nowIso, cleanLine } from '../lib/util.js';
 import { safeName, extOf } from '../lib/files.js';
-import { handleChat, CHAT_RETENTION_DAYS } from './workspace-chat.js';
+import { handleChat, CHAT_RETENTION_DAYS, VOICE, deleteProjectRecordings } from './workspace-chat.js';
 import { handleAi } from './workspace-ai.js';
 
 export const WS_LIMITS = {
@@ -52,7 +52,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate } });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -182,6 +182,8 @@ async function deleteFolder(env, id, user) {
     env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
   ]);
+  // its ordinary voice recordings (the lifecycle rule would also remove them within days)
+  if (folder.parent_id === null) await deleteProjectRecordings(env, id).catch((e) => console.error('voice cleanup', e && e.message));
   await audit(env, user.email, 'delete-folder', 'folder:' + id, folder.name);
   return json({ ok: true });
 }
@@ -420,7 +422,8 @@ async function exportManifest(env, user) {
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
     // only important chat messages are exported; ordinary ones are temporary by design
-    env.DB.prepare('SELECT id, project_id, author, text, created_at, important_by, important_at FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id').all(),
+    // (a voice message has empty text and its recording under audio_key in the same bucket)
+    env.DB.prepare('SELECT id, project_id, author, text, created_at, important_by, important_at, audio_key, audio_type, audio_size, audio_ms FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {

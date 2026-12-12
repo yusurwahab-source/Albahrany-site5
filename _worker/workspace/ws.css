@@ -177,6 +177,26 @@ main.chat-mode { padding-block-end: 0; display: flex; flex-direction: column; mi
 .composer textarea { flex: 1; min-width: 0; min-height: var(--tap); max-height: 150px; resize: none; overflow-y: auto; border: 1px solid var(--field-line); border-radius: 22px; padding: 11px 16px; font-size: 16px; line-height: 1.4; background: var(--surface); }
 .composer .send { width: var(--tap); padding: 0; border-radius: 50%; flex: none; }
 .new-pill { position: absolute; inset-block-end: calc(100% + 8px); inset-inline: 0; width: max-content; margin-inline: auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--navy-800); color: var(--on-solid); font-weight: 600; box-shadow: 0 4px 12px rgba(10, 31, 49, .25); cursor: pointer; }
+/* voice messages: the recording bar replaces the message box; a recording plays inside its bubble */
+.composer .round { width: var(--tap); padding: 0; border-radius: 50%; flex: none; }
+.rec-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rec-cancel { width: var(--tap); padding: 0; border-radius: 50%; flex: none; color: var(--error); }
+.rec-status { flex: 1; min-width: 0; min-height: var(--tap); margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 6px 16px; border: 1px solid var(--error); border-radius: 22px; background: var(--error-tint); color: var(--ink); font-size: 15px; line-height: 1.35; }
+.rec-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--error); animation: rec-blink 1.2s steps(2, jump-none) infinite; }
+.rec-label { flex: 1 1 8em; min-width: 0; }
+.rec-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-bar.stopped .rec-dot { animation: none; opacity: .4; }
+@keyframes rec-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.bubble.has-voice { min-width: min(260px, 68vw); }
+.voice { display: flex; align-items: center; gap: 10px; padding-block: 4px 2px; }
+.voice .play { width: var(--tap); height: var(--tap); flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--navy-800); color: var(--on-solid); cursor: pointer; touch-action: manipulation; }
+.voice .play:disabled { background: var(--line-2); cursor: default; }
+.voice.wait .play { opacity: .7; }
+.vline { flex: 1; min-width: 60px; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.vfill { display: block; block-size: 100%; inline-size: 0; background: var(--hvac); }
+.vtime { min-width: 2.6em; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; }
+.saved-list .voice { margin: 2px 0; }
 dialog.sheet { overflow-y: auto; }
 .saved-list ul { display: grid; gap: 10px; }
 .saved-list li { background: var(--star-tint); border: 1px solid var(--star); border-radius: var(--r); padding: 10px 12px; }

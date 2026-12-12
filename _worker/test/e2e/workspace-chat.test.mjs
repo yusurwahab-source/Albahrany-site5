@@ -44,7 +44,7 @@ test('two phones chat; the other side sees the message without reloading', async
   await iphone.goto(w.base + '/workspace/#/f/' + pid + '/chat');
   await android.goto(w.base + '/workspace/#/f/' + pid + '/chat');
   await iphone.locator('.msgs .empty').waitFor();
-  assert.equal(await iphone.locator('.tabs a').count(), 3);
+  assert.equal(await iphone.locator('.tabs a').count(), 4); // files, tasks, chat, assistant
   assert.match(await iphone.locator('.chat-note').innerText(), /7 أيام/);
 
   await iphone.locator('.composer textarea').fill('صباح الخير، وصلت المخططات المعدلة؟');

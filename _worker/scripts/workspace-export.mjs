@@ -42,7 +42,7 @@ console.log('exporting', DB, '+', BUCKET, '->', out);
 const folders = query('SELECT id, parent_id, name, created_at, created_by FROM ws_folders');
 const files = query('SELECT * FROM ws_files ORDER BY id');
 const items = query('SELECT * FROM ws_checklist ORDER BY project_id, done, id');
-const saved = query('SELECT id, project_id, author, text, created_at, important_by, important_at FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id');
+const saved = query('SELECT id, project_id, author, text, created_at, important_by, important_at, audio_key, audio_type, audio_size, audio_ms FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id');
 
 const byId = new Map(folders.map((f) => [f.id, f]));
 const pathOf = (id) => { const p = []; for (let f = byId.get(id), n = 0; f && n < 50; f = byId.get(f.parent_id), n++) p.unshift(f.name); return p; };
@@ -69,6 +69,24 @@ for (const f of files) {
   }
 }
 
+// important voice messages: their recordings, linked from important-messages.md / .csv
+let voices = 0;
+for (const s of saved.filter((m) => m.audio_key)) {
+  const dir = join(out, 'voice', seg(pathOf(s.project_id)[0] || String(s.project_id)));
+  mkdirSync(dir, { recursive: true });
+  const target = join(dir, s.created_at.slice(0, 10) + '-' + s.id + (s.audio_type === 'audio/mp4' ? '.m4a' : '.webm'));
+  s.export_path = target.slice(out.length + 1).replace(/\\/g, '/');
+  if (existsSync(target) && statSync(target).size === s.audio_size) { voices++; continue; } // already there (re-run)
+  try {
+    wrangler(['r2', 'object', 'get', BUCKET + '/' + s.audio_key, '--remote', '--file', target, ...envArgs]);
+    voices++;
+  } catch (e) {
+    failed.push(s.export_path);
+    console.error('\nfailed:', s.export_path, String(e.stderr || e.message).split('\n')[0]);
+  }
+}
+const said = (s) => (s.audio_key ? '[رسالة صوتية، ' + Math.round(s.audio_ms / 1000) + ' ث] ' + s.export_path : s.text);
+
 const projects = folders.filter((f) => f.parent_id === null).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 let md = '# قوائم المهام — Project checklists\n\nExported ' + new Date().toISOString() + '\n';
 const csv = [['project', 'task', 'done', 'created_at', 'created_by', 'updated_at', 'updated_by']];
@@ -85,8 +103,8 @@ const scsv = [['project', 'author', 'sent_at', 'message', 'marked_by', 'marked_a
 for (const p of projects) {
   const list = saved.filter((s) => s.project_id === p.id);
   if (!list.length) continue;
-  smd += '\n## ' + p.name + '\n\n' + list.map((s) => '- **' + s.author + '** (' + s.created_at + '): ' + s.text.replace(/\n/g, '\n  ')).join('\n') + '\n';
-  for (const s of list) scsv.push([p.name, s.author, s.created_at, s.text, s.important_by || '', s.important_at || '']);
+  smd += '\n## ' + p.name + '\n\n' + list.map((s) => '- **' + s.author + '** (' + s.created_at + '): ' + said(s).replace(/\n/g, '\n  ')).join('\n') + '\n';
+  for (const s of list) scsv.push([p.name, s.author, s.created_at, said(s), s.important_by || '', s.important_at || '']);
 }
 writeFileSync(join(out, 'important-messages.md'), smd);
 writeFileSync(join(out, 'important-messages.csv'), '\ufeff' + scsv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
@@ -97,5 +115,5 @@ writeFileSync(join(out, 'manifest.json'), JSON.stringify({
   checklists: items,
   important_messages: saved,
 }, null, 1));
-console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items, ' + saved.length + ' important messages -> ' + out);
+console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items, ' + saved.length + ' important messages (' + voices + ' voice) -> ' + out);
 if (failed.length) { console.error(failed.length + ' file(s) failed; run the same command again to retry only those.'); process.exitCode = 1; }

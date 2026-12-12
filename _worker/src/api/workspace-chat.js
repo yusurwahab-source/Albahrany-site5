@@ -261,7 +261,11 @@ async function markMessage(request, env, id, b, user) {
     // a saved message becomes ordinary again: stored assistant reports may quote it, and must not
     // keep its text beyond its new 7 days. The project report and the daily reports are made again
     // on request (summaries an employee chose to keep stay: that was an explicit decision).
-    await env.DB.prepare("DELETE FROM ws_ai_reports WHERE (kind = 'project' AND project_id = ?1) OR kind = 'daily'").bind(item.project_id).run();
+    // its voice transcript, if any, goes too: an ordinary voice message is never transcribed
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM ws_ai_reports WHERE (kind = 'project' AND project_id = ?1) OR kind = 'daily'").bind(item.project_id),
+      env.DB.prepare('DELETE FROM ws_voice_transcripts WHERE message_id = ?1').bind(id),
+    ]);
   }
   delete item.audio_key;
   await env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)')

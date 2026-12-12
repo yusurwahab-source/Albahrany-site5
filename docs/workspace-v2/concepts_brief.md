@@ -1,7 +1,6 @@
 # Workspace V2 and Corporate Memory: concepts brief (Phase 0)
 
-Status: **revision 2, after the first Goldfish review; waiting for owner approval.** 2026-12-12.
-Nothing here is built. This repository is public: this brief holds no secrets, client data or prices.
+Status: **approved by the owner on 2026-12-12 (revision 2 plus the decisions in section 5).** This repository is public: this brief holds no secrets, client data or prices.
 
 ## 1. Intent
 
@@ -345,12 +344,32 @@ That is about 8–10k input tokens instead of today's 15–30k. Reports keep the
   - Workspace-only records then have a copy outside D1.
 - **EGM:** design notes are reviewed with fresh eyes in Phases 2–5 where they make new decisions, plus one final independent review before the last production deploy. The rounds are kept short.
 
-## 5. Questions for the owner
+## 5. Owner decisions (2026-12-12)
 
-1. **Who may approve memory records** (and so write to GitHub)? Today every staff member is a workspace administrator. Proposed: a separate list `MEMORY_APPROVER_EMAILS`, starting with the owner only.
-2. **Reminders:** in-app only (the proposed default), or phone notifications too? Web Push is free and runs on Cloudflare only, but it is a new notification feature, and on iPhone it works only after the workspace is added to the home screen.
-3. **GitHub access:** a GitHub App (recommended; about five minutes in the browser by the owner, plus one `wrangler secret put`), or a fine-grained token limited to the memory repository?
-4. **Iraqi Arabic test recordings:** authorised sample recordings are needed for the transcription check in Phase 6. They should include engineering terms, quantities, prices and equipment names.
+1. **Memory approvers**: the three current company administrators, held in a new Worker secret
+   `MEMORY_APPROVER_EMAILS`, separate from `WORKSPACE_ADMIN_EMAILS` so it can change independently.
+   (The addresses live only in the secret, never in this public repository.) Every approval,
+   modification and supersession records who did it. GitHub writes are made only by the Worker.
+2. **Reminders**: in-workspace reminders always, **plus optional Web Push** with per-person
+   preferences. Standards-based (VAPID, service worker), no paid or third-party notification
+   service. Android browsers and iPhone home-screen web apps (iOS 16.4+) are supported; the UI
+   explains how to install on iPhone. The agenda works fully without push. Design note to follow in
+   Phase 3 (payload-less pushes are preferred: the service worker fetches the reminder text over the
+   signed-in session, so no message encryption is needed).
+3. **GitHub access**: a GitHub App restricted to the two memory repositories, minimum permissions.
+   Configured through the existing signed-in sessions; the owner is asked only for mandatory
+   authorisation or secure credential entry. Credentials never appear in code, logs, the frontend or
+   AI prompts.
+4. **Iraqi Arabic recordings**: development does not wait. A repeatable evaluation (Iraqi dialect,
+   mixed Arabic-English, engineering terms, quantities, equipment names, USD prices) is prepared;
+   real recordings are tested on staging or in the pilot when available. Unverified accuracy is
+   reported as unverified.
+5. **Maha** is approved as specified in D7; she suggests memory records and follow-ups, and
+   authorised staff approve them in a simple, mobile-friendly step.
+6. **AI efficiency**: the question-context reduction is approved; actual token use, quality and cost
+   are measured before and after.
+7. **Delivery**: proceed through all phases autonomously; each independently verified phase may be
+   merged and deployed under the owner's authority, subject to repository controls.
 
 ## 6. Left to the builder
 

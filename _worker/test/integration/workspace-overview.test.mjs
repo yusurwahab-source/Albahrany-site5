@@ -122,3 +122,14 @@ test('deleting a project deletes its read markers', async () => {
   await say(STAFF, q, 'مرحبا');
   assert.equal(conv((await call(ADMIN, 'overview')).body, q).unread, 1);
 });
+
+test('without a read marker, old saved messages are not unread; recent ones are', async () => {
+  const p = await project('مشروع الرسائل المحفوظة القديمة');
+  const old = new Date(Date.now() - 20 * 24 * 3600 * 1000).toISOString();
+  const kept = (await say(STAFF, p, 'قرار قديم محفوظ', { 'X-Test-Now': old })).body;
+  await call(STAFF, 'chat/' + kept.item.id, 'PATCH', { important: true }, { 'X-Test-Now': old });
+  await say(STAFF, p, 'رسالة اليوم');
+  const c = conv((await call(ADMIN, 'overview')).body, p);
+  assert.equal(c.unread, 1);
+  assert.equal(c.last.text, 'رسالة اليوم');
+});

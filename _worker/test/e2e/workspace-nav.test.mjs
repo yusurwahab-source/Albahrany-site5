@@ -77,7 +77,7 @@ test('desktop: the rail shows every section with its label', async () => {
 test('old links still open Maha', async () => {
   const page = await open(STAFF, { width: 390, height: 844 });
   await go(page, '/ai');
-  assert.ok(await page.locator('.maha-id b', { hasText: 'ست مها' }).isVisible());
+  assert.ok(await page.locator('.maha-id h1', { hasText: 'ست مها' }).isVisible());
   assert.ok(await page.getByText('مساعدة ذكاء اصطناعي').first().isVisible());
   await go(page, '/f/' + pid + '/ai');
   assert.equal((await page.locator('.tabs a[aria-current="page"]').textContent()).trim(), 'ست مها');
@@ -90,7 +90,8 @@ test('unread badge appears, and clears after the chat is opened', async () => {
   await call(STAFF, 'projects/' + pid + '/chat', 'POST', { text: 'أرسلت الصور', cid: cid() });
   const page = await open(ADMIN, { width: 390, height: 844 });
   await go(page, '/');
-  assert.equal((await page.locator('#chatsBadge').textContent()).trim(), '2');
+  assert.equal((await page.locator('#chatsBadge').textContent()).trim(), '٢');
+  assert.match(await page.locator('#chatsSr').textContent(), /رسالتان غير مقروءتين/);
   assert.ok(await page.locator('.stat.hot').isVisible());
   await page.locator('a[href="#/f/' + pid + '/chat"]').first().click();
   await page.locator('.composer').waitFor();
@@ -118,5 +119,25 @@ test('tablet: icon rail, no bottom bar, project tabs fit', async () => {
   assert.ok(box.width < 120, 'narrow rail (' + box.width + ')');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 768));
   await page.screenshot({ path: SHOTS + 'project-768.png' });
+  assert.deepEqual(page.errors, []);
+});
+
+test('tasks: the text opens the project, only the box completes it, and «تراجع» undoes it', async () => {
+  const p2 = (await call(ADMIN, 'folders', 'POST', { name: 'مشروع برج المنصور', parent_id: null })).id;
+  const id = (await call(STAFF, 'projects/' + p2 + '/checklist', 'POST', { text: 'تقديم عرض السعر' })).id;
+  const page = await open(STAFF, { width: 390, height: 844 });
+  await go(page, '/tasks');
+  const row = page.locator('li', { hasText: 'تقديم عرض السعر' });
+  await row.locator('input[type="checkbox"]').check();
+  await row.locator('.undo').waitFor();
+  assert.ok(await row.evaluate((el) => el.classList.contains('done')));
+  await row.locator('.undo').click();
+  await page.waitForFunction(() => !document.querySelector('.undo:not([hidden])'));
+  const items = (await call(STAFF, 'projects/' + p2 + '/checklist')).items;
+  assert.equal(items.find((i) => i.id === id).done, 0);
+  // tapping the text does not complete it: it opens the project's list
+  await row.locator('a.main').click();
+  await page.waitForURL(/#\/f\/\d+\/tasks$/);
+  assert.equal((await call(STAFF, 'projects/' + p2 + '/checklist')).items.find((i) => i.id === id).done, 0);
   assert.deepEqual(page.errors, []);
 });

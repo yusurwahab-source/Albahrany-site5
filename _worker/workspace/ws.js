@@ -50,9 +50,9 @@
     csrf: 'رُفض الطلب. أعد تحميل الصفحة.',
     has_saved_messages: 'في محادثة المشروع رسائل أو ملخصات محفوظة. ألغِ حفظها أولًا.',
     // assistant
-    ai_not_configured: 'ست مها غير مُفعّلة بعد: لم يُضبط مفتاح Claude API. التنبيهات تعمل دونه.',
-    ai_off: 'أوقف المدير ست مها مؤقتًا. التنبيهات تعمل دونه.',
-    budget: 'بلغ استخدام ست مها حد الميزانية الشهرية. يعود في بداية الشهر القادم.',
+    ai_not_configured: 'ست مها غير مُفعّلة بعد: لم يُضبط مفتاح Claude API. التنبيهات تعمل دونها.',
+    ai_off: 'أوقف المدير ست مها مؤقتًا. التنبيهات تعمل دونها.',
+    budget: 'بلغ استخدام ست مها حد الميزانية الشهرية. تعود في بداية الشهر القادم.',
     credits: 'نفد رصيد Claude API لهذا الشهر. تعود ست مها عند وصول الرصيد التالي.',
     ai_limit: 'بلغت الحد اليومي لطلبات ست مها. حاول غدًا.',
     ai_busy: 'خدمة الذكاء الاصطناعي مشغولة الآن. حاول بعد دقيقة.',
@@ -176,6 +176,7 @@
   function live(fn) { var s = routeSeq; return function () { if (s === routeSeq) return fn.apply(null, arguments); }; }
   function route() {
     routeSeq++;
+    view.announce = routeSeq > 1; // screen readers: say the new page's heading after a section change
     var hash = location.hash.replace(/^#\/?/, '');
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
@@ -193,11 +194,21 @@
   }
   function safeDecode(s) { try { return decodeURIComponent(s); } catch (e) { return ''; } }
   function go(h2) { if (location.hash === h2) route(); else location.hash = h2; }
-  function render(nodes) { view.folderId = null; app.classList.remove('chat-mode'); document.body.classList.remove('in-chat'); clear(app); add(app, nodes); window.scrollTo(0, 0); }
+  function render(nodes) { view.folderId = null; app.classList.remove('chat-mode'); document.body.classList.remove('in-chat'); clear(app); add(app, nodes); window.scrollTo(0, 0); announce(); }
+  /** After a section change, moves focus to the page's main heading so screen readers read it. */
+  function announce() {
+    if (!view.announce) return;
+    var h1 = app.querySelector('h1');
+    if (!h1) return; // still loading: the next render has it
+    view.announce = false;
+    h1.setAttribute('tabindex', '-1');
+    try { h1.focus({ preventScroll: true }); } catch (e) { h1.focus(); }
+  }
   function failView(e) {
     render([h('p', { class: 'banner' }, errText(e)), e.code === 'session' || e.code === 'network'
       ? h('button', { class: 'btn', type: 'button', onclick: function () { location.reload(); } }, 'إعادة تحميل الصفحة')
-      : h('a', { class: 'btn light', href: '#/projects' }, 'العودة إلى المشاريع')]);
+      : h('div', { class: 'retry' }, h('button', { class: 'btn', type: 'button', onclick: function () { route(); } }, 'إعادة المحاولة'),
+        h('a', { class: 'btn light', href: '#/' }, 'الرئيسية'))]);
   }
 
   // ---------------------------------------------------------------- navigation (index.html #nav)
@@ -214,8 +225,18 @@
   function setUnread(n) {
     var b = document.getElementById('chatsBadge');
     b.hidden = !n;
-    b.textContent = n > 99 ? '99+' : String(n || '');
-    b.setAttribute('aria-label', n + ' غير مقروءة');
+    b.textContent = n > 99 ? '+' + NUM.format(99) : NUM.format(n || 0);
+    document.getElementById('chatsSr').textContent = n ? '، ' + unreadText(n) : '';
+  }
+  /** «رسالة غير مقروءة واحدة» / «رسالتان …» / «3 رسائل …» / «11 رسالة …» */
+  function unreadText(n) {
+    return n === 1 ? 'رسالة واحدة غير مقروءة' : n === 2 ? 'رسالتان غير مقروءتين' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' رسائل غير مقروءة' : ' رسالة غير مقروءة');
+  }
+  function unreadBadge(n) {
+    return [h('span', { class: 'badge', 'aria-hidden': 'true' }, NUM.format(n)), h('span', { class: 'sr-only' }, unreadText(n))];
+  }
+  function alertsText(n) {
+    return n === 1 ? 'تنبيه واحد يحتاج متابعة' : n === 2 ? 'تنبيهان يحتاجان متابعة' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' تنبيهات تحتاج متابعة' : ' تنبيهًا يحتاج متابعة');
   }
   var navMore = document.getElementById('navMore');
   navMore.addEventListener('click', function () {
@@ -223,13 +244,13 @@
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,
-      ME.admin ? h('a', { href: API + 'export', download: '', onclick: function () { dlg.close('link'); } }, icon('upload'), 'تصدير البيانات (JSON)') : null,
-      h('a', { href: '/cdn-cgi/access/logout' }, icon('back'), 'تسجيل الخروج'))],
+      ME.admin ? h('a', { href: API + 'export', download: '', onclick: function () { dlg.close('link'); } }, icon('download'), 'تصدير البيانات (JSON)') : null,
+      h('a', { href: '/cdn-cgi/access/logout' }, icon('logout'), 'تسجيل الخروج'))],
       actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
   });
   /** One call for Home, Tasks and Conversations; it also refreshes the unread badge. */
   function overview() {
-    return api('GET', 'overview').then(function (d) { setUnread(d.unread_total); return d; });
+    return api('GET', 'overview').then(function (d) { badgeAt = Date.now(); setUnread(d.unread_total); return d; });
   }
 
   function searchBox(q) {
@@ -251,7 +272,7 @@
   }
   function loadingView(rows) { render([h('p', { class: 'sr-only', role: 'status' }, 'جارٍ التحميل…'), skeleton(rows)]); }
   function sectionTitle(text, count, link) {
-    return h('div', { class: 'section-title' }, h('h2', null, text, count != null ? h('span', { class: 'count-pill' }, String(count)) : null),
+    return h('div', { class: 'section-title' }, h('h2', null, text, count != null ? h('span', { class: 'count-pill' }, NUM.format(count)) : null),
       link ? h('a', { href: link.href }, link.label) : null);
   }
   function rowLink(href, ic, name, meta, extra) {
@@ -270,8 +291,8 @@
     return date(iso);
   }
   function lastLine(c) {
-    if (!c.last) return 'لا رسائل خلال آخر ' + (ME.chat_retention_days || 7) + ' أيام';
-    return person(c.last.author) + ': ' + (c.last.voice ? 'رسالة صوتية' : c.last.text);
+    if (!c.last) return 'لا رسائل خلال آخر ' + NUM.format(ME.chat_retention_days || 7) + ' أيام';
+    return [h('bdi', null, person(c.last.author)), ': ', c.last.voice ? 'رسالة صوتية' : c.last.text];
   }
 
   // ---------------------------------------------------------------- home
@@ -285,15 +306,15 @@
       var tasks = d.tasks.slice(0, 5);
       var today = new Date().toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baghdad' });
       render([
-        h('div', { class: 'page-head home-head' }, h('h1', null, (baghdadHour() < 12 ? 'صباح الخير' : 'مساء الخير') + '، ' + person(ME.email)), h('p', { class: 'page-sub' }, today)),
+        h('div', { class: 'page-head home-head' }, h('h1', null, (baghdadHour() < 12 ? 'صباح الخير' : 'مساء الخير') + '، ', h('bdi', null, person(ME.email))), h('p', { class: 'page-sub' }, today)),
         h('div', { class: 'stats' },
-          h('a', { class: 'stat', href: '#/projects' }, h('b', null, String(d.projects.length)), h('span', null, 'مشاريع')),
-          h('a', { class: 'stat', href: '#/tasks' }, h('b', null, String(d.tasks.length)), h('span', null, 'مهام مفتوحة')),
-          h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, String(d.unread_total)), h('span', null, 'رسائل غير مقروءة'))),
+          h('a', { class: 'stat', href: '#/projects' }, h('b', null, NUM.format(d.projects.length)), h('span', null, 'المشاريع')),
+          h('a', { class: 'stat', href: '#/tasks' }, h('b', null, NUM.format(d.tasks.length)), h('span', null, 'المهام المفتوحة')),
+          h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, NUM.format(d.unread_total)), h('span', null, 'غير المقروءة'))),
         mahaBox,
         sectionTitle('محادثات غير مقروءة', null, { href: '#/chats', label: 'كل المحادثات' }),
         unread.length ? h('ul', { class: 'list' }, unread.map(function (c) {
-          return rowLink('#/f/' + c.project_id + '/chat', icon('chat', 'proj-ic'), c.project, lastLine(c), h('span', { class: 'badge', 'aria-label': c.unread + ' غير مقروءة' }, String(c.unread)));
+          return rowLink('#/f/' + c.project_id + '/chat', icon('chat', 'proj-ic'), c.project, lastLine(c), unreadBadge(c.unread));
         })) : h('p', { class: 'empty-inline' }, 'قرأت كل الرسائل.'),
         sectionTitle('مهام مفتوحة', d.tasks.length, d.tasks.length ? { href: '#/tasks', label: 'كل المهام' } : null),
         tasks.length ? h('ul', { class: 'list' }, tasks.map(function (t) {
@@ -304,15 +325,19 @@
           : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد.', h('a', { href: '#/projects' }, ' أنشئ أول مشروع')),
       ]);
     }), live(failView));
+    loadMaha(mahaBox);
+  }
+  function loadMaha(box) {
     api('GET', 'ai').then(function (a) {
-      add(clear(mahaBox), mahaCard(a));
+      add(clear(box), mahaCard(a));
     }, function () {
-      add(clear(mahaBox), h('section', { class: 'card maha-card' }, mahaHead(), h('p', { class: 'ai-empty' }, 'تعذر تحميل تقرير ست مها.')));
+      add(clear(box), h('section', { class: 'card maha-card' }, mahaHead(), h('p', { class: 'ai-empty' }, 'تعذر تحميل تقرير ست مها.'),
+        h('div', { class: 'maha-foot' }, h('button', { class: 'btn light', type: 'button', onclick: function () { add(clear(box), skeleton(1)); loadMaha(box); } }, 'إعادة المحاولة'))));
     });
   }
-  function mahaHead() {
+  function mahaHead(asTitle) {
     return h('div', { class: 'maha-head' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('spark')),
-      h('span', { class: 'maha-id' }, h('b', null, MAHA.name), h('span', null, MAHA.title)),
+      h('span', { class: 'maha-id' }, h(asTitle ? 'h1' : 'b', null, MAHA.name), h('span', null, MAHA.title)),
       h('span', { class: 'ai-tag' }, MAHA.note));
   }
   /** Maha's card on Home: the first lines of today's report (cached, no new AI call) and the alerts count. */
@@ -326,13 +351,13 @@
       lines.length ? h('ul', { class: 'maha-lines' }, lines.map(function (l) { return h('li', null, l); }))
         : h('p', { class: 'ai-empty' }, 'لم يُنشأ تقرير اليوم بعد.'),
       h('div', { class: 'maha-foot' },
-        urgent ? h('span', { class: 'warn-pill' }, urgent + ' تنبيهات تحتاج متابعة') : h('span', { class: 'ok-pill' }, 'لا تنبيهات عاجلة'),
+        urgent ? h('span', { class: 'warn-pill' }, alertsText(urgent)) : h('span', { class: 'ok-pill' }, 'لا تنبيهات عاجلة'),
         h('a', { class: 'btn light', href: '#/ai' }, daily ? 'التقرير كاملًا' : 'فتح صفحة ست مها')));
   }
 
   // ---------------------------------------------------------------- projects
   function projectRow(p) {
-    var meta = p.items ? (p.open ? p.open + ' من ' + p.items + ' مهام غير مكتملة' : 'كل المهام مكتملة') : 'لا مهام بعد';
+    var meta = p.items ? (p.open ? 'المهام المفتوحة: ' + NUM.format(p.open) + ' من ' + NUM.format(p.items) : 'كل المهام مكتملة') : 'لا مهام بعد';
     return rowLink('#/f/' + p.id, icon('folder', 'proj-ic'), p.name, meta);
   }
   function showProjects() {
@@ -364,7 +389,9 @@
         searchBox(''),
         sectionTitle('أحدث الملفات'),
         files.length ? h('ul', { class: 'list' }, files.map(function (f) {
-          return rowLink('#/f/' + f.folder_id, icon(fileIcon(f.name), 'file-ic'), f.name, f.project + ' · ' + size(f.size) + ' · ' + ago(f.created_at));
+          return h('li', null, h('a', fileLink(f), icon(fileIcon(f.name), 'file-ic'),
+            h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), h('span', { class: 'meta' }, f.project + ' · ' + size(f.size) + ' · ' + ago(f.created_at)))),
+            h('a', { class: 'icon-btn', href: '#/f/' + f.folder_id, 'aria-label': 'فتح المجلد: ' + f.project }, icon('folder')));
         })) : h('p', { class: 'empty-inline' }, 'لم يُرفع أي ملف بعد.'),
         sectionTitle('ملفات المشاريع', projects.length),
         projects.length ? h('ul', { class: 'list' }, projects.map(function (p) { return rowLink('#/f/' + p.id, icon('folder', 'proj-ic'), p.name, null); }))
@@ -393,19 +420,39 @@
   }
   function taskRow(t) {
     var box = h('input', { type: 'checkbox', 'aria-label': 'تمت: ' + t.text });
-    var li = h('li', null, h('label', { class: 'check' }, box, h('span', { class: 'txt' }, h('span', { class: 'name' }, t.text), h('span', { class: 'meta' }, date(t.created_at)))));
-    box.addEventListener('change', function () {
+    var undo = h('button', { class: 'link undo', type: 'button', hidden: true }, 'تراجع');
+    var li = h('li', null, h('span', { class: 'tick' }, box),
+      h('a', { class: 'main', href: '#/f/' + t.project_id + '/tasks' }, h('span', { class: 'txt' }, h('span', { class: 'name' }, t.text), h('span', { class: 'meta' }, date(t.created_at)))),
+      undo);
+    var gone = null;
+    function set(done) {
       box.disabled = true;
-      api('PATCH', 'checklist/' + t.id, { done: true }).then(function () {
-        toast('أُنجزت المهمة');
-        var list = li.parentNode;
-        li.remove();
-        if (list && !list.children.length) list.closest('.task-group').remove();
-        if (!app.querySelector('.task-group')) add(app, h('p', { class: 'empty' }, 'لا مهام مفتوحة.'));
-      }, function (e) { box.checked = false; box.disabled = false; toast(errText(e), true); });
+      return api('PATCH', 'checklist/' + t.id, { done: done }).then(function () { box.disabled = false; }, function (e) {
+        box.checked = !done; box.disabled = false; toast(errText(e), true); throw e;
+      });
+    }
+    box.addEventListener('change', function () {
+      if (!box.checked) return;
+      set(true).then(function () {
+        li.classList.add('done');
+        undo.hidden = false;
+        // the row stays for 5 s with «تراجع», then leaves the list
+        gone = setTimeout(function () {
+          if (!li.isConnected) return;
+          var list = li.parentNode;
+          li.remove();
+          if (list && !list.children.length) list.closest('.task-group').remove();
+          if (!app.querySelector('.task-group') && location.hash === '#/tasks') add(app, h('p', { class: 'empty' }, 'لا مهام مفتوحة.'));
+        }, 5000);
+      }, function () { /* message shown */ });
+    });
+    undo.addEventListener('click', function () {
+      clearTimeout(gone);
+      set(false).then(function () { box.checked = false; li.classList.remove('done'); undo.hidden = true; }, function () { box.checked = true; });
     });
     return li;
   }
+
 
   function showChats() {
     loadingView(4);
@@ -415,7 +462,7 @@
         d.conversations.length ? h('ul', { class: 'list chats' }, d.conversations.map(function (c) {
           return rowLink('#/f/' + c.project_id + '/chat', icon('chat', 'proj-ic'), c.project, lastLine(c),
             h('span', { class: 'chat-side' }, c.last ? h('span', { class: 'when' }, ago(c.last.created_at)) : null,
-              c.unread ? h('span', { class: 'badge', 'aria-label': c.unread + ' غير مقروءة' }, String(c.unread)) : null));
+              c.unread ? unreadBadge(c.unread) : null));
         })) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد.'),
       ]);
     }), live(failView));
@@ -458,6 +505,7 @@
     add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : tab === 'ai' ? drawProjectAi(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
+    announce();
   }
 
   function drawFiles(d) {
@@ -663,6 +711,7 @@
     stopPlayback();
     if (!chat) return;
     clearTimeout(chat.timer);
+    if (chat.readTimer) { clearTimeout(chat.readTimer); chat.readTimer = null; sendRead(chat); }
     chat.stopped = true;
     chat = null;
   }
@@ -826,10 +875,14 @@
       c.status.hidden = false;
     }).then(function () { c.busy = false; schedule(c); });
   }
+  var badgeAt = Date.now();
+  function refreshBadge() { badgeAt = Date.now(); overview().catch(function () { /* stays as it was */ }); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && ME.email && Date.now() - badgeAt > 15000) refreshBadge(); });
+  setInterval(function () { if (!document.hidden && ME.email && Date.now() - badgeAt > 110000) refreshBadge(); }, 30000);
   document.addEventListener('visibilitychange', function () {
     if (!chat) return;
     if (document.hidden) clearTimeout(chat.timer);
-    else { chat.last = Date.now(); poll(chat); markRead(chat); }
+    else { chat.last = Date.now(); poll(chat); if (nearBottom()) markRead(chat); }
   });
 
   function dropExpired(c) {
@@ -854,8 +907,7 @@
       if (k !== lastDay) { add(c.list, h('p', { class: 'day' }, dayLabel(m.created_at))); lastDay = k; }
       add(c.list, bubble(m));
     });
-    if (bottom) { c.pill.hidden = true; toBottom(); }
-    markRead(c);
+    if (bottom) { c.pill.hidden = true; toBottom(); markRead(c); }
   }
   /** Tells the server how far this person has read the chat (unread counts on Home, Conversations and
    *  the navigation). Only while the page is visible, at most once every 5 s per chat, never backwards. */
@@ -867,15 +919,18 @@
     var wait = Math.max(0, 5000 - (Date.now() - (c.readAt || 0)));
     c.readTimer = setTimeout(function () {
       c.readTimer = null;
-      var id = 0;
-      Object.keys(c.msgs).forEach(function (k) { if (+k > id) id = +k; });
-      if (c.stopped || document.hidden || id <= (c.readSent || 0)) return;
-      c.readAt = Date.now();
-      api('POST', 'projects/' + c.pid + '/chat/read', { last_id: id }).then(function () {
-        c.readSent = Math.max(c.readSent || 0, id);
-        overview().catch(function () { /* the badge refreshes on the next screen */ });
-      }, function () { /* tried again on the next render */ });
+      if (!c.stopped && !document.hidden) sendRead(c);
     }, wait);
+  }
+  function sendRead(c) {
+    var id = 0;
+    Object.keys(c.msgs).forEach(function (k) { if (+k > id) id = +k; });
+    if (id <= (c.readSent || 0)) return;
+    c.readAt = Date.now();
+    api('POST', 'projects/' + c.pid + '/chat/read', { last_id: id }).then(function () {
+      c.readSent = Math.max(c.readSent || 0, id);
+      overview().catch(function () { /* the badge refreshes on the next screen */ });
+    }, function () { /* tried again on the next render */ });
   }
 
   function bubble(m) {
@@ -1482,7 +1537,7 @@
     var projectSel = h('select', { 'aria-label': 'اختر مشروعًا' }, h('option', { value: '' }, 'اختر مشروعًا…'),
       d.projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
     render([
-      h('section', { class: 'maha-hero' }, mahaHead(), h('p', null, 'تتابع ست مها المشاريع والمهام والرسائل المحفوظة، وتكتب تقرير اليوم وتنبّه إلى ما يحتاج متابعة. لا تغيّر أي سجل.')),
+      h('section', { class: 'maha-hero' }, mahaHead(true), h('p', null, 'تتابع ست مها المشاريع والمهام والرسائل المحفوظة، وتكتب تقرير اليوم وتنبّه إلى ما يحتاج متابعة. لا تغيّر أي سجل.')),
       aiStatusBanner(st),
       dailyCard,
       h('p', { class: 'section-title' }, h('span', null, 'تنبيهات'), h('span', null, String(d.alerts.filter(function (a) { return a.level >= 2; }).length))),
@@ -1554,6 +1609,6 @@
     window.addEventListener('hashchange', route);
     route();
     // Home, Tasks and Conversations load the overview themselves; elsewhere fetch it once for the badge
-    if (!/^#\/?(tasks|chats)?$/.test(location.hash)) overview().catch(function () { /* badge stays hidden */ });
+    if (!/^(|tasks|chats)$/.test(location.hash.replace(/^#\/?/, ''))) overview().catch(function () { /* badge stays hidden */ });
   }, failView);
 })();

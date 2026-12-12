@@ -5,6 +5,9 @@
 import { json, nowIso } from '../lib/util.js';
 
 const TASKS_MAX = 200;
+// Someone with no read marker for a chat yet (everyone, on the day this shipped) counts only the
+// last week's messages as unread, not every saved (★) message ever posted.
+const FIRST_UNREAD_DAYS = 7;
 
 function now(request, env) {
   const t = env.ENVIRONMENT === 'test' && request.headers.get('X-Test-Now');
@@ -28,8 +31,9 @@ async function overview(env, user, t) {
       WHERE k.done = 0 ORDER BY k.id LIMIT ${TASKS_MAX}`),
     env.DB.prepare(`SELECT c.project_id, COUNT(*) n FROM ws_chat c
       LEFT JOIN ws_chat_reads r ON r.project_id = c.project_id AND r.email = ?2
-      WHERE ${alive} AND c.author != ?2 AND c.id > IFNULL(r.last_read_id, 0)
-      GROUP BY c.project_id`).bind(t, user.email),
+      WHERE ${alive} AND c.author != ?2
+        AND (CASE WHEN r.last_read_id IS NULL THEN c.created_at > ?3 ELSE c.id > r.last_read_id END)
+      GROUP BY c.project_id`).bind(t, user.email, new Date(Date.parse(t) - FIRST_UNREAD_DAYS * 86400000).toISOString()),
     env.DB.prepare(`SELECT c.project_id, c.id, c.author, c.text, c.audio_key IS NOT NULL voice, c.created_at FROM ws_chat c
       WHERE c.id IN (SELECT MAX(id) FROM ws_chat c WHERE ${alive} GROUP BY c.project_id)`).bind(t),
   ]);

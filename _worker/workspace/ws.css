@@ -147,7 +147,7 @@ dialog.sheet textarea { min-height: 110px; resize: vertical; }
 
 /* chat */
 /* the chat fills the screen under the header (57px), so the message box always sits at the bottom */
-main.chat-mode { padding-block-end: 0; display: flex; flex-direction: column; min-height: calc(100vh - 57px); min-height: calc(100dvh - 57px); }
+main.chat-mode { padding-block-end: 0; display: flex; flex-direction: column; min-height: calc(100vh - var(--top-h)); min-height: calc(100dvh - var(--top-h)); }
 .chat { flex: 1; display: flex; flex-direction: column; }
 .chat .msgs { flex: 1; }
 .chat-head { display: grid; gap: 8px; margin-block-end: 8px; }
@@ -307,7 +307,7 @@ body.in-chat .uploads { inset-block-end: 0; }
 .page-head h1 { font-size: 1.35rem; }
 .page-sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 .section-title h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; color: var(--ink); }
-.section-title a { font-size: 14px; font-weight: 600; color: var(--navy-700); text-decoration: none; padding: 8px 2px; }
+.section-title a { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: 8px; margin-inline-end: -8px; font-size: 14px; font-weight: 600; color: var(--navy-700); text-decoration: none; }
 .count-pill { display: inline-block; min-width: 24px; padding: 0 8px; border-radius: 12px; background: var(--bg-3); color: var(--text); font-size: 13px; line-height: 22px; text-align: center; }
 .empty-inline { margin: 0; padding: 14px var(--pad); background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--r); color: var(--muted); font-size: 14px; }
 .list { box-shadow: var(--shadow-1); }
@@ -316,6 +316,12 @@ body.in-chat .uploads { inset-block-end: 0; }
 .chat-side .when { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .chats .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-group + .task-group { margin-block-start: 4px; }
+.tick { display: flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: 60px; padding-inline-start: 8px; flex: none; }
+.tick input { width: 26px; height: 26px; margin: 0; accent-color: var(--ok); cursor: pointer; }
+.list li.done .name { color: var(--muted); text-decoration: line-through; }
+.undo { flex: none; min-height: var(--tap); padding-inline: 12px; font-weight: 600; }
+.retry { display: flex; flex-wrap: wrap; gap: 8px; }
+.maha-id h1 { font-size: 1.15rem; margin: 0; }
 
 /* home */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-block-end: 12px; }
@@ -362,7 +368,8 @@ body.in-chat .uploads { inset-block-end: 0; }
   .nav .badge { inset-inline-start: calc(50% + 4px); }
   /* the header keeps the full width; the content column is centred in the space beside the rail */
   main, .top-in { margin-inline-start: calc(var(--rail-w-sm) + max(0px, (100% - var(--rail-w-sm) - 960px) / 2)); margin-inline-end: auto; }
-  main, body.in-chat main { padding-block-end: 48px; }
+  main { padding-block-end: 48px; }
+  body.in-chat main { padding-block-end: 0; }
   .uploads, body.in-chat .uploads { inset-block-end: 0; inset-inline-start: var(--rail-w-sm); }
   body.in-chat .nav { display: grid; }
   .stats { gap: 12px; }
@@ -385,3 +392,6 @@ body.in-chat .uploads { inset-block-end: 0; }
   .stat { padding: 10px; }
   .stat b { font-size: 1.3rem; }
 }
+
+/* the page heading receives focus after a section change, for screen readers; it is not a control */
+[tabindex="-1"]:focus { outline: none; }

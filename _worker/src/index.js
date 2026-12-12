@@ -75,8 +75,9 @@ async function route(request, env, ctx) {
     return handleAdminApi(request, env, user, path.slice('/api/admin/'.length));
   }
   if (path.startsWith('/api/workspace/')) {
-    const user = await verifyWorkspace(request, env);
-    if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
+    const why = {};
+    const user = await verifyWorkspace(request, env, why);
+    if (!user) { logRefusal(request, why); return json({ ok: false, error: 'unauthorized' }, 401); }
     return handleWorkspaceApi(request, env, user, path.slice('/api/workspace/'.length), ctx);
   }
   if (path.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
@@ -92,8 +93,15 @@ async function route(request, env, ctx) {
   // ---------------- staff workspace
   if (path === '/workspace') return redirect('/workspace/', 302);
   if (path.startsWith('/workspace/')) {
-    const user = await verifyWorkspace(request, env);
-    if (!user) return text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
+    const why = {};
+    const user = await verifyWorkspace(request, env, why);
+    if (!user) {
+      logRefusal(request, why);
+      // a page, never a bare word on a white screen: the visitor is told what happened and what to do
+      return new Response(SIGNIN_PROBLEM_HTML, { status: 401, headers: { 'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS,
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } });
+    }
     // the workspace page may use the microphone (voice messages in the project chat); nothing else may
     return servePacked(WORKSPACE_FILES, path === '/workspace/' ? 'index.html' : path.slice('/workspace/'.length),
       { 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()' });
@@ -224,6 +232,26 @@ async function serveAdmin(request, env, user, path) {
 }
 
 /** A dashboard or workspace file packed into the worker (served only after the Access check). */
+// Why a workspace request was refused (which check, where the token came from, host, path); never
+// the token or anything from it, so the log stays useful without holding sign-in data.
+function logRefusal(request, why) {
+  const u = new URL(request.url);
+  console.warn('workspace-refused', JSON.stringify({ reason: why.reason || 'unknown', source: why.source || '', host: u.hostname, path: u.pathname }));
+}
+
+const SIGNIN_PROBLEM_HTML = `<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>تعذّر الدخول — مساحة العمل</title>
+<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F4F6F8;color:#0A1F31;line-height:1.7}
+main{max-width:30rem;margin:12vh auto 0;padding:1.5rem;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(10,31,49,.08)}
+h1{font-size:1.25rem;margin:0 0 .75rem}p{margin:0 0 1rem}a{display:inline-block;margin-block-start:.5rem;margin-inline-end:.5rem;padding:.6rem 1rem;border-radius:8px;background:#0A1F31;color:#fff;text-decoration:none}
+a.light{background:#E3E8ED;color:#0A1F31}</style></head>
+<body><main><h1>تعذّر التحقق من تسجيل الدخول</h1>
+<p>وصلت إلى مساحة العمل، لكن جلسة الدخول غير صالحة أو انتهت. سجّل الخروج ثم ادخل من جديد بالبريد الإلكتروني نفسه.</p>
+<p>إن تكرر ذلك، أرسل لقطة شاشة لهذه الصفحة إلى مسؤول مساحة العمل.</p>
+<a href="/cdn-cgi/access/logout">تسجيل الخروج ثم الدخول من جديد</a><a class="light" href="/workspace/">إعادة المحاولة</a>
+</main></body></html>`;
+
 function servePacked(files, name, extra = {}) {
   const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...SECURITY_HEADERS, ...extra };
   const f = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;

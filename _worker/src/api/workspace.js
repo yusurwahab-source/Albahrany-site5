@@ -7,6 +7,7 @@
 import { json, nowIso, cleanLine } from '../lib/util.js';
 import { safeName, extOf } from '../lib/files.js';
 import { handleChat, CHAT_RETENTION_DAYS } from './workspace-chat.js';
+import { handleAi } from './workspace-ai.js';
 
 export const WS_LIMITS = {
   maxFileBytes: 2 * 1024 * 1024 * 1024, // 2 GB per file
@@ -90,6 +91,8 @@ export async function handleWorkspaceApi(request, env, user, path) {
   }
   const chat = await handleChat(request, env, user, path);
   if (chat) return chat;
+  const ai = await handleAi(request, env, user, path);
+  if (ai) return ai;
   return bad('not_found', 404);
 }
 
@@ -170,10 +173,12 @@ async function deleteFolder(env, id, user) {
   if (sub.n || uploads.n) return bad('not_empty', 409);
   if (files.n) return bad(files.trashed === files.n ? 'trash_not_empty' : 'not_empty', 409);
   // important chat messages are kept until someone unmarks them: never delete them with a project
-  const saved = await env.DB.prepare('SELECT COUNT(*) n FROM ws_chat WHERE project_id = ?1 AND expires_at IS NULL').bind(id).first();
+  // (and chat summaries an employee chose to keep, which are kept the same way)
+  const saved = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM ws_chat WHERE project_id = ?1 AND expires_at IS NULL) + (SELECT COUNT(*) FROM ws_ai_reports WHERE project_id = ?1 AND kept_at IS NOT NULL) n').bind(id).first();
   if (saved.n) return bad('has_saved_messages', 409);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM ws_chat WHERE project_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM ws_ai_reports WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
   ]);

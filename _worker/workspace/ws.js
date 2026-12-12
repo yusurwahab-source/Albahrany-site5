@@ -170,7 +170,12 @@
   }
 
   // ---------------------------------------------------------------- router
+  var routeSeq = 0;
+  /** Wraps a callback so that it runs only if the person is still on the screen that asked for it:
+   *  a slow answer must never draw an old screen over the one they have moved to. */
+  function live(fn) { var s = routeSeq; return function () { if (s === routeSeq) return fn.apply(null, arguments); }; }
   function route() {
+    routeSeq++;
     var hash = location.hash.replace(/^#\/?/, '');
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
@@ -275,7 +280,7 @@
   function showHome() {
     loadingView(4);
     var mahaBox = h('div', null, skeleton(1));
-    overview().then(function (d) {
+    overview().then(live(function (d) {
       var unread = d.conversations.filter(function (c) { return c.unread > 0; }).slice(0, 5);
       var tasks = d.tasks.slice(0, 5);
       var today = new Date().toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baghdad' });
@@ -298,7 +303,7 @@
         d.projects.length ? h('ul', { class: 'list' }, d.projects.slice(0, 6).map(projectRow))
           : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد.', h('a', { href: '#/projects' }, ' أنشئ أول مشروع')),
       ]);
-    }, failView);
+    }), live(failView));
     api('GET', 'ai').then(function (a) {
       add(clear(mahaBox), mahaCard(a));
     }, function () {
@@ -332,7 +337,7 @@
   }
   function showProjects() {
     loadingView(3);
-    api('GET', 'projects').then(function (d) {
+    api('GET', 'projects').then(live(function (d) {
       render([
         pageHead('المشاريع'),
         searchBox(''),
@@ -340,7 +345,7 @@
         sectionTitle('كل المشاريع', d.projects.length),
         d.projects.length ? h('ul', { class: 'list' }, d.projects.map(projectRow)) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد. أنشئ أول مشروع.'),
       ]);
-    }, failView);
+    }), live(failView));
   }
   function newProject() {
     ask('مشروع جديد', 'اسم المشروع', '', 'إنشاء').then(function (name) {
@@ -352,7 +357,7 @@
   // ---------------------------------------------------------------- files, tasks, conversations (all projects)
   function showFiles() {
     loadingView(4);
-    Promise.all([api('GET', 'files/recent'), api('GET', 'projects')]).then(function (res) {
+    Promise.all([api('GET', 'files/recent'), api('GET', 'projects')]).then(live(function (res) {
       var files = res[0].files, projects = res[1].projects;
       render([
         pageHead('الملفات', 'ابحث في ملفات كل المشاريع، أو افتح ملفات مشروع.'),
@@ -365,12 +370,12 @@
         projects.length ? h('ul', { class: 'list' }, projects.map(function (p) { return rowLink('#/f/' + p.id, icon('folder', 'proj-ic'), p.name, null); }))
           : h('p', { class: 'empty-inline' }, 'لا توجد مشاريع بعد.'),
       ]);
-    }, failView);
+    }), live(failView));
   }
 
   function showTasks() {
     loadingView(4);
-    overview().then(function (d) {
+    overview().then(live(function (d) {
       var groups = [], by = {};
       d.tasks.forEach(function (t) {
         if (!by[t.project_id]) { by[t.project_id] = { id: t.project_id, name: t.project, items: [] }; groups.push(by[t.project_id]); }
@@ -384,7 +389,7 @@
             h('ul', { class: 'list checklist' }, g.items.map(taskRow)));
         }) : h('p', { class: 'empty' }, 'لا مهام مفتوحة.'),
       ]);
-    }, failView);
+    }), live(failView));
   }
   function taskRow(t) {
     var box = h('input', { type: 'checkbox', 'aria-label': 'تمت: ' + t.text });
@@ -404,7 +409,7 @@
 
   function showChats() {
     loadingView(4);
-    overview().then(function (d) {
+    overview().then(live(function (d) {
       render([
         pageHead('المحادثات', 'محادثة لكل مشروع. الرسائل العادية تُحذف بعد ' + (ME.chat_retention_days || 7) + ' أيام، والمحفوظة (★) تبقى.'),
         d.conversations.length ? h('ul', { class: 'list chats' }, d.conversations.map(function (c) {
@@ -413,7 +418,7 @@
               c.unread ? h('span', { class: 'badge', 'aria-label': c.unread + ' غير مقروءة' }, String(c.unread)) : null));
         })) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد.'),
       ]);
-    }, failView);
+    }), live(failView));
   }
 
   // ---------------------------------------------------------------- folder: files and checklist
@@ -421,14 +426,14 @@
   function showFolder(id, tab) {
     if (!(view.folderId === id && current)) render(h('p', { class: 'loading' }, 'جارٍ التحميل…'));
     var projectIdGuess = current && current.folder.id === id ? current.path[0].id : null;
+    var draw = live(function (d, c) { current = d; drawFolder(d, c.items, tab); }), failed = live(failView);
     Promise.all([api('GET', 'folders/' + id), projectIdGuess ? api('GET', 'projects/' + projectIdGuess + '/checklist') : null]).then(function (res) {
       var d = res[0];
       var projectId = d.path[0].id;
       return (res[1] && projectId === projectIdGuess ? Promise.resolve(res[1]) : api('GET', 'projects/' + projectId + '/checklist')).then(function (c) {
-        current = d;
-        drawFolder(d, c.items, tab);
+        draw(d, c);
       });
-    }).catch(failView);
+    }).catch(failed);
   }
 
   function drawFolder(d, items, tab) {
@@ -1138,7 +1143,7 @@
   // ---------------------------------------------------------------- search
   function showSearch(q) {
     render([searchBox(q), h('p', { class: 'loading' }, 'جارٍ البحث…')]);
-    api('GET', 'search?q=' + encodeURIComponent(q)).then(function (d) {
+    api('GET', 'search?q=' + encodeURIComponent(q)).then(live(function (d) {
       var rows = [];
       d.folders.forEach(function (f) {
         rows.push(h('li', null, h('a', { class: 'main', href: '#/f/' + f.id }, icon('folder', f.parent_id ? 'folder-ic' : 'proj-ic'),
@@ -1154,14 +1159,14 @@
         h('p', { class: 'section-title' }, h('span', null, 'نتائج البحث'), h('span', null, String(rows.length))),
         rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'لا توجد نتائج.'),
         h('p', null, h('a', { href: '#/projects' }, 'العودة إلى المشاريع'))]);
-    }, failView);
+    }), live(failView));
   }
 
   // ---------------------------------------------------------------- trash (administrator)
   function showTrash() {
     if (!ME.admin) return go('#/');
     render(h('p', { class: 'loading' }, 'جارٍ التحميل…'));
-    api('GET', 'trash').then(function (d) {
+    api('GET', 'trash').then(live(function (d) {
       var rows = d.files.map(function (f) {
         return h('li', null,
           h('a', { class: 'main', href: API + 'files/' + f.id, download: f.name }, icon(fileIcon(f.name), 'file-ic'),
@@ -1181,7 +1186,7 @@
       render([h('div', { class: 'head' }, h('a', { class: 'icon-btn back', href: '#/', 'aria-label': 'رجوع' }, icon('back')), h('h1', null, 'سلة المحذوفات')),
         h('p', { class: 'sheet-note' }, 'الملفات التي حذفها الموظفون. يمكنك استعادتها أو حذفها نهائيًا.'),
         rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'السلة فارغة.')]);
-    }, failView);
+    }), live(failView));
   }
 
   // ---------------------------------------------------------------- uploads
@@ -1458,7 +1463,7 @@
 
   function showAi() {
     render(h('p', { class: 'loading' }, 'جارٍ التحميل…'));
-    api('GET', 'ai').then(drawAi, failView);
+    api('GET', 'ai').then(live(drawAi), live(failView));
   }
   function drawAi(d) {
     var st = d.status;

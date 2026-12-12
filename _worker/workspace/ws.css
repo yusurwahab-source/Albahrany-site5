@@ -8,7 +8,7 @@
   --ink: #0E1B27; --text: #33414E; --muted: #56636F; --line: #DDE4E9; --line-2: #C2CDD6; --field-line: #7F8C98;
   --surface: #FFFFFF; --bg-2: #F3F6F8; --bg-3: #E7ECF0; --on-solid: #FFFFFF;
   --hvac: #0A6A8A; --ok: #12704A; --ok-tint: #E4F2EB; --error: #B42318; --error-tint: #FFF5F4; --focus: #1D5FD1;
-  --warn-bg: #FFF6E0; --warn-ink: #8A5A00; --star: #C98A0B; --star-tint: #FFF8E6;
+  --warn-bg: #FFF6E0; --warn-ink: #8A5A00; --star: #C98A0B; --star-tint: #FFF8E6; --viewer-bg: #000000;
   --r: 10px; --tap: 48px; --pad: 16px;
   font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
   -webkit-text-size-adjust: 100%;
@@ -183,6 +183,17 @@ dialog.sheet { overflow-y: auto; }
 .saved-list .text { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
 .saved-meta { margin: 0; font-size: 13px; color: var(--muted); }
 ul.plain { list-style: none; margin: 0; padding: 0; }
+
+/* file preview (images, videos) */
+dialog.viewer { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; background: var(--viewer-bg); color: var(--on-solid); display: none; flex-direction: column; }
+dialog.viewer[open] { display: flex; }
+dialog.viewer::backdrop { background: var(--viewer-bg); }
+.viewer-bar { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px; background: rgba(0, 0, 0, .85); }
+.viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.viewer-bar .btn { min-height: 44px; flex: none; }
+.viewer-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding-block-end: env(safe-area-inset-bottom); touch-action: pinch-zoom pan-x pan-y; }
+.viewer-body img, .viewer-body video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-note { margin: 0; padding: var(--pad); text-align: center; }
 
 @media (min-width: 768px) {
   .top-in { min-height: 64px; }

@@ -308,6 +308,17 @@ async function abortUpload(env, id, user) {
   return json({ ok: true });
 }
 
+// Types the browser may show in place (?view=1). The type comes from the file name, never from the
+// uploader; anything else is always sent as a download. HTML, SVG and Office files are never inline.
+const VIEW_TYPES = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  heic: 'image/heic', heif: 'image/heif',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+};
+
+/** Download, or with ?view=1 show in the browser when the type is in VIEW_TYPES. Same private address
+ *  and access check either way; Range requests let PDF viewers and videos load only the part they need. */
 async function download(request, env, id, user) {
   const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1').bind(id).first();
   if (!f || (f.deleted_at && !user.admin)) return bad('not_found', 404);
@@ -315,14 +326,17 @@ async function download(request, env, id, user) {
   const obj = await env.WS.get(f.r2_key, ranged ? { range: request.headers } : undefined);
   if (!obj) return bad('missing', 404);
   const ascii = f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const viewType = new URL(request.url).searchParams.get('view') === '1' ? VIEW_TYPES[extOf(f.name)] : undefined;
   const headers = {
-    'Content-Type': 'application/octet-stream',
-    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    'Content-Type': viewType || 'application/octet-stream',
+    'Content-Disposition': `${viewType ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
     'Accept-Ranges': 'bytes',
     ETag: obj.httpEtag,
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; sandbox",
-    'Cache-Control': 'private, no-store',
+    // the browser's PDF viewer does not run inside a sandbox; PDF scripts cannot reach this page
+    'Content-Security-Policy': viewType === 'application/pdf' ? "default-src 'none'; object-src 'self'; frame-ancestors 'self'" : "default-src 'none'; sandbox",
+    // a preview may stay in this browser's private cache for an hour, so reopening it costs nothing
+    'Cache-Control': viewType ? 'private, max-age=3600' : 'private, no-store',
   };
   let status = 200;
   if (ranged && obj.range && 'offset' in obj.range) {
@@ -333,7 +347,7 @@ async function download(request, env, id, user) {
     status = 206;
   } else headers['Content-Length'] = String(f.size);
   if (request.method === 'HEAD') return new Response(null, { status, headers });
-  if (!ranged) await audit(env, user.email, 'download', 'file:' + id, f.name);
+  if (!ranged || /^bytes=0-/.test(request.headers.get('Range'))) await audit(env, user.email, viewType ? 'view' : 'download', 'file:' + id, f.name);
   return new Response(obj.body, { status, headers });
 }
 

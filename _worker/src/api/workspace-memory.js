@@ -108,7 +108,7 @@ async function similar(env, q) {
     const title = searchText({ title: x.title, tags: '', body: '' });
     const s = ts.reduce((n, t) => n + (title.includes(t) ? 2 : x.search_text.includes(t) ? 1 : 0), 0);
     return { ...x, search_text: undefined, score: s };
-  }).filter((x) => x.score >= Math.min(3, 2 * ts.length)) // one shared title word is not enough.sort((a, b) => b.score - a.score).slice(0, 5);
+  }).filter((x) => x.score >= Math.min(3, 2 * ts.length)).sort((a, b) => b.score - a.score).slice(0, 5); // one shared title word is not enough
   return json({ ok: true, records: scored.map((x) => hideSync(x, false)) });
 }
 
@@ -154,6 +154,11 @@ async function projectUid(env, pid) {
   await env.DB.prepare('INSERT INTO mem_projects (project_id, uid) VALUES (?1, ?2) ON CONFLICT (project_id) DO NOTHING').bind(pid, ulid()).run();
   return (await env.DB.prepare('SELECT uid FROM mem_projects WHERE project_id = ?1').bind(pid).first()).uid;
 }
+async function projectName(env, rec) {
+  if (rec.scope !== 'project' || !rec.project_id) return '';
+  const p = await env.DB.prepare('SELECT name FROM ws_folders WHERE id = ?1').bind(rec.project_id).first();
+  return p ? p.name : '';
+}
 const rowByUid = (env, uid) => env.DB.prepare('SELECT * FROM mem_records WHERE uid = ?1').bind(uid).first();
 const scanBlock = (found) => json({ ok: false, error: 'scan', found }, 409);
 
@@ -185,15 +190,21 @@ async function create(env, user, approver, b, later) {
   }
   const direct = approver && b.approve === true;
   if (direct && storage === 'github') {
-    const found = scan(c);
+    const found = scan({ ...c, project_name: scope === 'project' ? (await env.DB.prepare('SELECT name FROM ws_folders WHERE id = ?1').bind(pid).first()).name : '' });
     if (found.length && b.confirm_scan !== true) return scanBlock(found);
   }
   if (scope === 'project') puid = await projectUid(env, pid);
   const t = nowIso(), uid = ulid();
   const status = b.draft === true ? 'draft' : 'pending';
-  const rec = await env.DB.prepare(`INSERT INTO mem_records (uid, scope, project_id, project_uid, area, type, storage, supersedes, source_ref, original_author, created_at, updated_at)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`)
-    .bind(uid, scope, pid, puid, areaFor(scope, b.type), b.type, storage, supersedes, source, user.email, t).first();
+  let rec;
+  try {
+    rec = await env.DB.prepare(`INSERT INTO mem_records (uid, scope, project_id, project_uid, area, type, storage, supersedes, source_ref, original_author, created_at, updated_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`)
+      .bind(uid, scope, pid, puid, areaFor(scope, b.type), b.type, storage, supersedes, source, user.email, t).first();
+  } catch (e) {
+    if (b.type === 'profile' && /UNIQUE/i.test(String(e && e.message))) return json({ ok: false, error: 'profile_exists' }, 409); // created at the same moment
+    throw e;
+  }
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO mem_versions (record_id, version, title, body, tags, certainty, type, status, author, created_at)
       VALUES (?1, 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`).bind(rec.id, c.title, c.body, c.tags, c.certainty, b.type, status, user.email, t),
@@ -214,7 +225,7 @@ async function addVersion(env, user, approver, uid, b, later) {
   if (!typeOk(rec.scope, type) || (type === 'profile') !== (rec.type === 'profile')) return bad('type');
   const direct = approver && b.approve === true;
   if (direct && rec.storage === 'github') {
-    const found = scan(c);
+    const found = scan({ ...c, project_name: await projectName(env, rec) });
     if (found.length && b.confirm_scan !== true) return scanBlock(found);
   }
   const t = nowIso();
@@ -252,7 +263,7 @@ async function approve(env, user, uid, n, b, later, okStatus = 200) {
   const v = await env.DB.prepare('SELECT * FROM mem_versions WHERE record_id = ?1 AND version = ?2').bind(rec.id, n).first();
   if (!v || !['pending', 'draft'].includes(v.status) || (v.status === 'draft' && v.author !== user.email)) return bad('not_pending', 409);
   if (rec.current_version != null && n < rec.current_version) return bad('older', 409);
-  const found = rec.storage === 'github' ? scan(v) : [];
+  const found = rec.storage === 'github' ? scan({ ...v, project_name: await projectName(env, rec) }) : [];
   if (found.length && b.confirm_scan !== true) return scanBlock(found);
   const t = nowIso();
   const mirror = rec.storage === 'github';
@@ -261,7 +272,8 @@ async function approve(env, user, uid, n, b, later, okStatus = 200) {
     // older versions still waiting were overtaken by this one
     env.DB.prepare("UPDATE mem_versions SET status = 'rejected', decided_by = ?1, decided_at = ?2, decision_note = 'حلّت محلها نسخة أحدث معتمدة' WHERE record_id = ?3 AND version < ?4 AND status = 'pending'").bind(user.email, t, rec.id, n),
     env.DB.prepare(`UPDATE mem_records SET current_version = ?1, type = ?2, search_text = ?3, updated_at = ?4,
-        sync_state = ?5, sync_attempts = 0, sync_error = NULL, scan_ok_by = ?6, scan_ok_version = ?7 WHERE id = ?8`)
+        sync_state = ?5, sync_attempts = 0, sync_error = NULL, scan_ok_by = ?6, scan_ok_version = ?7
+      WHERE id = ?8 AND (current_version IS NULL OR current_version < ?1)`) // two approvals at once never move it back
       .bind(n, v.type, searchText(v), t, mirror ? 'queued' : 'none', found.length ? user.email : null, found.length ? n : null, rec.id),
     auditStmt(env, user.email, 'mem-approve', 'mem:' + uid, 'v' + n + (found.length ? ' scan-confirmed:' + found.map((x) => x.key).join(',') : '')),
   ];
@@ -309,7 +321,7 @@ async function resync(env, user, uid, b, later) {
   const rec = await rowByUid(env, uid);
   if (!rec || rec.storage !== 'github' || rec.current_version == null) return bad('not_found', 404);
   const v = await env.DB.prepare('SELECT title, body, tags FROM mem_versions WHERE record_id = ?1 AND version = ?2').bind(rec.id, rec.current_version).first();
-  const found = scan(v);
+  const found = scan({ ...v, project_name: await projectName(env, rec) });
   const confirmed = rec.scan_ok_version === rec.current_version;
   if (found.length && !confirmed && b.confirm_scan !== true) return scanBlock(found);
   await env.DB.batch([
@@ -332,12 +344,17 @@ async function setStorage(env, user, approver, uid, b) {
   if (to === rec.storage) return json({ ok: true });
   // back to the workspace only while nothing can have reached GitHub (a queued or failed push may have)
   if (to === 'workspace' && (rec.synced_at || !['none', 'blocked'].includes(rec.sync_state))) return bad('already_mirrored', 409);
-  const queue = to === 'github' && rec.current_version != null && rec.status === 'active';
-  await env.DB.batch([
-    env.DB.prepare('UPDATE mem_records SET storage = ?1, sync_state = ?2, updated_at = ?3 WHERE id = ?4').bind(to, queue ? 'queued' : 'none', nowIso(), rec.id),
-    auditStmt(env, user.email, 'mem-storage', 'mem:' + uid, to),
-  ]);
-  return json({ ok: true, sync: queue ? 'queued' : 'none' });
+  // the checks are repeated in the statement: an approval and its sync may run at the same moment
+  const r = to === 'workspace'
+    ? await env.DB.prepare(`UPDATE mem_records SET storage = 'workspace', sync_state = 'none', updated_at = ?1
+        WHERE id = ?2 AND storage = 'github' AND synced_at IS NULL AND sync_state IN ('none', 'blocked')`).bind(nowIso(), rec.id).run()
+    : await env.DB.prepare(`UPDATE mem_records SET storage = 'github', updated_at = ?1,
+        sync_state = CASE WHEN current_version IS NOT NULL AND status = 'active' THEN 'queued' ELSE 'none' END
+        WHERE id = ?2 AND storage = 'workspace'`).bind(nowIso(), rec.id).run();
+  if (!r.meta.changes) return bad(to === 'workspace' ? 'already_mirrored' : 'storage', 409);
+  await audit(env, user.email, 'mem-storage', 'mem:' + uid, to);
+  const now = await env.DB.prepare('SELECT sync_state FROM mem_records WHERE id = ?1').bind(rec.id).first();
+  return json({ ok: true, sync: now.sync_state });
 }
 
 /** Real deletion: a workspace-only record (approvers), or a record never approved (its author too). */
@@ -347,9 +364,13 @@ async function deleteRecord(env, user, approver, uid) {
   const neverApproved = rec.current_version == null && !rec.synced_at;
   const allowed = (approver && (rec.storage === 'workspace' && !rec.synced_at || neverApproved)) || (neverApproved && rec.original_author === user.email);
   if (!allowed) return bad(rec.storage === 'github' && !neverApproved ? 'mirrored_keep' : 'approver_only', 403);
+  // the checks again in the statement (an approval may land at the same moment): nothing that may
+  // have reached GitHub is deleted
+  const gone = await env.DB.prepare(`DELETE FROM mem_records WHERE id = ?1 AND synced_at IS NULL AND (
+      (storage = 'workspace' AND ?2 = 1) OR (current_version IS NULL AND sync_state IN ('none', 'blocked')))`).bind(rec.id, approver ? 1 : 0).run();
+  if (!gone.meta.changes) return bad('mem_changed', 409);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM mem_versions WHERE record_id = ?1').bind(rec.id),
-    env.DB.prepare('DELETE FROM mem_records WHERE id = ?1').bind(rec.id),
     auditStmt(env, user.email, 'mem-delete', 'mem:' + uid),
   ]);
   return json({ ok: true });

@@ -82,6 +82,7 @@ before(async () => {
   await new Promise((r) => gh.listen(0, '127.0.0.1', r));
   w = await startWorker({ scheduled: true, extraEnv: [
     'MEMORY_APPROVER_EMAILS=' + APPROVER + ', second-approver@example.com',
+    "MEMORY_AUTHOR_NAMES='" + JSON.stringify({ [APPROVER]: 'Owner Name' }) + "'",
     'GITHUB_APP_ID=424242', "GITHUB_APP_PRIVATE_KEY='" + PEM + "'", 'MEMORY_REPO=albahrany/memory-test',
     'GITHUB_TEST_BASE_URL=http://127.0.0.1:' + gh.address().port,
   ] });
@@ -135,8 +136,9 @@ test('a proposal waits for an approver; approval mirrors one file with display n
   const f = file('company/policies/' + uid + '.md');
   assert.ok(f, 'file mirrored');
   assert.ok(!/@example\.com/.test(f), 'no e-mail addresses in the file');
-  assert.match(f, /\napproved_by: "owner"\n/);
-  assert.match(f, /\nauthor: "staff"\n/);
+  assert.match(f, /\napproved_by: "Owner Name"\n/, 'a configured display name');
+  assert.match(f, /\nauthor: "موظف-[0-9a-f]{6}"\n/, 'not derived from the address');
+  assert.ok(!/\bstaff\b|\bowner\b/.test(f), 'no address local parts');
   assert.match(f, /\nstatus: active\n/);
   assert.equal(repo.commits.get(repo.head).message, 'memory: sync 1 records\n\n' + uid);
   assert.match(file('README.md'), /المرجع هو مساحة العمل/);

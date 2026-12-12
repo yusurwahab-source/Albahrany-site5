@@ -50,11 +50,12 @@ function parse(text) {
   return { fm, body, project };
 }
 
-const out = ['-- memory rebuild from ' + root.replace(/'/g, '') + ' at ' + new Date().toISOString(), 'BEGIN TRANSACTION;'];
+// (no BEGIN/COMMIT: D1 runs a --file in one batch and refuses explicit transactions)
+const out = ['-- memory rebuild from ' + root.replace(/'/g, '') + ' at ' + new Date().toISOString()];
 const projects = new Map();
 let count = 0, skipped = 0;
 for (const p of walk(root)) {
-  const text = readFileSync(p, 'utf8');
+  const text = readFileSync(p, 'utf8').replace(/\r\n/g, '\n'); // Git for Windows may check files out with CRLF
   const r = parse(text);
   const rel = relative(root, p).split(sep).join('/');
   if (!r || !UID.test(String(r.fm.uid || ''))) { console.error('skipped (not a memory record): ' + rel); skipped++; continue; }
@@ -74,7 +75,6 @@ SELECT id, ${Number(f.version) || 1}, ${sqlStr(f.title)}, ${sqlStr(r.body)}, '${
 FROM mem_records WHERE uid = ${sqlStr(f.uid)} AND NOT EXISTS (SELECT 1 FROM mem_versions v WHERE v.record_id = mem_records.id);`);
   count++;
 }
-out.push('COMMIT;');
 process.stdout.write(out.join('\n') + '\n');
 console.error(`${count} records, ${skipped} skipped.`);
 if (projects.size) {

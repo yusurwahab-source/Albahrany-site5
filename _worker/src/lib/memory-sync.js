@@ -3,7 +3,7 @@
 // ref, the commit and the recursive tree; write one tree with inline contents, one commit, move the
 // branch with force: false), then a drift check against the tree it read. Records are compared by
 // git blob id, so a lost response never writes twice. About 8 subrequests whatever the record count.
-import { recordFile, readmeFile, gitBlobSha, pathFor, scan } from './memory.js';
+import { recordFile, readmeFile, gitBlobSha, pathFor, scan, displayName, authorNames } from './memory.js';
 import { repoClient, configured } from './github.js';
 import { nowIso } from './util.js';
 
@@ -53,8 +53,10 @@ export async function runMemorySync(env, { manual = false } = {}) {
       await env.DB.prepare(`UPDATE mem_records SET sync_state = 'blocked', sync_error = 'scan' WHERE id IN (${blocked.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...blocked.map((x) => x.id)).run();
     }
     const files = [];
+    const names = authorNames(env);
+    const who = (e) => displayName(e, names, env.HASH_SALT);
     for (const x of rows) {
-      const content = await recordFile(x, asVersion(x));
+      const content = await recordFile(x, asVersion(x), who);
       files.push({ row: x, path: pathFor(x), content, blob: await gitBlobSha(content) });
     }
     const retired = (await env.DB.prepare(`SELECT uid, status, superseded_by FROM mem_records WHERE storage = 'github' AND status != 'active'
@@ -63,12 +65,13 @@ export async function runMemorySync(env, { manual = false } = {}) {
     files.push({ row: null, path: 'README.md', content: readme, blob: await gitBlobSha(readme) });
 
     const gh = await repoClient(env);
-    let pushed = 0, tree = null;
+    let pushed = 0, tree = null, truncated = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       const ref = await gh.get('/git/ref/heads/' + BRANCH);
       const head = ref.object.sha;
       const commit = await gh.get('/git/commits/' + head);
       const t = await gh.get('/git/trees/' + commit.tree.sha + '?recursive=1');
+      truncated = !!t.truncated;
       tree = new Map(t.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]));
       const changed = files.filter((f) => tree.get(f.path) !== f.blob);
       if (!changed.length) break;
@@ -92,7 +95,8 @@ export async function runMemorySync(env, { manual = false } = {}) {
     const just = new Set(files.filter((f) => f.row).map((f) => f.row.id));
     const synced = (await env.DB.prepare(`SELECT id, uid, scope, area, project_uid, synced_blob FROM mem_records
       WHERE storage = 'github' AND sync_state = 'synced' AND synced_blob IS NOT NULL`).all()).results;
-    const drifted = synced.filter((x) => !just.has(x.id) && tree.get(pathFor(x)) !== x.synced_blob);
+    // a truncated tree (very large repository) lists only part of the files: no drift verdicts then
+    const drifted = truncated ? [] : synced.filter((x) => !just.has(x.id) && tree.get(pathFor(x)) !== x.synced_blob);
     for (const x of drifted) marks.push(env.DB.prepare("UPDATE mem_records SET sync_state = 'drift', sync_error = ?1 WHERE id = ?2")
       .bind(tree.has(pathFor(x)) ? 'changed' : 'missing', x.id));
     for (let i = 0; i < marks.length; i += 40) await env.DB.batch(marks.slice(i, i + 40));

@@ -33,6 +33,8 @@ CREATE TABLE mem_records (
   scan_ok_version  INTEGER
 );
 CREATE INDEX mem_records_scope ON mem_records (scope, project_id, status);
+-- one company profile record ever: it has one fixed file (company/profile.md)
+CREATE UNIQUE INDEX mem_records_profile ON mem_records (type) WHERE type = 'profile';
 CREATE INDEX mem_records_sync ON mem_records (sync_state) WHERE sync_state IN ('queued', 'failed', 'drift');
 
 CREATE TABLE mem_versions (

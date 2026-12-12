@@ -111,13 +111,31 @@ const SCAN = [
 ];
 /** The kinds of sensitive content found, e.g. [{ key: 'email', label: 'بريد إلكتروني' }]. */
 export function scan(v) {
-  const text = [v.title, v.tags, v.body].join('\n').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+  // the project name is written into the mirrored file too (D5), so it is scanned with the rest
+  const text = [v.title, v.tags, v.body, v.project_name || ''].join('\n').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
   return SCAN.filter((s) => s.re.test(text)).map(({ key, label }) => ({ key, label }));
 }
 
 // ------------------------------------------------------------------ the Markdown file
 const q = (s) => JSON.stringify(s == null ? '' : String(s)); // JSON strings are valid YAML scalars
 export const person = (email) => String(email || '').split('@')[0];
+/**
+ * The display name written to GitHub for an address (D5: display names only, never addresses).
+ * names: { email: 'name' } from the secret MEMORY_AUTHOR_NAMES; anyone not listed becomes
+ * «موظف-xxxxxx» (6 hex digits of a salted hash), which does not reveal the address.
+ */
+export async function displayName(email, names, salt) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!e) return '';
+  if (names && typeof names[e] === 'string' && names[e].trim()) return names[e].trim().slice(0, 60);
+  return 'موظف-' + (await sha256((salt || '') + '|' + e)).slice(0, 6);
+}
+export function authorNames(env) {
+  try {
+    const m = JSON.parse(env.MEMORY_AUTHOR_NAMES || '{}');
+    return Object.fromEntries(Object.entries(m).map(([k, v]) => [String(k).toLowerCase(), String(v)]));
+  } catch (e) { return {}; }
+}
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
 
 export async function sha256(s) {
@@ -138,7 +156,7 @@ export async function gitBlobSha(content) {
  * The file for a record: YAML front matter (no e-mail addresses: display names only) and the body.
  * r: the record row (with project_name for project records); v: its approved version.
  */
-export async function recordFile(r, v) {
+export async function recordFile(r, v, who = async (e) => person(e)) {
   const contentSha = await sha256(v.title + '\n' + v.body);
   const tags = v.tags ? v.tags.split(',').map((t) => t.trim()).filter(Boolean) : [];
   const fm = [
@@ -156,9 +174,9 @@ export async function recordFile(r, v) {
     'supersedes: ' + (r.supersedes || ''),
     'superseded_by: ' + (r.superseded_by || ''),
     'source: ' + q(String(r.source_ref || 'manual').replace(/@.*$/, '')),
-    'author: ' + q(person(v.author)),
-    'original_author: ' + q(person(r.original_author)),
-    'approved_by: ' + q(person(v.decided_by)),
+    'author: ' + q(await who(v.author)),
+    'original_author: ' + q(await who(r.original_author)),
+    'approved_by: ' + q(await who(v.decided_by)),
     'created: ' + day(r.created_at),
     'approved: ' + day(v.decided_at),
     r.obsolete_at ? 'obsolete: ' + day(r.obsolete_at) : null,

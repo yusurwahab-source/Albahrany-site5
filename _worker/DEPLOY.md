@@ -209,9 +209,14 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     an approval (`waitUntil`), from «مزامنة الآن», and every five minutes after the reminders (skipped
     in a run that sent reminders, to stay inside the Free plan's 50 subrequests). Twelve failed
     attempts mark a record «فشلت المزامنة» until an approver retries. File layout, front matter and
-    README: brief D5; files carry display names, never e-mail addresses; commit messages carry uids only.
+    README: brief D5; commit messages carry uids only. Files carry display names, never e-mail
+    addresses: the optional secret `MEMORY_AUTHOR_NAMES` (JSON, `{"address": "name"}`) gives names;
+    anyone not listed appears as «موظف-xxxxxx» (a salted hash with `HASH_SALT`, not reversible). The
+    project name is scanned with the record. The brief's separate daily sync cron is not needed: the
+    five-minute run retries, and approvers have «مزامنة الآن». A truncated repository tree (a very
+    large repository) skips the drift check for that run.
   - **Settings:** `MEMORY_REPO` (variable, `owner/name`), secrets `GITHUB_APP_ID`,
-    `GITHUB_APP_PRIVATE_KEY`. Without them approved records wait as «بانتظار المزامنة».
+    `GITHUB_APP_PRIVATE_KEY`, optional `MEMORY_AUTHOR_NAMES`. Without them approved records wait as «بانتظار المزامنة».
   - **GitHub App (one-time setup, owner's GitHub account):**
     1. Create two private repositories, `albahrany-company-memory` and `albahrany-company-memory-staging`,
        each with a first commit on `main` (a README is enough).

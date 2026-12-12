@@ -49,7 +49,7 @@ export default {
 // subrequest limit.
 async function fiveMinutes(env, t) {
   let sent = null;
-  try { sent = await runReminders(env, t); } catch (e) { console.error('reminders', e && e.stack); }
+  try { sent = await runReminders(env, t); } catch (e) { console.error('reminders', e && e.stack); return; } // pushes may have gone out
   if (sent && sent.reminders) return;
   try { await runScheduledSync(env); } catch (e) { console.error('memory sync', e && e.stack); }
 }

@@ -39,6 +39,7 @@
     older: 'توجد نسخة أحدث معتمدة؛ لا تُعتمد نسخة أقدم منها.',
     retired: 'هذا السجل مستبدَل أو ملغى؛ لا يُعدّل.',
     already_mirrored: 'بدأ نسخ هذا السجل إلى GitHub، فلا يمكن إبقاؤه في مساحة العمل فقط. يمكن إلغاؤه.',
+    mem_changed: 'تغيّر السجل للتو (ربما اعتُمد). حدّث الصفحة.',
     mirrored_keep: 'نُسخ هذا السجل إلى GitHub فلا يُحذف؛ يمكن إلغاؤه فيبقى للتاريخ.',
     has_memory: 'لهذا المشروع سجلات في ذاكرة الشركة، فلا يُحذف.',
     sync_busy: 'تجري مزامنة الآن. حاول بعد دقيقة.',
@@ -2457,7 +2458,7 @@
   function drawMemoryRecord(d, projects) {
     var r = d.record, approver = memMeta().approver;
     var cur = d.versions.filter(function (v) { return v.version === r.current_version; })[0];
-    var shown = cur || d.versions[d.versions.length - 1];
+    var shown = cur || d.versions[0]; // newest first: an unapproved record shows its latest text
     var waiting = d.versions.filter(function (v) { return v.status === 'pending' || v.status === 'draft'; });
     var src = d.source || { kind: 'manual', kept: true };
     var srcText = src.kind === 'chat' ? (src.kept ? h('a', { href: '#/f/' + src.project_id + '/chat' }, 'من رسالة محفوظة في محادثة المشروع') : 'من رسالة في محادثة — المصدر لم يعد محفوظًا')
@@ -2653,7 +2654,8 @@
     var choice = 'new';
     var radios = [h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 'new', checked: true }), h('span', null, 'سجل جديد مستقل'))];
     list.forEach(function (r) {
-      radios.push(h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 'v:' + r.uid }), h('span', null, 'نسخة جديدة من: ', h('b', null, r.title))));
+      // a new version keeps the record's storage: offer it only where that matches the author's choice
+      if (r.storage === x.storage) radios.push(h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 'v:' + r.uid + ':' + r.storage }), h('span', null, 'نسخة جديدة من: ', h('b', null, r.title))));
       if (r.type !== 'profile') radios.push(h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 's:' + r.uid }), h('span', null, 'يحل محل: ', h('b', null, r.title), ' (يصبح القديم مستبدَلًا عند الاعتماد)')));
     });
     sheet({ title: 'سجلات مشابهة', body: [h('p', null, 'وُجدت سجلات معتمدة تشبه ما كتبت. ماذا تريد؟'), h('fieldset', { class: 'mem-pick' }, radios)],
@@ -2662,7 +2664,7 @@
       if (res !== 'ok') return;
       var sel = dlg.querySelector('input[name=pick]:checked');
       choice = sel ? sel.value : 'new';
-      if (choice.indexOf('v:') === 0) return memSave({ uid: choice.slice(2), storage: 'github' }, x, opts, null);
+      if (choice.indexOf('v:') === 0) { var parts = choice.split(':'); return memSave({ uid: parts[1], storage: parts[2] }, x, opts, null); }
       memSave(null, x, opts, choice.indexOf('s:') === 0 ? choice.slice(2) : null);
     });
   }
@@ -2676,7 +2678,7 @@
       if (supersedes) b.supersedes = supersedes;
       if (p.source_ref) b.source_ref = p.source_ref;
     }
-    var ask2 = x.direct && x.storage !== 'workspace' && !confirmScan && !opts.warned
+    var ask2 = x.direct && (rec ? rec.storage : x.storage) !== 'workspace' && !confirmScan && !opts.warned
       ? sheet({ title: 'اعتماد مباشر', body: [h('p', { class: 'sheet-note' }, GITHUB_WARN)], actions: [{ label: 'اعتماد ونسخ إلى GitHub', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] })
       : Promise.resolve('ok');
     ask2.then(function (go3) {

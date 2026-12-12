@@ -202,7 +202,7 @@ async function moveFolder(env, id, b, user) {
   if (onc === false) return bad('on_conflict');
   if (dest === folder.parent_id) return json({ ok: true, moved: 0 });
   const lock = await takeTreeLock(env);
-  if (!lock) return bad('busy', 409);
+  if (!lock) return bad('tree_busy', 409);
   try {
     const all = await allFolders(env);
     const now = all.byId.get(id);

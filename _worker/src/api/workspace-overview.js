@@ -3,6 +3,7 @@
 // latest live message and how many live messages from other people the reader has not read yet.
 // Read markers (ws_chat_reads, migration 0007) are written by workspace-chat.js (chat/read).
 import { json, nowIso } from '../lib/util.js';
+import { dueStmt, todayStmt } from './workspace-agenda.js';
 
 const TASKS_MAX = 200;
 // Someone with no read marker for a chat yet (everyone, on the day this shipped) counts only the
@@ -21,7 +22,7 @@ export async function handleOverview(request, env, user, path) {
 
 async function overview(env, user, t) {
   const alive = '(c.expires_at IS NULL OR c.expires_at > ?1)';
-  const [projects, tasks, unread, last] = await env.DB.batch([
+  const [projects, tasks, unread, last, due, today] = await env.DB.batch([
     env.DB.prepare(`SELECT f.id, f.name,
         (SELECT COUNT(*) FROM ws_checklist k WHERE k.project_id = f.id AND k.done = 0) open,
         (SELECT COUNT(*) FROM ws_checklist k WHERE k.project_id = f.id) items
@@ -36,6 +37,8 @@ async function overview(env, user, t) {
       GROUP BY c.project_id`).bind(t, user.email, new Date(Date.parse(t) - FIRST_UNREAD_DAYS * 86400000).toISOString()),
     env.DB.prepare(`SELECT c.project_id, c.id, c.author, c.text, c.audio_key IS NOT NULL voice, c.created_at FROM ws_chat c
       WHERE c.id IN (SELECT MAX(id) FROM ws_chat c WHERE ${alive} GROUP BY c.project_id)`).bind(t),
+    dueStmt(env, t, 10),
+    todayStmt(env, t, 10),
   ]);
   const unreadBy = new Map(unread.results.map((r) => [r.project_id, r.n]));
   const lastBy = new Map(last.results.map((m) => [m.project_id, { id: m.id, author: m.author, text: m.text, voice: !!m.voice, created_at: m.created_at }]));
@@ -43,5 +46,6 @@ async function overview(env, user, t) {
   // projects with a live message first, newest message first; the others keep the name order
   conversations.sort((a, b) => (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0));
   const unreadTotal = conversations.reduce((s, c) => s + c.unread, 0);
-  return json({ ok: true, projects: projects.results, tasks: tasks.results, conversations, unread_total: unreadTotal });
+  return json({ ok: true, projects: projects.results, tasks: tasks.results, conversations, unread_total: unreadTotal,
+    agenda: { reminders: due.results, today: today.results } });
 }

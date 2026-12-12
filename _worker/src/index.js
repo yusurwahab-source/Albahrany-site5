@@ -16,6 +16,9 @@ import { createRequest } from './api/requests.js';
 import { handleAdminApi } from './api/admin.js';
 import { handleWorkspaceApi } from './api/workspace.js';
 import { runScheduled } from './api/workspace-ai.js';
+import { runReminders } from './api/workspace-agenda.js';
+
+const DAILY_CRON = '0 3 * * *';
 import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
 import { ADMIN_FILES, WORKSPACE_FILES } from './generated/admin-assets.js';
 
@@ -32,9 +35,11 @@ export default {
       return json({ ok: false, error: 'server' }, 500);
     }
   },
-  // wrangler.jsonc "triggers": once a day (06:00 Baghdad), the workspace assistant's tidy-up and daily report
+  // wrangler.jsonc "triggers": once a day (06:00 Baghdad), the workspace assistant's tidy-up and daily
+  // report; every five minutes, agenda reminders to phones that turned notifications on
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runScheduled(env).catch((e) => console.error('scheduled', e && e.stack)));
+    if (controller.cron === DAILY_CRON) ctx.waitUntil(runScheduled(env).catch((e) => console.error('scheduled', e && e.stack)));
+    else ctx.waitUntil(runReminders(env, new Date(controller.scheduledTime || Date.now()).toISOString()).catch((e) => console.error('reminders', e && e.stack)));
   },
 };
 

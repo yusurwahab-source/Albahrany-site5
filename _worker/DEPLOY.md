@@ -139,7 +139,7 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   from `ws_chat_reads` (migration `0007_workspace_reads.sql`): per person and project, the last message
   id they have seen (sent by the chat tab while it is visible, at most every 5 s); unread = live
   messages above it that someone else sent. No message content; deleted with the project.
-  Agenda and Memory appear in the navigation when Phases 3 and 4 ship.
+  Memory appears in the navigation when Phase 4 ships.
 - **Files: move, copy, index card (Workspace V2 Phase 2, brief D2 and D2b; migration
   `0008_workspace_files_v2.sql`)**:
   - «تحديد ملفات» (or a long press on a phone) selects files; the bar moves, copies, classifies or
@@ -161,6 +161,31 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   - Files screen: «أحدث الملفات», each category, «غير المصنّفة», «المتاحة لست مها».
   - Export (`workspace-export.mjs`): the manifest carries the card; a re-run into a folder whose
     files were moved or renamed since stops and asks for a new folder (no stale copies).
+- **Agenda (Workspace V2 Phase 3, brief D3; migration `0009_workspace_agenda.sql`)**: «الأجندة»
+  (`#/agenda`; upcoming, day, week, month; filter by type and project). Every member adds, edits,
+  cancels and restores events; nothing is deleted, every change is audited (`ws:event-*`), and an edit
+  made after someone else's is refused (`changed`). Timed events are typed and shown in Baghdad time
+  (UTC+3, no daylight saving) and stored in UTC; a device in another zone also shows its own time and
+  may type in it; an end time before the start means the next day. All-day events are Baghdad dates
+  with an exclusive end. A project with active events cannot be deleted (cancelled ones lose the link
+  when it is). The JSON export includes the agenda.
+  - **Reminders**: Home lists open reminders (from `remind_minutes` before the start until the event
+    ends; all-day events from 00:00 the day before) and today's events, and a bar shows each new
+    reminder once per browser. A reminder stays open until the event ends, at most a day after it starts.
+  - **Phone notifications (optional, owner decision 2)**: «المزيد» (phones) or the top menu → «تنبيهات الهاتف». Web Push with
+    VAPID and the service worker `/workspace/sw.js`; pushes carry no data (no encryption needed): the
+    service worker fetches `agenda/reminders?push=1` over the person's own session (an expired session
+    shows a general notice). Only the push services of Chrome/Android, Firefox, Safari/iPhone and Edge
+    are accepted. iPhone needs iOS 16.4+ and the workspace added to the home screen
+    (`manifest.webmanifest`, fetched with the sign-in cookie). The cron `*/5 * * * *` claims due
+    reminders in one statement and sends one empty push per device (each reminder once; a changed time sends again; none
+    when more than two hours late); a device the push service reports gone is removed, and one that
+    failed five times. Secret `VAPID_PRIVATE_JWK` (an EC P-256 private JWK; separate keys for staging
+    and production; without it the sheet says notifications are off).
+    Phones get all-day reminders at 08:00 Baghdad the day before (`push_at`), not at midnight. At most
+    four devices per person (a fifth replaces the oldest). To make the key:
+    `node -e "const k=require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'jwk'});process.stdout.write(JSON.stringify(k))" | npx wrangler secret put VAPID_PRIVATE_JWK [--env staging]`.
+    Changing the key stops every device until people turn notifications on again.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo

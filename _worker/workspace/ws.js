@@ -48,12 +48,26 @@
     short: 'اكتب حرفين على الأقل للبحث.',
     incomplete: 'لم يكتمل رفع الملف. أعد المحاولة.',
     csrf: 'رُفض الطلب. أعد تحميل الصفحة.',
+    // agenda and phone notifications (V2 Phase 3)
+    title: 'اكتب عنوانًا للموعد (حتى ١٢٠ حرفًا).',
+    date: 'التاريخ أو الوقت غير صالح.',
+    range: 'المدة غير صالحة: النهاية قبل البداية، أو الموعد أطول من المسموح (١٤ يومًا للموعد المحدد بوقت، ٦٠ يومًا لطوال اليوم).',
+    remind: 'وقت التذكير غير صالح.',
+    project: 'المشروع غير موجود. ربما حُذف.',
+    too_long: 'النص أطول من المسموح.',
+    changed_event: 'عدّل شخص آخر هذا الموعد قبل قليل. ما كتبته ما زال في النموذج: احفظه ليحل محل تعديله، أو ألغِ.',
+    has_events: 'للمشروع مواعيد قائمة في الأجندة. ألغِها أو عدّلها لتُفصل عن المشروع، ثم احذفه.',
+    endpoint: 'هذا المتصفح يستخدم خدمة تنبيهات غير مدعومة.',
+    push_off: 'التنبيهات غير مفعّلة في مساحة العمل بعد.',
+    no_device: 'لم تُفعَّل التنبيهات على أي جهاز لك.',
+    push_denied: 'لم يُسمح بالتنبيهات. يمكنك السماح بها من إعدادات المتصفح.',
+    test_wait: 'أُرسل تنبيه تجريبي قبل أقل من دقيقة. انتظر قليلًا.',
     has_saved_messages: 'في محادثة المشروع رسائل أو ملخصات محفوظة. ألغِ حفظها أولًا.',
     // moving, copying and the file card
     is_project: 'لا يمكن نقل مشروع إلى داخل مشروع آخر.',
     into_itself: 'لا يمكن نقل المجلد إلى داخله أو إلى أحد مجلداته.',
     to_top: 'اختر مشروعًا أو مجلدًا وجهةً للنقل.',
-    busy: 'يُنقل مجلد آخر الآن. حاول بعد لحظات.',
+    tree_busy: 'يُنقل مجلد آخر الآن. حاول بعد لحظات.',
     changed: 'تغيّر المجلد أثناء العملية. حدّث الصفحة وأعد المحاولة.',
     copy_failed: 'تعذر نسخ الملف. أعد المحاولة.',
     missing: 'محتوى الملف غير موجود في التخزين. أبلغ المدير.',
@@ -200,6 +214,7 @@
     if (hash === 'tasks') { navState('tasks'); return showTasks(); }
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if (hash === 'ai') { navState('ai'); return showAi(); }
+    if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
     if (hash === 'trash') { navState(null); return showTrash(); }
     navState('home');
     return showHome();
@@ -230,7 +245,7 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'files' || sec === 'tasks';
+    var inMore = sec === 'files' || sec === 'tasks' || sec === 'agenda';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
   /** The unread badge on Conversations (and on «المزيد» never: it is not in it). */
@@ -255,6 +270,8 @@
     sheet({ title: 'المزيد', body: [h('nav', { class: 'more-list', 'aria-label': 'أقسام أخرى' },
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
+      h('a', { href: '#/agenda', onclick: function () { dlg.close('link'); } }, icon('calendar'), 'الأجندة'),
+      h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,
       ME.admin ? h('a', { href: API + 'export', download: '', onclick: function () { dlg.close('link'); } }, icon('download'), 'تصدير البيانات (JSON)') : null,
       h('a', { href: '/cdn-cgi/access/logout' }, icon('logout'), 'تسجيل الخروج'))],
@@ -262,7 +279,7 @@
   });
   /** One call for Home, Tasks and Conversations; it also refreshes the unread badge. */
   function overview() {
-    return api('GET', 'overview').then(function (d) { badgeAt = Date.now(); setUnread(d.unread_total); return d; });
+    return api('GET', 'overview').then(function (d) { badgeAt = Date.now(); setUnread(d.unread_total); if (d.agenda) remindOnce(d.agenda.reminders); return d; });
   }
 
   function searchBox(q) {
@@ -323,6 +340,7 @@
           h('a', { class: 'stat', href: '#/projects' }, h('b', null, NUM.format(d.projects.length)), h('span', null, 'المشاريع')),
           h('a', { class: 'stat', href: '#/tasks' }, h('b', null, NUM.format(d.tasks.length)), h('span', null, 'المهام المفتوحة')),
           h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, NUM.format(d.unread_total)), h('span', null, 'غير المقروءة'))),
+        homeAgenda(d.agenda),
         mahaBox,
         sectionTitle('محادثات غير مقروءة', null, { href: '#/chats', label: 'كل المحادثات' }),
         unread.length ? h('ul', { class: 'list' }, unread.map(function (c) {
@@ -1902,14 +1920,406 @@
     return box;
   }
 
+  // ---------------------------------------------------------------- agenda (V2 Phase 3, brief D3)
+  // Company zone: Asia/Baghdad, UTC+3 all year. Times are typed and shown in Baghdad time; a person
+  // whose device is in another zone also sees their own time, and may type in it.
+  var ECAT = {}, ECATS = []; // event categories, from /me
+  var BGD_OFF = 3 * 3600000;
+  var LOCAL_DIFFERS = new Date().getTimezoneOffset() !== -180;
+  var AG = { cat: '', proj: '' }; // agenda filters, kept while the page is open
+  var WEEKDAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+  function bgdDate(iso) { return new Date(Date.parse(iso) + BGD_OFF).toISOString().slice(0, 10); }
+  function bgdHm(iso) { return new Date(Date.parse(iso) + BGD_OFF).toISOString().slice(11, 16); }
+  function todayBgd() { return bgdDate(new Date().toISOString()); }
+  function addD(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+  function midnightBgd(d) { return new Date(Date.parse(d + 'T00:00:00Z') - BGD_OFF).toISOString(); }
+  function weekStart(d) { return addD(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 1) % 7)); } // weeks start on Saturday
+  function dLabel(d, long) {
+    var o = long === false ? { day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' };
+    o.timeZone = 'UTC';
+    return new Date(d + 'T12:00:00Z').toLocaleDateString('ar-IQ', o);
+  }
+  function monthLabel(d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('ar-IQ', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  function bgdClock(iso) { return new Date(iso).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Baghdad' }); }
+  function lastDay(e) { return addD(e.end_date, -1); }
+  /** «١٠:٠٠ ص – ١١:٣٠ ص» (Baghdad), or «طوال اليوم», with the date when asked. */
+  function eventWhen(e, withDate) {
+    if (e.all_day) {
+      var last = lastDay(e);
+      if (last === e.start_date) return (withDate ? dLabel(e.start_date) + '، ' : '') + 'طوال اليوم';
+      return 'من ' + dLabel(e.start_date, false) + ' إلى ' + dLabel(last, false);
+    }
+    var s = (withDate ? dLabel(bgdDate(e.start_at)) + '، ' : '') + bgdClock(e.start_at);
+    if (e.end_at) s += ' – ' + (bgdDate(e.end_at) === bgdDate(e.start_at) ? '' : dLabel(bgdDate(e.end_at), false) + ' ') + bgdClock(e.end_at);
+    return s;
+  }
+  function localWhen(e) {
+    if (e.all_day || !LOCAL_DIFFERS) return null;
+    return 'بتوقيتك: ' + new Date(e.start_at).toLocaleString('ar-IQ', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+  function eventMeta(e) {
+    return [ECAT[e.category] || '', e.project || '', e.location || ''].filter(Boolean).join(' · ');
+  }
+  function projectList() { return api('GET', 'projects').then(function (d) { return d.projects || []; }); }
+
+  function agendaRange(mode, d) {
+    if (mode === 'day') return { from: midnightBgd(d), to: midnightBgd(addD(d, 1)), days: [d] };
+    if (mode === 'week') { var s = weekStart(d), days = []; for (var i = 0; i < 7; i++) days.push(addD(s, i)); return { from: midnightBgd(s), to: midnightBgd(addD(s, 7)), days: days }; }
+    if (mode === 'month') {
+      var first = d.slice(0, 8) + '01', g = weekStart(first), cells = [];
+      for (var j = 0; j < 42; j++) cells.push(addD(g, j));
+      return { from: midnightBgd(g), to: midnightBgd(addD(g, 42)), days: cells, month: first.slice(0, 7) };
+    }
+    return null;
+  }
+  function onDay(e, d) { return e.span_start < midnightBgd(addD(d, 1)) && e.span_end > midnightBgd(d); }
+
+  function showAgenda(mode, d) {
+    mode = mode || 'upcoming';
+    d = d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayBgd();
+    loadingView(4);
+    var range = agendaRange(mode, d);
+    var p = range ? api('GET', 'agenda?from=' + encodeURIComponent(range.from) + '&to=' + encodeURIComponent(range.to)) : api('GET', 'agenda/upcoming');
+    Promise.all([p, projectList()]).then(live(function (res) {
+      drawAgenda(mode, d, range, res[0].events, res[1]);
+    }), live(failView));
+  }
+
+  function drawAgenda(mode, d, range, events, projects) {
+    var shown = events.filter(function (e) { return (!AG.cat || e.category === AG.cat) && (!AG.proj || String(e.project_id) === AG.proj); });
+    var tab = function (m, label) { return h('a', { href: '#/agenda' + (m === 'upcoming' ? '' : '/' + m + '/' + d), 'aria-current': mode === m ? 'page' : null }, label); };
+    var catSel = h('select', { class: 'view-pick', 'aria-label': 'نوع الموعد', onchange: function () { AG.cat = catSel.value; drawAgenda(mode, d, range, events, projects); } },
+      h('option', { value: '' }, 'كل الأنواع'), ECATS.map(function (c) { return h('option', { value: c.key, selected: AG.cat === c.key ? true : null }, c.label); }));
+    var projSel = h('select', { class: 'view-pick', 'aria-label': 'المشروع', onchange: function () { AG.proj = projSel.value; drawAgenda(mode, d, range, events, projects); } },
+      h('option', { value: '' }, 'كل المشاريع'), projects.map(function (p) { return h('option', { value: String(p.id), selected: AG.proj === String(p.id) ? true : null }, p.name); }));
+    var body;
+    if (mode === 'upcoming') body = drawUpcoming(shown);
+    else if (mode === 'month') body = drawMonth(d, range, shown);
+    else body = range.days.map(function (day) { return dayBlock(day, shown.filter(function (e) { return onDay(e, day); }), mode === 'week'); });
+    var step = mode === 'day' ? 1 : mode === 'week' ? 7 : 0;
+    var prev = mode === 'month' ? addD(d.slice(0, 8) + '01', -1).slice(0, 8) + '01' : addD(d, -step);
+    var next = mode === 'month' ? addD(d.slice(0, 8) + '28', 7).slice(0, 8) + '01' : addD(d, step);
+    var title = mode === 'day' ? dLabel(d) : mode === 'week' ? 'أسبوع ' + dLabel(range.days[0], false) : mode === 'month' ? monthLabel(d) : '';
+    var pager = mode === 'upcoming' ? null : h('div', { class: 'ag-pager' },
+      h('a', { class: 'icon-btn', href: '#/agenda/' + mode + '/' + prev, 'aria-label': mode === 'month' ? 'الشهر السابق' : mode === 'week' ? 'الأسبوع السابق' : 'اليوم السابق' }, icon('back')),
+      h('h2', { class: 'ag-title' }, title),
+      h('a', { class: 'icon-btn', href: '#/agenda/' + mode + '/' + next, 'aria-label': mode === 'month' ? 'الشهر التالي' : mode === 'week' ? 'الأسبوع التالي' : 'اليوم التالي' }, icon('chev')),
+      h('a', { class: 'btn light small', href: '#/agenda/' + mode + '/' + todayBgd() }, 'اليوم'));
+    render([
+      h('div', { class: 'page-head with-action' },
+        h('div', null, h('h1', null, 'أجندة الشركة'), h('p', { class: 'page-sub' }, 'الأوقات بتوقيت بغداد' + (LOCAL_DIFFERS ? '، ويظهر وقتك المحلي أيضًا' : ''))),
+        h('button', { class: 'btn', type: 'button', onclick: function () { eventForm(null, mode === 'upcoming' ? todayBgd() : d, projects); } }, icon('plus'), 'موعد جديد')),
+      h('nav', { class: 'tabs', 'aria-label': 'طريقة العرض' }, tab('upcoming', 'القادمة'), tab('day', 'اليوم'), tab('week', 'الأسبوع'), tab('month', 'الشهر')),
+      h('div', { class: 'ag-filters' }, catSel, projSel),
+      pager,
+      body,
+    ]);
+  }
+
+  function drawUpcoming(events) {
+    if (!events.length) return h('p', { class: 'empty' }, AG.cat || AG.proj ? 'لا مواعيد قادمة بهذه التصفية.' : 'لا مواعيد في الأيام الستين القادمة.');
+    var today = todayBgd(), groups = [], by = {};
+    events.forEach(function (e) {
+      var d = e.all_day ? e.start_date : bgdDate(e.start_at);
+      if (d < today) d = today; // still running
+      if (!by[d]) { by[d] = []; groups.push(d); }
+      by[d].push(e);
+    });
+    return groups.map(function (d) { return dayBlock(d, by[d], true); });
+  }
+
+  function dayBlock(d, events, withHead) {
+    var today = todayBgd();
+    var head = withHead ? h('h2', { class: 'ag-day' + (d === today ? ' today' : '') }, h('a', { href: '#/agenda/day/' + d }, d === today ? 'اليوم، ' + dLabel(d, false) : d === addD(today, 1) ? 'غدًا، ' + dLabel(d, false) : dLabel(d))) : null;
+    return h('section', { class: 'ag-block' }, head,
+      events.length ? h('ul', { class: 'list ag-list' }, events.map(eventRow)) : h('p', { class: 'empty-inline' }, 'لا مواعيد.'));
+  }
+
+  function eventRow(e) {
+    var cancelled = e.status === 'cancelled';
+    var time = e.all_day ? 'طوال اليوم' : bgdClock(e.start_at);
+    return h('li', { class: cancelled ? 'cancelled' : null }, h('button', { class: 'main', type: 'button', onclick: function () { eventSheet(e); } },
+      h('span', { class: 'ag-time' }, time),
+      h('span', { class: 'txt' }, h('span', { class: 'name' }, e.title, cancelled ? h('span', { class: 'tag' }, 'ملغى') : null),
+        h('span', { class: 'meta' }, eventMeta(e) || ' ')),
+      e.remind_minutes != null && !cancelled ? h('span', { class: 'ag-bell', 'aria-label': 'عليه تذكير' }, icon('bell')) : null));
+  }
+
+  function drawMonth(d, range, events) {
+    var today = todayBgd();
+    var grid = h('div', { class: 'ag-month' },
+      h('div', { class: 'ag-wk', 'aria-hidden': 'true' }, WEEKDAYS.map(function (w) { return h('span', null, w); })));
+    for (var r = 0; r < 6; r++) {
+      var row = h('div', { class: 'ag-wk' });
+      for (var c = 0; c < 7; c++) {
+        var day = range.days[r * 7 + c];
+        var list = events.filter(function (e) { return e.status === 'active' && onDay(e, day); });
+        var label = dLabel(day) + (list.length ? '، ' + (list.length === 1 ? 'موعد واحد' : list.length === 2 ? 'موعدان' : NUM.format(list.length) + ' مواعيد') : '');
+        add(row, h('a', { href: '#/agenda/day/' + day, 'aria-label': label,
+          class: 'ag-cell' + (day.slice(0, 7) !== range.month ? ' out' : '') + (day === today ? ' today' : '') + (list.length ? ' has' : '') },
+        h('span', { class: 'ag-num', 'aria-hidden': 'true' }, NUM.format(+day.slice(8))),
+        list.slice(0, 2).map(function (e) { return h('span', { class: 'ag-chip', 'aria-hidden': 'true' }, e.title); }),
+        list.length ? h('span', { class: 'ag-dots', 'aria-hidden': 'true' }, list.length > 2 ? '+' + NUM.format(list.length - 2) : '') : null));
+      }
+      add(grid, row);
+      if (range.days[(r + 1) * 7] && range.days[(r + 1) * 7].slice(0, 7) > range.month) break;
+    }
+    return h('div', { class: 'card ag-month-card' }, grid);
+  }
+
+  function eventSheet(e) {
+    var cancelled = e.status === 'cancelled';
+    var rows = [
+      h('p', { class: 'ag-when' }, icon('calendar'), h('span', null, eventWhen(e, true), e.all_day ? null : h('span', { class: 'muted' }, ' (بغداد)'))),
+      localWhen(e) ? h('p', { class: 'field-hint' }, localWhen(e)) : null,
+      h('p', null, h('b', null, 'النوع: '), ECAT[e.category] || ''),
+      e.project ? h('p', null, h('b', null, 'المشروع: '), h('a', { href: '#/f/' + e.project_id, onclick: function () { dlg.close('link'); } }, e.project)) : null,
+      e.location ? h('p', null, h('b', null, 'المكان: '), e.location) : null,
+      e.description ? h('p', { class: 'ag-desc' }, e.description) : null,
+      e.remind_minutes != null ? h('p', null, h('b', null, 'التذكير: '), remindLabel(e.remind_minutes, e.all_day)) : null,
+      h('p', { class: 'sheet-note' }, 'أضافه ', h('bdi', null, person(e.created_by)), '، ' + date(e.created_at),
+        e.updated_at !== e.created_at ? ['. آخر تعديل: ', h('bdi', null, person(e.updated_by)), '، ' + date(e.updated_at)] : null,
+        cancelled ? ['. ألغاه ', h('bdi', null, person(e.cancelled_by)), '، ' + date(e.cancelled_at)] : null, '.'),
+    ];
+    sheet({ title: (cancelled ? 'ملغى: ' : '') + e.title, body: rows, actions: cancelled
+      ? [{ label: 'استعادة الموعد', value: 'restore' }, { label: 'إغلاق', cls: 'light', value: 'cancel' }]
+      : [{ label: 'تعديل', value: 'edit' }, { label: 'إلغاء الموعد', cls: 'light danger', value: 'drop' }, { label: 'إغلاق', cls: 'light', value: 'cancel' }] })
+      .then(function (v) {
+        if (v === 'edit') projectList().then(function (ps) { eventForm(e, null, ps); }, oops);
+        if (v === 'drop') {
+          confirmSheet('إلغاء «' + e.title + '»؟', 'يبقى في الأجندة مشطوبًا ويمكن استعادته.', 'إلغاء الموعد').then(function (ok) {
+            if (ok) api('POST', 'agenda/' + e.id + '/cancel', {}).then(function () { toast('أُلغي الموعد.'); route(); }, oops);
+          });
+        }
+        if (v === 'restore') api('POST', 'agenda/' + e.id + '/restore', {}).then(function () { toast('استُعيد الموعد.'); route(); }, oops);
+      });
+  }
+  function confirmSheet(title, text, okLabel) {
+    return sheet({ title: title, body: [h('p', null, text)], actions: [{ label: okLabel, cls: 'danger', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] })
+      .then(function (v) { return v === 'ok'; });
+  }
+
+  var REMIND_TIMED = [[0, 'عند البدء'], [10, 'قبل ١٠ دقائق'], [30, 'قبل ٣٠ دقيقة'], [60, 'قبل ساعة'], [120, 'قبل ساعتين'], [1440, 'قبل يوم']];
+  var REMIND_DAY = [[1440, 'في اليوم السابق (من منتصف الليل)']];
+  function remindLabel(m, allDay) {
+    var hit = (allDay ? REMIND_DAY : REMIND_TIMED).filter(function (x) { return x[0] === m; })[0];
+    return hit ? hit[1] : '';
+  }
+
+  /** New event (e null) or edit. draft: the values typed before a check failed, to show again. */
+  function eventForm(e, preset, projects, draft) {
+    var v = draft || (e ? {
+      title: e.title, category: e.category, project_id: e.project_id ? String(e.project_id) : '', all_day: !!e.all_day,
+      date: e.all_day ? e.start_date : bgdDate(e.start_at), until: e.all_day && lastDay(e) !== e.start_date ? lastDay(e) : '',
+      start: e.all_day ? '' : bgdHm(e.start_at), end: e.end_at ? bgdHm(e.end_at) : '', local: false,
+      endDays: e.end_at ? Math.round((Date.parse(bgdDate(e.end_at)) - Date.parse(bgdDate(e.start_at))) / 864e5) : 0,
+      remind: e.remind_minutes == null ? '' : String(e.remind_minutes), location: e.location || '', description: e.description || '',
+    } : { title: '', category: 'meeting', project_id: AG.proj || '', all_day: false, date: preset || todayBgd(), until: '', start: '10:00', end: '', endDays: 0, local: false, remind: '30', location: '', description: '' });
+    var title = h('input', { type: 'text', name: 'title', maxlength: '120', required: true, autocomplete: 'off', value: v.title });
+    var cat = h('select', { name: 'category' }, ECATS.map(function (c) { return h('option', { value: c.key, selected: v.category === c.key ? true : null }, c.label); }));
+    var proj = h('select', { name: 'project' }, h('option', { value: '' }, 'بلا مشروع'),
+      projects.map(function (p) { return h('option', { value: String(p.id), selected: v.project_id === String(p.id) ? true : null }, p.name); }));
+    var allDay = h('input', { type: 'checkbox', name: 'all_day', checked: v.all_day ? true : null });
+    var dateIn = h('input', { type: 'date', name: 'date', required: true, value: v.date });
+    var untilIn = h('input', { type: 'date', name: 'until', value: v.until });
+    var startIn = h('input', { type: 'time', name: 'start', value: v.start });
+    var endIn = h('input', { type: 'time', name: 'end', value: v.end });
+    var localIn = LOCAL_DIFFERS ? h('input', { type: 'checkbox', name: 'local', checked: v.local ? true : null }) : null;
+    var remind = h('select', { name: 'remind' });
+    var loc = h('input', { type: 'text', name: 'location', maxlength: '120', autocomplete: 'off', value: v.location });
+    var desc = h('textarea', { name: 'description', maxlength: '1000', rows: '3' });
+    desc.value = v.description;
+    var timedBox = h('div', { class: 'ag-pair' }, h('label', null, 'من الساعة', startIn), h('label', null, 'حتى الساعة (اختياري)', endIn));
+    var untilBox = h('label', null, 'حتى تاريخ (اختياري، لعدة أيام)', untilIn);
+    var localBox = localIn ? h('label', { class: 'check-row' }, localIn, h('span', null, 'أدخل الوقت بتوقيتي المحلي (لا بتوقيت بغداد)')) : null;
+    function sync() {
+      var day = allDay.checked;
+      timedBox.hidden = day; untilBox.hidden = !day;
+      dlg.querySelectorAll('[data-timed]').forEach(function (n) { n.hidden = day; });
+      if (localBox) localBox.hidden = day;
+      startIn.required = !day;
+      var keep = remind.value || v.remind;
+      clear(remind);
+      add(remind, [h('option', { value: '' }, 'بلا تذكير'), (day ? REMIND_DAY : REMIND_TIMED).map(function (x) { return h('option', { value: String(x[0]) }, x[1]); })]);
+      remind.value = (day ? REMIND_DAY : REMIND_TIMED).some(function (x) { return String(x[0]) === keep; }) ? keep : '';
+    }
+    allDay.addEventListener('change', sync);
+    sync();
+    function read() {
+      return { title: title.value.trim(), category: cat.value, project_id: proj.value, all_day: allDay.checked, date: dateIn.value, until: untilIn.value,
+        start: startIn.value, end: endIn.value, endDays: v.endDays || 0, local: !!(localIn && localIn.checked), remind: remind.value, location: loc.value.trim(), description: desc.value.trim() };
+    }
+    sheet({ title: e ? 'تعديل الموعد' : 'موعد جديد', body: [
+      h('label', null, 'العنوان', title),
+      h('label', null, 'النوع', cat),
+      h('label', null, 'المشروع (اختياري)', proj),
+      h('label', { class: 'check-row' }, allDay, h('span', null, 'طوال اليوم')),
+      h('label', null, 'التاريخ', dateIn), untilBox, timedBox,
+      v.endDays > 0 ? h('p', { class: 'field-hint', 'data-timed': '' }, 'ينتهي هذا الموعد بعد ' + (v.endDays === 1 ? 'يوم' : NUM.format(v.endDays) + ' أيام') + ' من بدايته.') : h('p', { class: 'field-hint', 'data-timed': '' }, 'وقت انتهاء قبل وقت البدء يعني اليوم التالي.'),
+      localBox,
+      h('label', null, 'التذكير', remind),
+      h('p', { class: 'field-hint' }, 'يظهر التذكير في مساحة العمل، وعلى الهاتف لمن فعّل التنبيهات (قد يتأخر حتى ٥ دقائق).'),
+      h('label', null, 'المكان (اختياري)', loc),
+      h('label', null, 'تفاصيل (اختياري)', desc),
+    ], actions: [{ label: e ? 'حفظ التعديل' : 'إضافة إلى الأجندة', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: 'cancel' }] })
+      .then(function (res) {
+        if (res !== 'ok') return;
+        var x = read(), b = buildEvent(x);
+        if (b.error) { toast(b.error, true); return eventForm(e, preset, projects, x); }
+        if (e) b.body.if_updated = e.updated_at;
+        api(e ? 'PATCH' : 'POST', e ? 'agenda/' + e.id : 'agenda', b.body).then(function (r) {
+          toast(e ? 'حُفظ التعديل.' : 'أُضيف الموعد إلى الأجندة.');
+          var ev = r.event, d = ev.all_day ? ev.start_date : bgdDate(ev.start_at);
+          var hash = location.hash.replace(/^#\/?/, '');
+          if (/^agenda/.test(hash)) { if (/^agenda\/(day|week|month)\//.test(hash)) go('#/agenda/' + hash.split('/')[1] + '/' + d); else route(); }
+          else route();
+        }, function (err) {
+          if (err.code === 'changed' && e) {
+            api('GET', 'agenda/' + e.id).then(function (fresh) { toast(ERR.changed_event, true); eventForm(fresh.event, preset, projects, x); }, oops);
+            return;
+          }
+          toast(errText(err), true);
+          eventForm(e, preset, projects, x);
+        });
+      });
+  }
+
+  /** Typed values → request body (UTC instants for timed events), or { error }. */
+  function buildEvent(x) {
+    if (!x.title) return { error: 'اكتب عنوان الموعد.' };
+    if (!x.date) return { error: 'اختر التاريخ.' };
+    var b = { title: x.title, category: x.category, project_id: x.project_id ? +x.project_id : null, all_day: x.all_day,
+      remind_minutes: x.remind === '' ? null : +x.remind, location: x.location || null, description: x.description || null };
+    if (x.all_day) {
+      if (x.until && x.until < x.date) return { error: 'تاريخ النهاية قبل تاريخ البداية.' };
+      b.start_date = x.date; b.end_date = addD(x.until || x.date, 1);
+      return { body: b };
+    }
+    if (!x.start) return { error: 'اختر وقت البدء.' };
+    var toIso = function (hm) {
+      var p = x.date.split('-').map(Number), t = hm.split(':').map(Number);
+      return x.local ? new Date(p[0], p[1] - 1, p[2], t[0], t[1]).toISOString() : new Date(Date.UTC(p[0], p[1] - 1, p[2], t[0], t[1]) - BGD_OFF).toISOString();
+    };
+    b.start_at = toIso(x.start);
+    if (x.end) {
+      // the end keeps its distance in days (an edited multi-day event); an end at or before the start is the next day
+      var endMs = Date.parse(toIso(x.end)) + (x.endDays || 0) * 864e5;
+      if (endMs <= Date.parse(b.start_at)) endMs += 864e5;
+      b.end_at = new Date(endMs).toISOString();
+    } else b.end_at = null;
+    return { body: b };
+  }
+
+  // ---- reminders inside the workspace: Home lists them; a bar shows each new one once
+  var SEEN_KEY = 'ab-ws-reminded';
+  function remindOnce(list) {
+    if (!list || !list.length) return;
+    var seen;
+    try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch (e) { seen = []; }
+    var fresh = list.filter(function (e) { return seen.indexOf(e.id + '@' + e.remind_at) < 0; });
+    if (!fresh.length) return;
+    seen = seen.concat(fresh.map(function (e) { return e.id + '@' + e.remind_at; })).slice(-100);
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* private mode */ }
+    var e0 = fresh[0];
+    var bar = document.getElementById('remBar');
+    if (!bar) {
+      // the live region goes in empty first, so screen readers announce the text put in it next
+      bar = h('div', { id: 'remBar', class: 'rem-bar', role: 'status' });
+      document.querySelector('header.top').insertAdjacentElement('afterend', bar);
+    }
+    clear(bar);
+    add(bar, [icon('bell'), h('p', null, h('b', null, 'تذكير: '), e0.title, h('span', { class: 'muted' }, ' · ' + eventWhen(e0, true)),
+      fresh.length > 1 ? h('span', { class: 'muted' }, ' (و' + (fresh.length === 2 ? 'تذكير آخر' : NUM.format(fresh.length - 1) + ' تذكيرات أخرى') + ')') : null),
+      h('a', { class: 'btn light small', href: '#/agenda/day/' + (e0.all_day ? e0.start_date : bgdDate(e0.start_at)), onclick: function () { bar.hidden = true; } }, 'عرض'),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'إغلاق التذكير', onclick: function () { bar.hidden = true; } }, icon('close'))]);
+    bar.hidden = false;
+  }
+
+  function homeAgenda(a) {
+    var out = [];
+    if (a.reminders.length) {
+      out.push(sectionTitle('تذكيرات الآن', a.reminders.length, { href: '#/agenda', label: 'الأجندة' }));
+      out.push(h('ul', { class: 'list ag-list rem-list' }, a.reminders.map(eventRow)));
+    }
+    out.push(sectionTitle('اليوم في الأجندة', null, a.reminders.length ? null : { href: '#/agenda', label: 'الأجندة' }));
+    var today = a.today.filter(function (e) { return !a.reminders.some(function (r) { return r.id === e.id; }); });
+    out.push(today.length ? h('ul', { class: 'list ag-list' }, today.map(eventRow))
+      : h('p', { class: 'empty-inline' }, a.reminders.length ? 'لا مواعيد أخرى اليوم.' : 'لا مواعيد اليوم.', ' ', h('a', { href: '#/agenda' }, 'افتح الأجندة')));
+    return out;
+  }
+
+  // ---- phone notifications (optional; owner decision 2). Pushes carry no data: sw.js fetches the text.
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function isIos() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function standalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function keyBytes(b64) {
+    var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  function currentSub() {
+    return navigator.serviceWorker.getRegistration('/workspace/').then(function (r) { return r ? r.pushManager.getSubscription() : null; });
+  }
+  var IOS_HELP = ['على iPhone وiPad (iOS 16.4 أو أحدث): افتح مساحة العمل في Safari، واضغط زر المشاركة ',
+    h('span', { 'aria-hidden': 'true' }, '⎋'), ' ثم «إضافة إلى الشاشة الرئيسية». افتح مساحة العمل من الأيقونة الجديدة، ثم ارجع إلى هنا لتفعيل التنبيهات.'];
+  function pushSheet() {
+    var close = [{ label: 'إغلاق', cls: 'light', value: 'cancel' }];
+    var intro = h('p', null, 'تصل تذكيرات الأجندة إلى هذا الجهاز حتى ومساحة العمل مغلقة. لا يُرسل في التنبيه نفسه أي نص: يجلب الجهاز نص التذكير من مساحة العمل بعد تسجيل دخولك. التذكيرات تظهر داخل مساحة العمل دائمًا، فعّلت التنبيهات أم لا.');
+    if (!pushSupported()) {
+      return sheet({ title: 'تنبيهات الهاتف', body: [intro, h('p', { class: 'banner' }, isIos() && !standalone() ? IOS_HELP : 'هذا المتصفح لا يدعم تنبيهات الهاتف. جرّب Chrome على Android، أو مساحة العمل مضافة إلى الشاشة الرئيسية على iPhone.')], actions: close });
+    }
+    var status = h('p', { class: 'push-state', role: 'status' }, 'جارٍ التحقق…');
+    var btns = h('div', { class: 'push-btns' });
+    sheet({ title: 'تنبيهات الهاتف', body: [intro, status, btns], actions: close, noFocus: true });
+    Promise.all([api('GET', 'push/key'), currentSub()]).then(function (r) {
+      var key = r[0].key, sub = r[1];
+      clear(btns);
+      if (!key) { status.textContent = 'التنبيهات غير مفعّلة في مساحة العمل بعد.'; return; }
+      if (Notification.permission === 'denied') { status.textContent = 'التنبيهات ممنوعة لهذا الموقع في إعدادات المتصفح. اسمح بها من الإعدادات ثم عد إلى هنا.'; return; }
+      if (sub) {
+        api('POST', 'push/subscribe', { endpoint: sub.endpoint }).catch(function () { /* shown on the next try */ });
+        status.textContent = 'التنبيهات مفعّلة على هذا الجهاز.';
+        add(btns, [
+          h('button', { class: 'btn block', type: 'button', onclick: function () {
+            api('POST', 'push/test', {}).then(function () { status.textContent = 'أُرسل تنبيه تجريبي. يصل خلال ثوانٍ.'; }, function (e) { status.textContent = errText(e); });
+          } }, 'إرسال تنبيه تجريبي'),
+          h('button', { class: 'btn block light', type: 'button', onclick: function () {
+            var ep = sub.endpoint;
+            sub.unsubscribe().catch(function () { /* already gone */ }).then(function () { return api('POST', 'push/unsubscribe', { endpoint: ep }); })
+              .then(function () { dlg.close('cancel'); toast('أُوقفت التنبيهات على هذا الجهاز.'); }, function (e) { status.textContent = errText(e); });
+          } }, 'إيقاف التنبيهات على هذا الجهاز')]);
+        return;
+      }
+      status.textContent = 'التنبيهات غير مفعّلة على هذا الجهاز.';
+      add(btns, h('button', { class: 'btn block', type: 'button', onclick: function () {
+        // asked straight from the tap: Safari allows the permission prompt only from a user gesture
+        Notification.requestPermission().then(function (perm) {
+          if (perm !== 'granted') throw fail('push_denied');
+          status.textContent = 'جارٍ التفعيل…';
+          return navigator.serviceWorker.register('sw.js', { scope: '/workspace/' }).then(function () { return navigator.serviceWorker.ready; });
+        }).then(function (reg) {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+        }).then(function (s) { return api('POST', 'push/subscribe', { endpoint: s.endpoint }); })
+          .then(function () { dlg.close('cancel'); toast('فُعّلت التنبيهات على هذا الجهاز.'); }, function (e) { status.textContent = errText(e); });
+      } }, 'تفعيل التنبيهات على هذا الجهاز'));
+    }, function (e) { status.textContent = errText(e); });
+  }
+  // a tap on a notification while the workspace is open: show the day it points to
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) {
+    var u = ev.data && ev.data.open;
+    if (typeof u === 'string' && /^#\/agenda/.test(u)) location.hash = u;
+  });
+
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {
     ME = d;
     (d.categories || []).forEach(function (c) { CAT[c.key] = c.label; CATS.push(c); });
+    (d.event_categories || []).forEach(function (c) { ECAT[c.key] = c.label; ECATS.push(c); });
     document.getElementById('who').textContent = person(d.email);
     document.getElementById('whoFull').textContent = d.email;
     document.getElementById('trashLink').hidden = !d.admin;
     document.getElementById('exportLink').hidden = !d.admin;
+    document.getElementById('pushLink').addEventListener('click', function () { document.querySelectorAll('details.menu').forEach(function (m) { m.open = false; }); pushSheet(); });
     window.addEventListener('hashchange', route);
     route();
     // Home, Tasks and Conversations load the overview themselves; elsewhere fetch it once for the badge

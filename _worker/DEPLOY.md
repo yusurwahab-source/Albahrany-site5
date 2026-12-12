@@ -103,6 +103,24 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   is kept until someone unmarks it; unmarking gives it a fresh 7 days. A project that still has saved
   messages cannot be deleted. Saved messages are in the export (`important-messages.md` / `.csv`, and
   `important_messages` in the manifest); ordinary ones are not, by design.
+- **Voice messages** (added 2026-12-12, migration `0005_workspace_voice.sql`, code `src/api/workspace-chat.js`,
+  `src/lib/audio.js`, UI in `workspace/ws.js` section "voice messages"): the microphone button in the chat
+  records up to **60 s** (stops by itself; delete or send). The browser's own recorder makes WebM/Opus at
+  24 kbit/s mono (about **160 KB per minute**; measured 158 KB for 60 s of speech) on Chrome, Android, Edge,
+  Firefox and Safari 18.4+, and MP4/AAC on older iPhones (larger, about 0.7 MB per minute). Stored as sent,
+  never converted. The Worker checks the format from the file's own bytes, reads the length from the file
+  (WebM blocks, MP4 header or fragments), and refuses over 61.5 s, over 512 KB (WebM) / 1.5 MB (MP4), or
+  anything else. A retried upload with the same message id (`cid`) is stored once. A voice message is an
+  ordinary chat row (empty text, `audio_*` columns): same 7 days, same star. Recordings are private in the
+  `WS` bucket and played through `/api/workspace/chat/<id>/audio` (signed-in staff only, range requests),
+  downloaded only when someone presses play (browser cache: 1 day). **Cleanup**: ordinary recordings are
+  under `chat-voice/<project>/`; they are deleted when their expired row is removed (next message sent),
+  with their project, and in any case by the bucket lifecycle rule **`chat-voice-8-days`** (prefix
+  `chat-voice/`, 8 days) on `albahrany-workspace-files` and `-staging`, so they go even if nobody uses the
+  chat. Starring moves a recording to `chat-kept/` (no rule), unstarring moves it back (new 8 days). If a
+  bucket is ever recreated, add the rule again:
+  `npx wrangler r2 bucket lifecycle add albahrany-workspace-files chat-voice-8-days chat-voice/ --expire-days 8`.
+  The workspace page is the only one allowed to use the microphone (`Permissions-Policy: microphone=(self)`).
 - **File preview** (added 2026-12-12): tapping a PDF opens it in the browser's own PDF viewer in a new tab;
   photos (jpg, png, webp, gif, heic) and videos (mp4, mov, webm) open in a full-screen viewer in the page.
   Both use the same private address with `?view=1`, which the Worker sends inline only for that list of
@@ -187,7 +205,8 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   key (the keys are in the `files` table) or an S3-compatible tool with an R2 API token.
 - **Staff workspace**: `npm run export:workspace -- --out <folder outside the repo>` downloads every file
   under its real name into `files/<project>/<folder>/…` (trash in `trash/`), plus `checklists.md`,
-  `checklists.csv` (opens in Excel), `important-messages.md` / `.csv` (chat messages marked important)
+  `checklists.csv` (opens in Excel), `important-messages.md` / `.csv` (chat messages marked important;
+  their voice recordings in `voice/<project>/<date>-<id>.webm|.m4a`, linked from those lists)
   and `manifest.json` (all folders, files with their R2 keys, checklists and saved messages). Re-running skips files already downloaded. The administrator can also download the
   manifest from the workspace menu (تصدير البيانات). The files are plain objects in the private bucket
   `albahrany-workspace-files`, so any S3-compatible tool (rclone) with an R2 API token can copy them too.

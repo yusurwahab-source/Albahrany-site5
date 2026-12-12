@@ -524,7 +524,7 @@
     // voice: the microphone button takes the send button's place while the text box is empty
     var canVoice = !!voiceType();
     var sendBtn = h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send'));
-    var micBtn = h('button', { class: 'btn send mic', type: 'button', 'aria-label': 'تسجيل رسالة صوتية', onclick: function () { startRecording(c); } }, icon('mic'));
+    var micBtn = h('button', { class: 'btn round mic', type: 'button', 'aria-label': 'تسجيل رسالة صوتية', onclick: function () { startRecording(c); } }, icon('mic'));
     function syncButtons() {
       var typed = !!ta.value.trim();
       sendBtn.hidden = canVoice && !typed;
@@ -728,9 +728,8 @@
     var label = h('span', { class: 'rec-label' }, 'جارٍ التسجيل');
     var bar = h('div', { class: 'rec-bar', hidden: true, role: 'group', 'aria-label': 'تسجيل رسالة صوتية' },
       h('button', { class: 'btn light rec-cancel', type: 'button', 'aria-label': 'حذف التسجيل', onclick: function () { cancelRecording(); } }, icon('trash')),
-      h('p', { class: 'rec-status', role: 'status' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), label, time,
-        h('span', { class: 'rec-max', dir: 'ltr' }, '/ ' + mmss(VOICE_MAX))),
-      h('button', { class: 'btn send', type: 'button', 'aria-label': 'إرسال الرسالة الصوتية', onclick: function () { sendRecording(); } }, icon('send')));
+      h('p', { class: 'rec-status', role: 'status' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), label, time),
+      h('button', { class: 'btn round rec-send', type: 'button', 'aria-label': 'إرسال الرسالة الصوتية', onclick: function () { sendRecording(); } }, icon('send')));
     bar.time = time;
     bar.label = label;
     return bar;
@@ -749,6 +748,7 @@
     var r = rec = { c: c, type: type, chunks: [], state: 'asking' };
     showRecordBar(c, true);
     c.recBar.label.textContent = 'جارٍ تشغيل الميكروفون…';
+    c.recBar.classList.add('stopped');
     c.recBar.time.textContent = mmss(0);
     c.last = Date.now();
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
@@ -764,7 +764,8 @@
       mr.start();
       r.start = Date.now();
       r.state = 'recording';
-      c.recBar.label.textContent = 'جارٍ التسجيل';
+      c.recBar.label.textContent = 'جارٍ التسجيل (حتى دقيقة)';
+      c.recBar.classList.remove('stopped');
       r.timer = setInterval(function () { tickRecording(r); }, 250);
     }).catch(function (e) {
       if (rec !== r) return;
@@ -782,8 +783,9 @@
     clearInterval(r.timer);
     r.ms = Math.min(VOICE_MAX, Date.now() - r.start);
     r.state = state;
+    r.c.recBar.classList.add('stopped');
     if (state === 'full') {
-      r.c.recBar.label.textContent = 'بلغ التسجيل الحد الأقصى (دقيقة). أرسله أو احذفه.';
+      r.c.recBar.label.textContent = 'بلغ الحد الأقصى: دقيقة';
       r.c.recBar.time.textContent = mmss(VOICE_MAX);
     }
     if (r.mr && r.mr.state !== 'inactive') r.mr.stop();

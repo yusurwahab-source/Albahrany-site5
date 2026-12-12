@@ -108,7 +108,7 @@ async function similar(env, q) {
     const title = searchText({ title: x.title, tags: '', body: '' });
     const s = ts.reduce((n, t) => n + (title.includes(t) ? 2 : x.search_text.includes(t) ? 1 : 0), 0);
     return { ...x, search_text: undefined, score: s };
-  }).filter((x) => x.score >= Math.min(2, ts.length)).sort((a, b) => b.score - a.score).slice(0, 5);
+  }).filter((x) => x.score >= Math.min(3, 2 * ts.length)) // one shared title word is not enough.sort((a, b) => b.score - a.score).slice(0, 5);
   return json({ ok: true, records: scored.map((x) => hideSync(x, false)) });
 }
 

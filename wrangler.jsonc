@@ -29,7 +29,7 @@
   ],
   // workspace assistant: AI_ENABLED "0" switches it off at once; the monthly budget stops calls before
   // this calendar month's spend would pass it (counted in D1, table ws_ai_usage)
-  "vars": { "ENVIRONMENT": "production", "AI_ENABLED": "1", "AI_MODEL": "claude-haiku-5-5", "AI_MONTHLY_BUDGET_USD": "10", "AI_USER_DAILY_LIMIT": "40", "STT_DAILY_MINUTES": "60" },
+  "vars": { "ENVIRONMENT": "production", "AI_ENABLED": "1", "AI_MODEL": "claude-haiku-5-5", "AI_MONTHLY_BUDGET_USD": "10", "AI_USER_DAILY_LIMIT": "40", "STT_DAILY_MINUTES": "60", "MEMORY_REPO": "yusurwahab-source/albahrany-company-memory" },
   // 03:00 UTC = 06:00 Baghdad: the assistant's shared daily report and tidy-up (src/index.js DAILY_CRON);
   // every 5 minutes: agenda reminders to phones (one D1 query when nothing is due)
   "triggers": { "crons": ["0 3 * * *", "*/5 * * * *"] },
@@ -52,7 +52,7 @@
       "workers_dev": true,
       "preview_urls": false,
       "routes": [],
-      "vars": { "ENVIRONMENT": "staging", "AI_ENABLED": "1", "AI_MODEL": "claude-haiku-5-5", "AI_MONTHLY_BUDGET_USD": "1", "AI_USER_DAILY_LIMIT": "40", "STT_DAILY_MINUTES": "60" },
+      "vars": { "ENVIRONMENT": "staging", "AI_ENABLED": "1", "AI_MODEL": "claude-haiku-5-5", "AI_MONTHLY_BUDGET_USD": "1", "AI_USER_DAILY_LIMIT": "40", "STT_DAILY_MINUTES": "60", "MEMORY_REPO": "yusurwahab-source/albahrany-company-memory-staging" },
       // no daily report schedule on staging (made by hand there, so it spends almost nothing);
       // agenda reminders run, to test phone notifications
       "triggers": { "crons": ["*/5 * * * *"] },

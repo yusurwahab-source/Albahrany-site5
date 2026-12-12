@@ -23,6 +23,27 @@
   var MAHA = { name: 'ست مها', title: 'سكرتيرة مجموعة البحراني الذكية', note: 'مساعدة ذكاء اصطناعي' };
 
   var ERR = {
+    // corporate memory (V2 Phase 4)
+    mem_fields: 'اكتب العنوان والنص.',
+    scope: 'اختر النطاق: الشركة أو مشروع.',
+    type: 'اختر نوعًا مناسبًا من القائمة.',
+    body: 'النص مطلوب، وحده الأقصى ٨٠٠٠ حرف.',
+    tags: 'الوسوم طويلة جدًا (٢٠٠ حرف كحد أقصى).',
+    certainty: 'اختر درجة اليقين من القائمة.',
+    source: 'مصدر السجل غير صالح.',
+    supersedes: 'لا يمكن أن يحل هذا السجل محل السجل المختار (ربما استُبدل أو أُلغي).',
+    profile_exists: 'ملف الشركة موجود: اقترح عليه تعديلًا بدل سجل جديد.',
+    profile_fixed: 'ملف الشركة لا يُلغى: اقترح عليه نسخة جديدة.',
+    approver_only: 'هذا الإجراء للمعتمدين فقط.',
+    not_pending: 'هذه النسخة ليست بانتظار الاعتماد (ربما اعتُمدت أو رُفضت للتو).',
+    older: 'توجد نسخة أحدث معتمدة؛ لا تُعتمد نسخة أقدم منها.',
+    retired: 'هذا السجل مستبدَل أو ملغى؛ لا يُعدّل.',
+    already_mirrored: 'بدأ نسخ هذا السجل إلى GitHub، فلا يمكن إبقاؤه في مساحة العمل فقط. يمكن إلغاؤه.',
+    mirrored_keep: 'نُسخ هذا السجل إلى GitHub فلا يُحذف؛ يمكن إلغاؤه فيبقى للتاريخ.',
+    has_memory: 'لهذا المشروع سجلات في ذاكرة الشركة، فلا يُحذف.',
+    sync_busy: 'تجري مزامنة الآن. حاول بعد دقيقة.',
+    github_off: 'الربط مع GitHub غير مضبوط بعد.',
+    storage: 'اختيار الحفظ غير صالح.',
     network: 'تعذر الاتصال. تحقق من الإنترنت ثم أعد المحاولة.',
     // voice messages
     voice_unsupported: 'هذا المتصفح لا يدعم تسجيل الصوت. حدّث المتصفح أو جرّب متصفحًا آخر.',
@@ -215,6 +236,9 @@
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if (hash === 'ai') { navState('ai'); return showAi(); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
+    if (hash === 'memory' || hash === 'memory/retired') { navState('memory'); return showMemory(hash === 'memory' ? 'list' : 'retired'); }
+    if (hash === 'memory/queue') { navState('memory'); return showMemoryQueue(); }
+    if ((m = hash.match(/^memory\/r\/([0-9A-Z]{26})$/))) { navState('memory'); return showMemoryRecord(m[1]); }
     if (hash === 'trash') { navState(null); return showTrash(); }
     navState('home');
     return showHome();
@@ -245,7 +269,7 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'files' || sec === 'tasks' || sec === 'agenda';
+    var inMore = sec === 'files' || sec === 'tasks' || sec === 'agenda' || sec === 'memory';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
   /** The unread badge on Conversations (and on «المزيد» never: it is not in it). */
@@ -271,6 +295,7 @@
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
       h('a', { href: '#/agenda', onclick: function () { dlg.close('link'); } }, icon('calendar'), 'الأجندة'),
+      h('a', { href: '#/memory', onclick: function () { dlg.close('link'); } }, icon('book'), 'ذاكرة الشركة'),
       h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,
       ME.admin ? h('a', { href: API + 'export', download: '', onclick: function () { dlg.close('link'); } }, icon('download'), 'تصدير البيانات (JSON)') : null,
@@ -341,6 +366,7 @@
           h('a', { class: 'stat', href: '#/tasks' }, h('b', null, NUM.format(d.tasks.length)), h('span', null, 'المهام المفتوحة')),
           h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, NUM.format(d.unread_total)), h('span', null, 'غير المقروءة'))),
         homeAgenda(d.agenda),
+        homeMemory(d.memory),
         mahaBox,
         sectionTitle('محادثات غير مقروءة', null, { href: '#/chats', label: 'كل المحادثات' }),
         unread.length ? h('ul', { class: 'list' }, unread.map(function (c) {
@@ -1462,9 +1488,11 @@
         var li = h('li', null,
           h('p', { class: 'saved-meta' }, person(m.author) + ' · ' + dayLabel(m.created_at) + ' ' + clock(m.created_at)),
           isVoice(m) ? voiceBox(m) : h('p', { class: 'text', dir: 'auto' }, m.text),
-          h('button', { class: 'link', type: 'button', onclick: function () {
-            toggleStar(m).then(function (item) { if (item) li.remove(); });
-          } }, 'إلغاء الحفظ'));
+          h('div', { class: 'saved-acts' },
+            isVoice(m) ? null : h('button', { class: 'link', type: 'button', onclick: function () { dlg.close('link'); setTimeout(function () { memFromMessage(c, m); }, 0); } }, 'حفظ في ذاكرة الشركة'),
+            h('button', { class: 'link', type: 'button', onclick: function () {
+              toggleStar(m).then(function (item) { if (item) li.remove(); });
+            } }, 'إلغاء الحفظ')));
         return li;
       })));
     }, function (e) { clear(body); add(body, h('p', { class: 'err-msg' }, errText(e))); });
@@ -2309,6 +2337,376 @@
     var u = ev.data && ev.data.open;
     if (typeof u === 'string' && /^#\/agenda/.test(u)) location.hash = u;
   });
+
+  // ---------------------------------------------------------------- corporate memory (V2 Phase 4)
+  // #/memory (approved records), #/memory/queue (approvals and my drafts), #/memory/r/<uid> (one record).
+  // Every member reads and proposes; approvers (MEMORY_APPROVER_EMAILS on the server) approve, reject,
+  // retire and save straight as approved. Approved records go to the private GitHub repository unless
+  // kept in the workspace only. Nothing here is AI: Maha only reads approved records (Phase 5).
+  var MEM = { scope: '', type: '', q: '' };
+  var CERT_HINT = 'درجة اليقين تصف المحتوى نفسه: هل هو حقيقة مؤكدة أم قرار أم اقتراح…';
+  var GITHUB_WARN = 'يُنسخ السجل المعتمد إلى مستودع GitHub الخاص بالشركة. يحتفظ GitHub بكل نسخة سابقة من الملف حتى بعد حذفه، فلا تكتب فيه معلومات شخصية أو ما قد يلزم حذفه لاحقًا: اختر لهذه «في مساحة العمل فقط».';
+  function memMeta() { return ME.memory || { company_types: [], project_types: [], certainty: [], approver: false, mirror: null }; }
+  function memTypeLabel(scope, key) {
+    var list = scope === 'project' ? memMeta().project_types : memMeta().company_types;
+    var t = list.filter(function (x) { return x.key === key; })[0];
+    return t ? t.label : key;
+  }
+  function certLabel(key) { var c = memMeta().certainty.filter(function (x) { return x.key === key; })[0]; return c ? c.label : key; }
+  var SYNC_LABEL = { queued: 'بانتظار المزامنة', failed: 'فشلت المزامنة', blocked: 'محجوب: يحتاج مراجعة', drift: 'تعديل خارج مساحة العمل' };
+  var VSTATUS = { draft: 'مسودة', pending: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض' };
+  function memRowMeta(r) {
+    return [memTypeLabel(r.scope, r.type), r.scope === 'project' ? (r.project || 'مشروع') : 'الشركة', certLabel(r.certainty), date(r.updated_at || r.created_at)].join(' · ');
+  }
+  function memTags(r) {
+    var out = [];
+    if (r.status === 'superseded') out.push(h('span', { class: 'tag' }, 'مستبدَل'));
+    if (r.status === 'obsolete') out.push(h('span', { class: 'tag' }, 'ملغى'));
+    if (r.pending) out.push(h('span', { class: 'tag' }, 'تعديل بانتظار الاعتماد'));
+    if (r.storage === 'workspace') out.push(h('span', { class: 'tag' }, 'في مساحة العمل فقط'));
+    if (r.sync_state && SYNC_LABEL[r.sync_state]) out.push(h('span', { class: 'tag warn' }, SYNC_LABEL[r.sync_state]));
+    return out.length ? h('span', { class: 'mem-tags' }, out) : null;
+  }
+  function memTabs(cur, pending) {
+    var tab = function (href, key, label, extra) { return h('a', { href: href, 'aria-current': cur === key ? 'page' : null }, label, extra || null); };
+    return h('nav', { class: 'tabs tabs-3', 'aria-label': 'أقسام الذاكرة' },
+      tab('#/memory', 'list', 'المعتمدة'),
+      tab('#/memory/queue', 'queue', 'بانتظار الاعتماد', pending ? h('span', { class: 'count-pill' }, NUM.format(pending)) : null),
+      tab('#/memory/retired', 'retired', 'السابقة'));
+  }
+
+  function showMemory(which) {
+    loadingView(4);
+    var qs = [];
+    if (which === 'retired') qs.push('status=retired');
+    if (MEM.scope === 'company') qs.push('scope=company');
+    else if (MEM.scope) qs.push('scope=project', 'project_id=' + encodeURIComponent(MEM.scope));
+    if (MEM.type) qs.push('type=' + encodeURIComponent(MEM.type));
+    if (MEM.q) qs.push('q=' + encodeURIComponent(MEM.q));
+    Promise.all([api('GET', 'memory' + (qs.length ? '?' + qs.join('&') : '')), projectList(), api('GET', 'memory/queue')]).then(live(function (res) {
+      var records = res[0].records, projects = res[1], queue = res[2];
+      var scopeSel = h('select', { class: 'view-pick', 'aria-label': 'النطاق', onchange: function () { MEM.scope = scopeSel.value; MEM.type = ''; showMemory(which); } },
+        h('option', { value: '' }, 'الشركة والمشاريع'), h('option', { value: 'company', selected: MEM.scope === 'company' ? true : null }, 'الشركة فقط'),
+        projects.map(function (p) { return h('option', { value: String(p.id), selected: MEM.scope === String(p.id) ? true : null }, p.name); }));
+      var types = MEM.scope === 'company' ? memMeta().company_types : MEM.scope ? memMeta().project_types : memMeta().company_types.concat(memMeta().project_types);
+      var typeSel = h('select', { class: 'view-pick', 'aria-label': 'النوع', onchange: function () { MEM.type = typeSel.value; showMemory(which); } },
+        h('option', { value: '' }, 'كل الأنواع'), types.map(function (t) { return h('option', { value: t.key, selected: MEM.type === t.key ? true : null }, t.label); }));
+      var q = h('input', { type: 'search', name: 'q', value: MEM.q, placeholder: 'ابحث في العناوين والنصوص والوسوم', 'aria-label': 'بحث في الذاكرة', enterkeyhint: 'search', autocomplete: 'off' });
+      render([
+        h('div', { class: 'page-head with-action' }, h('div', null, h('h1', null, 'ذاكرة الشركة'),
+          h('p', { class: 'page-sub' }, 'المعرفة المعتمدة للشركة ومشاريعها: يكتبها الموظفون ويعتمدها المعتمدون، ولا يعتمد الذكاء الاصطناعي شيئًا.')),
+          h('button', { class: 'btn', type: 'button', onclick: function () { memForm(null, { projects: projects }); } }, icon('plus'), 'إضافة معرفة')),
+        memTabs(which === 'retired' ? 'retired' : 'list', queue.pending.length),
+        h('form', { class: 'search', role: 'search', onsubmit: function (e) { e.preventDefault(); MEM.q = q.value.trim(); showMemory(which); } }, icon('search'), q),
+        h('div', { class: 'ag-filters' }, scopeSel, typeSel),
+        records.length ? h('ul', { class: 'list' }, records.map(function (r) {
+          return rowLink('#/memory/r/' + r.uid, icon('book', 'proj-ic'), r.title, memRowMeta(r), memTags(r));
+        })) : h('p', { class: 'empty' }, MEM.q || MEM.type || MEM.scope ? 'لا سجلات تطابق هذا البحث.'
+          : which === 'retired' ? 'لا سجلات سابقة (مستبدلة أو ملغاة).' : 'لا توجد معرفة معتمدة بعد. أضف أول سجل: سياسة أو قرار أو درس مستفاد.'),
+      ]);
+    }), live(failView));
+  }
+
+  function showMemoryQueue() {
+    loadingView(3);
+    var approver = memMeta().approver;
+    Promise.all([api('GET', 'memory/queue'), approver ? api('GET', 'memory/status') : Promise.resolve(null)]).then(live(function (res) {
+      var d = res[0], st = res[1];
+      var row = function (v, mine) {
+        var li = h('li', { class: 'mem-q' },
+          h('a', { class: 'main', href: '#/memory/r/' + v.uid }, icon('book', 'proj-ic'),
+            h('span', { class: 'txt' }, h('span', { class: 'name' }, v.title),
+              h('span', { class: 'meta' }, [memTypeLabel(v.scope, v.type), v.scope === 'project' ? (v.project || 'مشروع') : 'الشركة',
+                (v.current_version ? 'تعديل (نسخة ' + NUM.format(v.version) + ')' : 'سجل جديد'), person(v.author), date(v.created_at)].join(' · '))),
+            mine ? h('span', { class: 'tag' }, VSTATUS[v.status]) : null, icon('chev')));
+        return li;
+      };
+      var status = st ? h('section', { class: 'card mem-sync' },
+        h('h2', null, 'النسخ إلى GitHub'),
+        h('p', null, st.mirror ? 'المستودع: ' : 'لم يُضبط الربط مع GitHub بعد: السجلات المعتمدة تنتظر حتى يُضبط.', st.mirror ? h('bdi', { dir: 'ltr' }, st.mirror) : null),
+        h('p', { class: 'meta' }, ['synced', 'queued', 'failed', 'blocked', 'drift'].filter(function (k) { return st.counts[k]; }).map(function (k) {
+          return (k === 'synced' ? 'منسوخ' : SYNC_LABEL[k]) + ': ' + NUM.format(st.counts[k]);
+        }).join(' · ') || 'لا سجلات منسوخة بعد.'),
+        st.mirror ? h('button', { class: 'btn light small', type: 'button', onclick: function (e) {
+          e.target.disabled = true;
+          api('POST', 'memory/sync', {}).then(function (r) {
+            toast(r.pushed ? 'نُسخ ' + NUM.format(r.pushed) + ' إلى GitHub.' : 'لا جديد للنسخ.');
+            showMemoryQueue();
+          }, function (err) { e.target.disabled = false; oops(err); });
+        } }, 'مزامنة الآن') : null) : null;
+      render([
+        pageHead('ذاكرة الشركة'),
+        memTabs('queue', d.pending.length),
+        status,
+        sectionTitle('بانتظار الاعتماد', d.pending.length),
+        d.pending.length ? h('ul', { class: 'list' }, d.pending.map(function (v) { return row(v, false); }))
+          : h('p', { class: 'empty-inline' }, 'لا شيء بانتظار الاعتماد.'),
+        approver ? null : h('p', { class: 'field-hint' }, 'يعتمد السجلات المعتمدون الذين حددتهم الإدارة. تبقى النسخة المعتمدة السابقة سارية حتى يُعتمد التعديل.'),
+        d.mine.length ? sectionTitle('مسوداتي والمرفوضة', d.mine.length) : null,
+        d.mine.length ? h('ul', { class: 'list' }, d.mine.map(function (v) { return row(v, true); })) : null,
+      ]);
+    }), live(failView));
+  }
+
+  function showMemoryRecord(uid) {
+    loadingView(3);
+    Promise.all([api('GET', 'memory/' + uid), projectList()]).then(live(function (res) {
+      drawMemoryRecord(res[0], res[1]);
+    }), live(failView));
+  }
+  function drawMemoryRecord(d, projects) {
+    var r = d.record, approver = memMeta().approver;
+    var cur = d.versions.filter(function (v) { return v.version === r.current_version; })[0];
+    var shown = cur || d.versions[d.versions.length - 1];
+    var waiting = d.versions.filter(function (v) { return v.status === 'pending' || v.status === 'draft'; });
+    var src = d.source || { kind: 'manual', kept: true };
+    var srcText = src.kind === 'chat' ? (src.kept ? h('a', { href: '#/f/' + src.project_id + '/chat' }, 'من رسالة محفوظة في محادثة المشروع') : 'من رسالة في محادثة — المصدر لم يعد محفوظًا')
+      : src.kind === 'file' ? (src.kept ? 'من الملف: ' + src.name : 'من ملف — المصدر لم يعد محفوظًا')
+      : src.kind === 'event' ? (src.kept ? 'من موعد في الأجندة: ' + src.title : 'من موعد — المصدر لم يعد محفوظًا')
+      : src.kind === 'ai' ? 'اقتراح من ست مها (مساعد ذكي)، راجعه شخص' : 'كتابة مباشرة';
+    var banner = r.status === 'superseded' ? h('p', { class: 'banner' }, 'هذا السجل مستبدَل ويبقى للتاريخ فقط. ', h('a', { href: '#/memory/r/' + r.superseded_by }, 'افتح السجل الجديد'))
+      : r.status === 'obsolete' ? h('p', { class: 'banner' }, 'هذا السجل ملغى ولم يعد ساريًا. يبقى للتاريخ فقط.')
+      : !cur ? h('p', { class: 'banner' }, 'هذا السجل لم يُعتمد بعد، فلا يُعتمد عليه في الإجابات.') : null;
+    var actions = [];
+    if (r.status === 'active') actions.push(h('button', { class: 'btn light', type: 'button', onclick: function () { memForm(r, { projects: projects, from: shown }); } }, icon('edit'), cur ? 'اقتراح تعديل' : 'تعديل'));
+    if (approver && r.status === 'active' && cur && r.type !== 'profile') actions.push(h('button', { class: 'btn light', type: 'button', onclick: function () {
+      confirmSheet('إلغاء السجل', r.storage === 'github' ? 'يصبح السجل ملغى ويبقى للتاريخ، ويُحدَّث ملفه في GitHub ليقول ذلك. لا يمكن حذف سجل نُسخ إلى GitHub.' : 'يصبح السجل ملغى ويبقى للتاريخ.', 'إلغاء السجل').then(function (ok) {
+        if (ok) api('POST', 'memory/' + r.uid + '/obsolete', {}).then(function () { toast('أُلغي السجل.'); showMemoryRecord(r.uid); }, oops);
+      });
+    } }, 'إلغاء السجل'));
+    var needsSync = approver && r.storage === 'github' && cur && (['failed', 'blocked', 'drift'].indexOf(r.sync_state) >= 0 || (r.sync_state === 'queued' && r.sync_attempts > 0));
+    if (needsSync) actions.push(h('button', { class: 'btn light', type: 'button', onclick: function () { memResync(r); } },
+      r.sync_state === 'drift' ? 'إعادة نسخة مساحة العمل إلى GitHub' : 'إعادة المزامنة'));
+    var canDelete = (approver && r.storage === 'workspace' && !r.synced_at) || (!cur && !r.synced_at && (approver || r.original_author === ME.email));
+    if (canDelete) actions.push(h('button', { class: 'btn light danger-text', type: 'button', onclick: function () {
+      confirmSheet('حذف نهائي', 'يُحذف السجل وكل نسخه نهائيًا من مساحة العمل. لا يمكن التراجع.', 'حذف نهائي').then(function (ok) {
+        if (ok) api('DELETE', 'memory/' + r.uid).then(function () { toast('حُذف السجل.'); go('#/memory'); }, oops);
+      });
+    } }, icon('trash'), 'حذف نهائي'));
+    if (approver && ((r.storage === 'github' && !r.synced_at && ['none', 'blocked'].indexOf(r.sync_state) >= 0) || (r.storage === 'workspace' && r.status === 'active'))) {
+      actions.push(h('button', { class: 'btn light', type: 'button', onclick: function () { memStorage(r); } }, r.storage === 'github' ? 'إبقاؤه في مساحة العمل فقط' : 'نسخه إلى GitHub'));
+    }
+    render([
+      h('p', { class: 'crumbs' }, h('a', { href: '#/memory' }, 'ذاكرة الشركة')),
+      pageHead(shown.title, [memTypeLabel(r.scope, shown.type), r.scope === 'project' ? (r.project || 'مشروع') : 'الشركة', certLabel(shown.certainty)].join(' · ')),
+      banner,
+      approver && r.sync_state === 'drift' ? h('p', { class: 'banner' }, 'عُدّل ملف هذا السجل في GitHub مباشرة (أو حُذف). لا يُستورد التعديل: راجعه في GitHub يدويًا، أو أعد نسخة مساحة العمل.') : null,
+      approver && r.sync_state === 'blocked' ? h('p', { class: 'banner' }, 'النسخ محجوب: وُجد في النص ما يشبه معلومات حساسة. عدّل السجل، أو أكّد النسخ.') : null,
+      approver && r.sync_state === 'failed' ? h('p', { class: 'banner' }, 'تعذر النسخ إلى GitHub بعد عدة محاولات (' + (r.sync_error || '') + ').') : null,
+      h('article', { class: 'card mem-body' },
+        h('div', { class: 'mem-text', dir: 'auto' }, shown.body),
+        shown.tags ? h('p', { class: 'mem-tags' }, shown.tags.split(',').map(function (t) { return h('span', { class: 'tag' }, t.trim()); })) : null),
+      h('dl', { class: 'mem-facts' },
+        h('dt', null, 'المصدر'), h('dd', null, srcText),
+        h('dt', null, 'كتبه أولًا'), h('dd', null, h('bdi', null, person(r.original_author)), ' · ', date(r.created_at)),
+        cur ? h('dt', null, 'اعتمده') : null, cur ? h('dd', null, h('bdi', null, person(cur.decided_by)), ' · ', date(cur.decided_at)) : null,
+        h('dt', null, 'الحفظ'), h('dd', null, r.storage === 'github' ? 'يُنسخ إلى مستودع GitHub الخاص بعد الاعتماد' : 'في مساحة العمل فقط (يمكن حذفه نهائيًا)'),
+        r.supersedes ? h('dt', null, 'يحل محل') : null, r.supersedes ? h('dd', null, h('a', { href: '#/memory/r/' + r.supersedes }, 'السجل السابق')) : null,
+        approver && r.path && memMeta().mirror ? h('dt', null, 'في GitHub') : null,
+        approver && r.path && memMeta().mirror ? h('dd', null, r.synced_at ? h('a', { href: 'https://github.com/' + memMeta().mirror + '/blob/main/' + r.path, target: '_blank', rel: 'noopener', dir: 'ltr' }, r.path) : h('bdi', { dir: 'ltr' }, r.path), r.synced_at ? '' : ' (لم يُنسخ بعد)') : null),
+      actions.length ? h('div', { class: 'mem-actions' }, actions) : null,
+      waiting.length ? sectionTitle('بانتظار الاعتماد', waiting.length) : null,
+      waiting.length ? h('div', null, waiting.map(function (v) { return memWaitingCard(r, v, cur); })) : null,
+      sectionTitle('سجل النسخ', d.versions.length),
+      h('ul', { class: 'list mem-versions' }, d.versions.map(function (v) {
+        return h('li', null, h('div', { class: 'main' }, h('span', { class: 'txt' },
+          h('span', { class: 'name' }, 'نسخة ' + NUM.format(v.version) + ': ' + v.title),
+          h('span', { class: 'meta' }, [VSTATUS[v.status] + (v.version === r.current_version ? ' (السارية)' : ''), person(v.author), date(v.created_at), v.decision_note || ''].filter(Boolean).join(' · ')))));
+      })),
+    ]);
+  }
+  function memWaitingCard(r, v, cur) {
+    var approver = memMeta().approver, mine = v.author === ME.email;
+    var btns = [];
+    if (approver && (v.status === 'pending' || mine)) {
+      btns.push(h('button', { class: 'btn small', type: 'button', onclick: function () { memApprove(r, v); } }, 'اعتماد'));
+      btns.push(h('button', { class: 'btn light small', type: 'button', onclick: function () {
+        var note = h('textarea', { name: 'note', maxlength: '300', rows: '3' });
+        sheet({ title: 'رفض النسخة', body: [h('label', null, 'سبب الرفض (اختياري، يراه الكاتب)', note)],
+          actions: [{ label: 'رفض', cls: 'danger', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] }).then(function (x) {
+          if (x !== 'ok') return;
+          api('POST', 'memory/' + r.uid + '/versions/' + v.version + '/reject', { note: note.value.trim() }).then(function () { toast('رُفضت النسخة.'); showMemoryRecord(r.uid); }, oops);
+        });
+      } }, 'رفض'));
+    }
+    if (v.status === 'draft' && mine) btns.push(h('button', { class: 'btn light small', type: 'button', onclick: function () {
+      api('POST', 'memory/' + r.uid + '/versions/' + v.version + '/submit', {}).then(function () { toast('أُرسلت للاعتماد.'); showMemoryRecord(r.uid); }, oops);
+    } }, 'إرسال للاعتماد'));
+    return h('section', { class: 'card mem-wait' },
+      h('p', { class: 'meta' }, 'نسخة ' + NUM.format(v.version) + ' · ' + VSTATUS[v.status] + ' · ', h('bdi', null, person(v.author)), ' · ' + date(v.created_at)),
+      h('h3', null, v.title),
+      cur && cur.title !== v.title ? h('p', { class: 'field-hint' }, 'العنوان المعتمد حاليًا: ' + cur.title) : null,
+      h('div', { class: 'mem-text', dir: 'auto' }, v.body),
+      h('p', { class: 'meta' }, certLabel(v.certainty) + (v.tags ? ' · ' + v.tags : '')),
+      btns.length ? h('div', { class: 'mem-actions' }, btns) : null);
+  }
+
+  /** Approval, with the GitHub warning and the content scan's confirmation when it finds something. */
+  function memApprove(r, v, confirmScan) {
+    var go2 = function () {
+      api('POST', 'memory/' + r.uid + '/versions/' + v.version + '/approve', confirmScan ? { confirm_scan: true } : {}).then(function (res) {
+        toast(res.sync === 'queued' ? 'اعتُمد، ويُنسخ إلى GitHub خلال لحظات.' : 'اعتُمد.');
+        showMemoryRecord(r.uid);
+      }, function (err) {
+        if (err.code === 'scan') return memScanSheet(err.data.found).then(function (ok) { if (ok) memApprove(r, v, true); });
+        oops(err);
+      });
+    };
+    if (r.storage !== 'github' || confirmScan) return go2();
+    sheet({ title: 'اعتماد النسخة', body: [h('p', null, 'تصبح هذه النسخة هي السارية في الإجابات.'), h('p', { class: 'sheet-note' }, GITHUB_WARN)],
+      actions: [{ label: 'اعتماد ونسخ إلى GitHub', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] })
+      .then(function (x) { if (x === 'ok') go2(); });
+  }
+  function memScanSheet(found) {
+    return sheet({ title: 'معلومات قد تكون حساسة', body: [
+      h('p', null, 'وُجد في النص: ' + found.map(function (f) { return f.label; }).join('، ') + '.'),
+      h('p', { class: 'sheet-note' }, 'لا تُنسخ إلى GitHub أرقام الهواتف ولا عناوين البريد ولا كلمات السر إلا إذا أكدت أن ذلك مقصود. الأفضل تعديل السجل لإزالتها، أو حفظه «في مساحة العمل فقط».'),
+    ], actions: [{ label: 'أؤكد: انسخه كما هو', cls: 'danger', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] })
+      .then(function (x) { return x === 'ok'; });
+  }
+  function memResync(r) {
+    api('POST', 'memory/' + r.uid + '/resync', {}).then(function () { toast('سيُعاد النسخ خلال لحظات.'); showMemoryRecord(r.uid); }, function (err) {
+      if (err.code === 'scan') return memScanSheet(err.data.found).then(function (ok) {
+        if (ok) api('POST', 'memory/' + r.uid + '/resync', { confirm_scan: true }).then(function () { toast('سيُعاد النسخ خلال لحظات.'); showMemoryRecord(r.uid); }, oops);
+      });
+      oops(err);
+    });
+  }
+  function memStorage(r) {
+    var to = r.storage === 'github' ? 'workspace' : 'github';
+    var text = to === 'github' ? GITHUB_WARN : 'يبقى السجل في مساحة العمل فقط، ولا يُنسخ إلى GitHub. يمكن حذفه نهائيًا لاحقًا.';
+    sheet({ title: to === 'github' ? 'نسخه إلى GitHub' : 'إبقاؤه في مساحة العمل فقط', body: [h('p', null, text)],
+      actions: [{ label: 'تأكيد', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] }).then(function (x) {
+      if (x === 'ok') api('PATCH', 'memory/' + r.uid, { storage: to }).then(function () { toast('حُفظ.'); showMemoryRecord(r.uid); }, oops);
+    });
+  }
+
+  /**
+   * New record (rec null) or a new version of rec. opts: { projects, from (version to start from),
+   * preset: { scope, project_id, body, source_ref }, draft (the typed form, after an error) }.
+   */
+  function memForm(rec, opts) {
+    opts = opts || {};
+    var meta = memMeta(), approver = meta.approver;
+    var p = opts.preset || {};
+    var v = opts.draft || (rec ? { scope: rec.scope, project_id: rec.project_id ? String(rec.project_id) : '', type: opts.from.type, title: opts.from.title, body: opts.from.body,
+        tags: opts.from.tags || '', certainty: opts.from.certainty, storage: rec.storage, direct: approver }
+      : { scope: p.scope || (MEM.scope && MEM.scope !== 'company' ? 'project' : 'company'), project_id: p.project_id ? String(p.project_id) : (MEM.scope && MEM.scope !== 'company' ? MEM.scope : ''),
+        type: '', title: '', body: p.body || '', tags: '', certainty: 'confirmed', storage: 'github', direct: approver });
+    var scope = h('select', { name: 'scope', disabled: rec ? true : null }, h('option', { value: 'company', selected: v.scope === 'company' ? true : null }, 'معرفة عامة للشركة'),
+      h('option', { value: 'project', selected: v.scope === 'project' ? true : null }, 'خاصة بمشروع'));
+    var proj = h('select', { name: 'project', disabled: rec ? true : null }, (opts.projects || []).map(function (x) { return h('option', { value: String(x.id), selected: v.project_id === String(x.id) ? true : null }, x.name); }));
+    var projBox = h('label', null, 'المشروع', proj);
+    var type = h('select', { name: 'type' });
+    var title = h('input', { type: 'text', name: 'title', maxlength: '150', required: true, autocomplete: 'off', value: v.title });
+    var body = h('textarea', { name: 'body', maxlength: '8000', rows: '7', required: true });
+    body.value = v.body;
+    var tags = h('input', { type: 'text', name: 'tags', maxlength: '200', autocomplete: 'off', value: v.tags, placeholder: 'مثال: تبريد، صيانة' });
+    var cert = h('select', { name: 'certainty' }, meta.certainty.map(function (c) { return h('option', { value: c.key, selected: v.certainty === c.key ? true : null }, c.label); }));
+    var gh = h('input', { type: 'radio', name: 'storage', value: 'github', checked: v.storage !== 'workspace' ? true : null, disabled: rec ? true : null });
+    var ws = h('input', { type: 'radio', name: 'storage', value: 'workspace', checked: v.storage === 'workspace' ? true : null, disabled: rec ? true : null });
+    var direct = approver ? h('input', { type: 'checkbox', name: 'direct', checked: v.direct ? true : null }) : null;
+    function fill() {
+      var list = scope.value === 'project' ? meta.project_types : meta.company_types;
+      var keep = type.value || v.type;
+      clear(type);
+      add(type, list.filter(function (t) { return t.key !== 'profile' || !rec || rec.type === 'profile'; }).map(function (t) { return h('option', { value: t.key }, t.label); }));
+      if (list.some(function (t) { return t.key === keep; })) type.value = keep;
+      projBox.hidden = scope.value !== 'project';
+    }
+    scope.addEventListener('change', fill);
+    fill();
+    if (rec && rec.type === 'profile') type.disabled = true;
+    function read() {
+      return { scope: scope.value, project_id: proj.value, type: type.value, title: title.value.trim(), body: body.value.trim(), tags: tags.value.trim(), certainty: cert.value,
+        storage: ws.checked ? 'workspace' : 'github', direct: !!(direct && direct.checked) };
+    }
+    if (!(opts.projects || []).length && !rec) scope.querySelector('option[value=project]').disabled = true;
+    sheet({ title: rec ? (rec.current_version ? 'اقتراح تعديل' : 'تعديل السجل') : 'إضافة معرفة', body: [
+      h('label', null, 'النطاق', scope), projBox,
+      h('label', null, 'النوع', type),
+      h('label', null, 'العنوان', title),
+      h('label', null, 'النص', body),
+      h('p', { class: 'field-hint' }, 'اكتب المعلومة كما ينبغي أن تُفهم بعد سنوات: من، ماذا، متى، ولماذا. لا تلصق محادثات كاملة.'),
+      h('label', null, 'وسوم (اختياري، تفصلها فواصل)', tags),
+      h('label', null, 'درجة اليقين', cert), h('p', { class: 'field-hint' }, CERT_HINT),
+      h('fieldset', { class: 'mem-storage' }, h('legend', null, 'الحفظ'),
+        h('label', { class: 'check-row' }, gh, h('span', null, 'يُنسخ إلى مستودع GitHub الخاص بعد الاعتماد (الافتراضي)')),
+        h('label', { class: 'check-row' }, ws, h('span', null, 'في مساحة العمل فقط: لمعلومات شخصية أو ما قد يلزم حذفه نهائيًا'))),
+      rec ? null : h('p', { class: 'sheet-note' }, GITHUB_WARN),
+      direct ? h('label', { class: 'check-row' }, direct, h('span', null, 'اعتماد مباشر (أنت من المعتمدين)')) : h('p', { class: 'field-hint' }, 'يُرسل للاعتماد. يعتمده أحد المعتمدين قبل أن يُعتمد عليه.'),
+    ], actions: [{ label: rec ? 'حفظ النسخة' : 'حفظ', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: 'cancel' }] })
+      .then(function (res) {
+        if (res !== 'ok') return;
+        var x = read();
+        if (!x.title || !x.body) { toast(ERR.mem_fields, true); return memForm(rec, assign(opts, { draft: x })); }
+        if (rec) return memSave(rec, x, opts, null);
+        // similar records first, so the author can choose «new», «new version of …» or «supersede …»
+        api('GET', 'memory/similar?q=' + encodeURIComponent(x.title + ' ' + x.body.slice(0, 200))).then(function (s) {
+          if (!s.records.length) return memSave(null, x, opts, null);
+          memChoose(s.records, x, opts);
+        }, function () { memSave(null, x, opts, null); });
+      });
+  }
+  function assign(a, b) { var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; }); Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
+  function memChoose(list, x, opts) {
+    var choice = 'new';
+    var radios = [h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 'new', checked: true }), h('span', null, 'سجل جديد مستقل'))];
+    list.forEach(function (r) {
+      radios.push(h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 'v:' + r.uid }), h('span', null, 'نسخة جديدة من: ', h('b', null, r.title))));
+      if (r.type !== 'profile') radios.push(h('label', { class: 'check-row' }, h('input', { type: 'radio', name: 'pick', value: 's:' + r.uid }), h('span', null, 'يحل محل: ', h('b', null, r.title), ' (يصبح القديم مستبدَلًا عند الاعتماد)')));
+    });
+    sheet({ title: 'سجلات مشابهة', body: [h('p', null, 'وُجدت سجلات معتمدة تشبه ما كتبت. ماذا تريد؟'), h('fieldset', { class: 'mem-pick' }, radios)],
+      actions: [{ label: 'متابعة', value: 'ok' }, { label: 'رجوع إلى النص', cls: 'light', value: 'back' }] }).then(function (res) {
+      if (res === 'back') return memForm(null, assign(opts, { draft: x }));
+      if (res !== 'ok') return;
+      var sel = dlg.querySelector('input[name=pick]:checked');
+      choice = sel ? sel.value : 'new';
+      if (choice.indexOf('v:') === 0) return memSave({ uid: choice.slice(2), storage: 'github' }, x, opts, null);
+      memSave(null, x, opts, choice.indexOf('s:') === 0 ? choice.slice(2) : null);
+    });
+  }
+  function memSave(rec, x, opts, supersedes, confirmScan) {
+    var p = opts.preset || {};
+    var b = { title: x.title, body: x.body, tags: x.tags, certainty: x.certainty, approve: x.direct || undefined, confirm_scan: confirmScan || undefined };
+    if (!rec || rec.scope) b.type = x.type; // a new version of a record picked from «similar» keeps its own type
+    if (!rec) {
+      b.scope = x.scope; b.storage = x.storage;
+      if (x.scope === 'project') b.project_id = +x.project_id;
+      if (supersedes) b.supersedes = supersedes;
+      if (p.source_ref) b.source_ref = p.source_ref;
+    }
+    var ask2 = x.direct && x.storage !== 'workspace' && !confirmScan && !opts.warned
+      ? sheet({ title: 'اعتماد مباشر', body: [h('p', { class: 'sheet-note' }, GITHUB_WARN)], actions: [{ label: 'اعتماد ونسخ إلى GitHub', value: 'ok' }, { label: 'تراجع', cls: 'light', value: 'cancel' }] })
+      : Promise.resolve('ok');
+    ask2.then(function (go3) {
+      if (go3 !== 'ok') return memForm(rec && rec.current_version !== undefined ? rec : null, assign(opts, { draft: x }));
+      api('POST', rec ? 'memory/' + rec.uid + '/versions' : 'memory', b).then(function (res) {
+        toast(res.status === 'approved' ? (res.sync === 'queued' ? 'اعتُمد، ويُنسخ إلى GitHub خلال لحظات.' : 'اعتُمد وحُفظ.') : 'أُرسل للاعتماد.');
+        go('#/memory/r/' + res.uid);
+      }, function (err) {
+        if (err.code === 'scan') return memScanSheet(err.data.found).then(function (ok) {
+          if (ok) memSave(rec, x, assign(opts, { warned: true }), supersedes, true);
+          else memForm(rec && rec.current_version !== undefined ? rec : null, assign(opts, { draft: x }));
+        });
+        if (err.code === 'profile_exists' && err.data.uid) { toast(ERR.profile_exists, true); return go('#/memory/r/' + err.data.uid); }
+        toast(errText(err), true);
+        memForm(rec && rec.current_version !== undefined ? rec : null, assign(opts, { draft: x }));
+      });
+    });
+  }
+  /** «حفظ في ذاكرة الشركة» from a saved chat message: a proposal with the message as its source. */
+  function memFromMessage(c, m) {
+    projectList().then(function (projects) {
+      memForm(null, { projects: projects, preset: { scope: 'project', project_id: c.pid, body: m.text || m.transcript || '', source_ref: 'chat:' + m.id + '@' + m.created_at } });
+    }, oops);
+  }
+  function homeMemory(m) {
+    if (!m || !m.approver || !(m.pending || m.attention)) return null;
+    return h('a', { class: 'card mem-home', href: '#/memory/queue' }, icon('book', 'proj-ic'),
+      h('span', null, m.pending ? 'في ذاكرة الشركة ' + (m.pending === 1 ? 'نسخة واحدة بانتظار اعتمادك' : NUM.format(m.pending) + ' نسخ بانتظار اعتمادك') : '',
+        m.attention ? (m.pending ? ' · ' : '') + NUM.format(m.attention) + ' تحتاج مراجعة في النسخ إلى GitHub' : ''), icon('chev'));
+  }
 
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {

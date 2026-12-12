@@ -186,6 +186,51 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     four devices per person (a fifth replaces the oldest). To make the key:
     `node -e "const k=require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'jwk'});process.stdout.write(JSON.stringify(k))" | npx wrangler secret put VAPID_PRIVATE_JWK [--env staging]`.
     Changing the key stops every device until people turn notifications on again.
+- **Corporate memory (Workspace V2 Phase 4, brief D4–D5, D8; migration `0010_workspace_memory.sql`)**:
+  «ذاكرة الشركة» (`#/memory`), `src/api/workspace-memory.js`, `src/lib/memory.js`, `src/lib/memory-sync.js`,
+  `src/lib/github.js`.
+  - **Records and versions:** one record per piece of company or project knowledge (types, certainty,
+    tags); every edit is a new version. Any member proposes; an approver approves, rejects, retires, or
+    saves straight as approved. The approved version keeps answering until a newer one is approved. AI
+    never approves. Approvers are the secret `MEMORY_APPROVER_EMAILS` (comma separated; separate from
+    `WORKSPACE_ADMIN_EMAILS`; empty means nobody can approve). Similar records are offered before saving
+    («new», «new version of…», «supersede…»). A starred chat message can be saved to memory with its source.
+    A project with memory records cannot be deleted.
+  - **Storage:** `github` (default) or `workspace` (D1 only, deletable for real by an approver). A record
+    that has started mirroring cannot go back to `workspace`; it can only be retired, and its file says so.
+  - **Content scan** (title, tags, body): e-mail addresses, phone numbers, password/key/token patterns.
+    A match blocks approval with `github` storage until the approver edits or confirms (audited
+    `scan-confirmed:<kinds>`); the sync re-checks before writing.
+  - **GitHub mirror (one way):** D1 is the authority. Each run takes a lock, reads up to 50 queued
+    records, and writes one commit through the Git Data API (ref → commit → recursive tree → new tree
+    with inline contents → commit → ref move with `force: false`; one retry if the branch moved). Files
+    are compared by git blob id, so a lost answer never writes twice. After a run, mirrored files that
+    differ from what was written are flagged «تعديل خارج مساحة العمل» (never imported). Runs right after
+    an approval (`waitUntil`), from «مزامنة الآن», and every five minutes after the reminders (skipped
+    in a run that sent reminders, to stay inside the Free plan's 50 subrequests). Twelve failed
+    attempts mark a record «فشلت المزامنة» until an approver retries. File layout, front matter and
+    README: brief D5; files carry display names, never e-mail addresses; commit messages carry uids only.
+  - **Settings:** `MEMORY_REPO` (variable, `owner/name`), secrets `GITHUB_APP_ID`,
+    `GITHUB_APP_PRIVATE_KEY`. Without them approved records wait as «بانتظار المزامنة».
+  - **GitHub App (one-time setup, owner's GitHub account):**
+    1. Create two private repositories, `albahrany-company-memory` and `albahrany-company-memory-staging`,
+       each with a first commit on `main` (a README is enough).
+    2. Settings → Developer settings → GitHub Apps → New GitHub App: no webhook, no callback URL;
+       Repository permissions **Contents: Read and write**, **Metadata: Read-only**, nothing else; "Only
+       on this account".
+    3. Install it on **only** those two repositories. Note the App ID.
+    4. Generate a private key (downloads a `.pem`, PKCS#1). Convert it to PKCS#8 and store it without
+       printing it:
+       `node -e "const c=require('crypto');process.stdout.write(c.createPrivateKey(require('fs').readFileSync(process.argv[1])).export({type:'pkcs8',format:'pem'}))" <file.pem> | npx wrangler secret put GITHUB_APP_PRIVATE_KEY [--env staging]`,
+       then `npx wrangler secret put GITHUB_APP_ID [--env staging]`, then delete the `.pem`.
+    5. `MEMORY_REPO` is set in `wrangler.jsonc` (production: `yusurwahab-source/albahrany-company-memory`;
+       staging: `…-staging`).
+    Each sync asks GitHub for an installation token limited to the one repository and to contents.
+  - **Disaster recovery:** `npm run memory:rebuild -- <checkout of the memory repository> > rebuild.sql`
+    writes SQL that restores every record's current approved version (`INSERT OR IGNORE`; earlier versions
+    are in the repository's git history; authors come back as display names). Review, then
+    `npx wrangler d1 execute albahrany-db --remote --file rebuild.sql`. The JSON export includes the
+    memory tables.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo

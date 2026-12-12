@@ -126,6 +126,53 @@ Eight sections, as requested: Home, Projects, Files, Tasks, Conversations, Agend
   - The manifest already holds current paths and needs no change.
   - The export script skips a file that already exists at the same path with the same size, so a re-run after moves leaves stale copies. It is changed to write a fresh dated folder, or to match files by file id.
 
+### D2b. File index and Maha access (Phase 2; Maha's side in Phase 5)
+
+Owner requirement of 2026-12-12: organise every file, and let Maha consider only files a person has
+explicitly approved. Deliberately small: no document management, OCR, ingestion, embeddings or
+extra approval workflow, and no AI call or paid service at upload.
+
+- **Index card** = what `ws_files` already holds (name, folder and so project, `created_at`,
+  `created_by`) plus three columns added by one additive migration:
+  - `category TEXT` (NULL = «غير مصنّف»), one of the fixed keys below, checked on the server;
+  - `description TEXT`, optional, at most 300 characters, plain text;
+  - `ai_ok INTEGER NOT NULL DEFAULT 0`, with `ai_ok_by` / `ai_ok_at`: «ملف معتمد — متاح لست مها».
+- **Categories** (key → Arabic): `quotation` عروض الأسعار, `contract` العقود, `drawing` المخططات
+  الهندسية, `spec` المواصفات الفنية, `boq` جداول الكميات, `invoice` الفواتير, `letter` المراسلات,
+  `report` التقارير, `image` الصور, `catalogue` الكتالوجات, `other` أخرى. One list in
+  `src/lib/file-index.js`, shared with the page.
+- **Suggestion without AI**: `suggestCategory(name)` in the same file: the extension first (images →
+  `image`, DWG/DXF → `drawing`), then Arabic and English keywords in the name, normalised as in D6
+  (عرض سعر / quotation / offer, عقد / contract, مخطط / drawing / layout, مواصفات / spec / datasheet,
+  كميات / BOQ, فاتورة / invoice, كتاب / رسالة / letter, تقرير / report, كتالوج / catalogue /
+  brochure). No match → no suggestion. Unit-tested.
+- **Upload**: unchanged and fast; the file inherits the open folder. A small, collapsed «تصنيف» row
+  on the upload panel sets one category and description for the whole selection (default: each
+  file's own suggestion). The approval box is unticked. Classification is saved with the file row,
+  so it costs no extra request.
+- **Existing files**: stay «غير مصنّف» (no bulk rewrite). The file's menu gains «بطاقة الملف»
+  (category, description, approval) and the selection bar (D2) gains «تصنيف» for many files at
+  once. `PATCH files/:id` and `POST files/index {ids, category?, description?, ai_ok?}` (one D1
+  batch); any member can change them at any time; approval changes are audited.
+- **Unchanged by approval**: search, preview, download, move, copy and trash work the same for every
+  file. A copy starts unapproved (approval is always an explicit act); a move keeps the card.
+  Approval never creates a memory record or a GitHub write (D4/D5 stay separate).
+- **Maha, enforced on the server** (one SQL condition, `ai_ok = 1 AND deleted_at IS NULL`, in every
+  query that feeds a prompt):
+  - From Phase 2, the existing report builders (`workspace-ai.js`, which today send the names of
+    every recent file) send only approved files. Rule-based alerts that need no AI may still count
+    all files (for example "no files yet"), without names.
+  - In Phase 5, retrieval (D6) also searches approved files' cards (name, category, description,
+    path, date, uploader) and returns file ids, which the page turns into links to the original file
+    (`?view=1` or download). Maha's rules say she knows only a file's card, never its contents, and
+    must say so when asked about contents.
+  - **Withdrawing approval** deletes that project's cached project reports and today's cached daily
+    report if its text contains the file name, so the next report is rebuilt without it (the facts
+    hash changes anyway). Past answers to questions are never stored (D7), so nothing else holds it.
+- **Tests**: suggestion rules; the migration default (every existing file unapproved); server
+  filtering (an unapproved file never reaches a prompt, checked with the AI mock); withdrawal clears
+  the cache; batch classification; a copy starts unapproved; e2e on a phone width.
+
 ### D3. Shared agenda (Phase 3)
 
 Table `ws_events` (`INTEGER PRIMARY KEY AUTOINCREMENT`):
@@ -370,6 +417,10 @@ That is about 8–10k input tokens instead of today's 15–30k. Reports keep the
    are measured before and after.
 7. **Delivery**: proceed through all phases autonomously; each independently verified phase may be
    merged and deployed under the owner's authority, subject to repository controls.
+8. **File index and Maha access** (later the same day): every file gets a simple index card
+   (category, optional description); only files marked «ملف معتمد — متاح لست مها» (default off,
+   changeable at any time) may reach Maha, filtered on the server. Design in D2b; built with Phase 2,
+   Maha's search over it in Phase 5.
 
 ## 6. Left to the builder
 

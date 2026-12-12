@@ -22,7 +22,8 @@ created 2026-11-27). They are not part of this website: never bind, change or de
 Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
 `HASH_SALT`, `TURNSTILE_SECRET` (production only), `ACCESS_TEAM_DOMAIN` (`<team>.cloudflareaccess.com`),
 `ACCESS_AUD` (the Access application's AUD tag), `ADMIN_EMAILS` (comma-separated),
-`WORKSPACE_AUD` (AUD tag of the workspace's Access application; set 2026-12-12 in both environments).
+`WORKSPACE_AUD` (AUD tag of the workspace's Access application; set 2026-12-12 in both environments),
+`ANTHROPIC_API_KEY` (the workspace assistant's Claude API key; see "Workspace assistant" below).
 
 ## Live state (went live 2026-12-05)
 
@@ -111,7 +112,58 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   1 MB+ library or an outside service). Each preview is logged as `ws:view` in `audit_log`.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
-  that file (test keys, valid only locally).
+  that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo
+  projects and a local stand-in for the Claude API with fixed sample text, to see the assistant screens.
+
+## Workspace assistant (AI, added 2026-12-12)
+
+An Arabic administrative assistant inside the workspace: menu entry «المساعد الذكي» (`#/ai`) and a fourth
+tab «المساعد» in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,
+records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, limits), migration
+`0004_workspace_ai.sql`, UI in `workspace/ws.js` (section "assistant (AI)"), tests
+`test/integration/workspace-ai.test.mjs` and `test/unit/ai.test.mjs`.
+
+- **Architecture**: the existing Worker calls the Claude Messages API directly with the official SDK
+  (`@anthropic-ai/sdk`). No agent platform, no vector database, no extra service. Model
+  `claude-haiku-5-5` ($0.10 / $0.50 per million input/output tokens, effort `low`); a daily report costs
+  well under one US cent. Change it with the `AI_MODEL` var (for example `claude-sonnet-5-5`).
+- **Features**: (1) shared daily report, made by the cron trigger at 03:00 UTC = 06:00 Baghdad, stored in
+  `ws_ai_reports` and reused by everyone (no new call while the records are unchanged; anyone can make
+  today's report if the schedule has not); (2) project report (checklist, saved messages, file names;
+  cached until the records change); (3) chat summary; (4) alerts by database rules only (no activity for
+  7 days, items open 14+ days, items or saved messages marked as waiting / missing, no checklist, no
+  files; never "overdue", because there are no deadlines); (5) questions («اسأل المساعد»), answers not stored.
+- **What is sent to Anthropic**: project and folder names, checklist text, saved (important) messages,
+  file names and dates, chat counts, and for chat summaries and project questions the chat messages
+  still kept. Never file contents, never e-mail addresses (only the part before "@"). All typed text is
+  wrapped as data with angle brackets replaced, and the rules tell the model it is never an instruction.
+  The model has no tools: it cannot change anything.
+- **Retention**: Anthropic deletes API inputs and outputs within 30 days and does not train on them
+  (commercial terms; privacy.claude.com). In D1: the daily and project reports read no ordinary chat
+  text; a chat summary expires with the earliest ordinary message it read (at most 7 days) unless someone
+  taps «الاحتفاظ بالملخص» (then it is kept like a saved message, and the project cannot be deleted until it
+  is removed). When a saved message is un-saved, the project's stored report and the stored daily reports
+  are deleted (they may quote it) and are made again on request. The cron also deletes expired chat
+  messages and summaries, daily reports after 90 days and usage rows after 400 days.
+- **Spending safeguards** (`wrangler.jsonc` vars): `AI_MONTHLY_BUDGET_USD` (10 in production, 1 on
+  staging) is checked before every call against `ws_ai_usage` (calls stop before the month's spend would
+  pass it; a call that timed out counts at its estimated cost); `AI_USER_DAILY_LIMIT` (40 calls per person
+  per Baghdad day); one call at a time per person (so a burst cannot overrun the limits); locks of 150 s
+  against double taps, released only by the request that took them;
+  `AI_ENABLED` "0" switches the assistant off at once (alerts keep working). Out of credits, busy, refused
+  or no key each show a clear Arabic message. Usage: `npx wrangler d1 execute albahrany-db --remote
+  --command "SELECT month, kind, COUNT(*), SUM(cost_micros)/1e6 usd FROM ws_ai_usage GROUP BY 1, 2"`.
+  Staging has no cron, so it spends only when someone tests it.
+- **The key** (a person must do this; nobody else should handle the key):
+  1. Claim the Max plan's monthly API credits ($100 USD): on claude.ai → Settings → Billing → API credits,
+     link a Claude Console organization (one link per plan; it cannot be changed without support). New
+     subscribers can claim after 7 days. No payment method or auto-reload is needed: when the credits run
+     out, requests stop until the next month (the assistant then shows «نفد رصيد Claude API»).
+  2. In that organization (platform.claude.com) create a workspace "Albahrany workspace" with a monthly
+     spend limit of $10, and an API key in it named `albahrany-workspace-worker`.
+  3. `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key at the prompt (and
+     `--env staging` for staging). Nothing else changes; the assistant is live on the next request.
+  To remove: `npx wrangler secret delete ANTHROPIC_API_KEY` (and revoke the key in the Console).
 
 ## Caching
 

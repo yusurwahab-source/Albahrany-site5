@@ -2,7 +2,8 @@
 // Static pages, styles and images come from the repository (the ASSETS binding). This worker adds:
 //   /api/requests            the public request form (D1 + private R2 bucket)
 //   /admin/, /api/admin/*    the dashboard, only after the Cloudflare Access token is verified here
-//   /workspace/, /api/workspace/*   the staff file workspace (its own Access application, verified here)
+//   /workspace/, /api/workspace/*   the staff file workspace (its own Access application, verified here),
+//                            with its AI assistant (/api/workspace/ai...; daily report on a schedule)
 //   /blog/, /en/blog/, /ku/blog/   articles rendered from D1
 //   /media/*                 article images (public R2 bucket)
 //   /sitemap.xml             static pages + published articles
@@ -14,6 +15,7 @@ import { relatedCacheKey, RELATED_TTL } from './lib/related-cache.js';
 import { createRequest } from './api/requests.js';
 import { handleAdminApi } from './api/admin.js';
 import { handleWorkspaceApi } from './api/workspace.js';
+import { runScheduled } from './api/workspace-ai.js';
 import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
 import { ADMIN_FILES, WORKSPACE_FILES } from './generated/admin-assets.js';
 
@@ -29,6 +31,10 @@ export default {
       console.error('unhandled', e && e.stack);
       return json({ ok: false, error: 'server' }, 500);
     }
+  },
+  // wrangler.jsonc "triggers": once a day (06:00 Baghdad), the workspace assistant's tidy-up and daily report
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runScheduled(env).catch((e) => console.error('scheduled', e && e.stack)));
   },
 };
 

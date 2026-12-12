@@ -112,6 +112,12 @@ async function markMessage(request, env, id, b, user) {
   ]);
   const item = res[2].results[0];
   if (!item) return bad('not_found', 404);
+  if (!b.important && res[1].meta.changes === 1) {
+    // a saved message becomes ordinary again: stored assistant reports may quote it, and must not
+    // keep its text beyond its new 7 days. The project report and the daily reports are made again
+    // on request (summaries an employee chose to keep stay: that was an explicit decision).
+    await env.DB.prepare("DELETE FROM ws_ai_reports WHERE (kind = 'project' AND project_id = ?1) OR kind = 'daily'").bind(item.project_id).run();
+  }
   await env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)')
     .bind(t, user.email, b.important ? 'ws:chat-mark' : 'ws:chat-unmark', 'project:' + item.project_id, item.text.slice(0, 200)).run();
   delete item.project_id;

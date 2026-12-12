@@ -12,6 +12,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["_worker/test/dev-workspace.mjs", ".wrangler/ws-dev-tokens.json"],
       "port": 18999
+    },
+    {
+      "name": "workspace-ai-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["_worker/test/dev-workspace.mjs", ".wrangler/ws-ai-dev-tokens.json", "--mock-ai"],
+      "port": 18998
     }
   ]
 }

@@ -5,6 +5,8 @@
      #/f/<id>      a project or folder: its files
      #/f/<id>/tasks  the project's checklist
      #/f/<id>/chat   the project's chat
+     #/f/<id>/ai     the project's assistant: report, chat summary, questions
+     #/ai          the assistant: daily report, alerts, questions
      #/search/<q>  search results
      #/trash       deleted files (administrator) */
 (function () {
@@ -31,7 +33,21 @@
     short: 'اكتب حرفين على الأقل للبحث.',
     incomplete: 'لم يكتمل رفع الملف. أعد المحاولة.',
     csrf: 'رُفض الطلب. أعد تحميل الصفحة.',
-    has_saved_messages: 'في محادثة المشروع رسائل محفوظة. ألغِ حفظها أولًا.',
+    has_saved_messages: 'في محادثة المشروع رسائل أو ملخصات محفوظة. ألغِ حفظها أولًا.',
+    // assistant
+    ai_not_configured: 'المساعد غير مُفعّل بعد: لم يُضبط مفتاح Claude API. التنبيهات تعمل دونه.',
+    ai_off: 'أوقف المدير المساعد مؤقتًا. التنبيهات تعمل دونه.',
+    budget: 'بلغ استخدام المساعد حد الميزانية الشهرية. يعود في بداية الشهر القادم.',
+    credits: 'نفد رصيد Claude API لهذا الشهر. يعود المساعد عند وصول الرصيد التالي.',
+    ai_limit: 'بلغت الحد اليومي لطلبات المساعد. حاول غدًا.',
+    ai_busy: 'خدمة الذكاء الاصطناعي مشغولة الآن. حاول بعد دقيقة.',
+    ai_user_busy: 'لديك طلب آخر للمساعد قيد التنفيذ. انتظر حتى ينتهي ثم حاول.',
+    ai_unavailable: 'تعذر الوصول إلى خدمة الذكاء الاصطناعي. حاول بعد قليل.',
+    ai_auth: 'مفتاح Claude API غير صالح. أبلغ المدير.',
+    refused: 'لم يستطع المساعد الإجابة عن هذا الطلب. أعد صياغته.',
+    busy: 'يجري إنشاء هذا التقرير الآن. انتظر قليلًا ثم حدّث الصفحة.',
+    no_messages: 'لا توجد رسائل في محادثة المشروع لتلخيصها.',
+    question: 'اكتب سؤالك أولًا.',
   };
   function errText(e) { return ERR[e && e.code] || 'حدث خطأ. حاول مرة أخرى.'; }
 
@@ -143,7 +159,8 @@
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
     stopChat();
-    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat))?$/))) return showFolder(+m[1], m[2] || 'files');
+    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat|ai))?$/))) return showFolder(+m[1], m[2] || 'files');
+    if (hash === 'ai') return showAi();
     if ((m = hash.match(/^search\/(.*)$/))) return showSearch(safeDecode(m[1]));
     if (hash === 'trash') return showTrash();
     return showHome();
@@ -180,6 +197,9 @@
       })) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد. أنشئ أول مشروع.');
       render([
         searchBox(''),
+        h('a', { class: 'ai-entry', href: '#/ai' }, icon('spark', 'ai-ic'),
+          h('span', { class: 'txt' }, h('span', { class: 'name' }, 'المساعد الذكي'), h('span', { class: 'meta' }, 'تقرير اليوم، التنبيهات، اسأل عن المشاريع')),
+          icon('chev')),
         h('button', { class: 'btn block', type: 'button', onclick: newProject }, icon('plus'), 'مشروع جديد'),
         h('p', { class: 'section-title' }, h('span', null, 'المشاريع'), h('span', null, String(d.projects.length))),
         list,
@@ -220,12 +240,13 @@
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'خيارات المجلد', onclick: function () { folderMenu(f, path); } }, icon('more')));
     var tabs = h('nav', { class: 'tabs', 'aria-label': 'أقسام المشروع' },
       h('a', { href: '#/f/' + f.id, 'aria-current': tab === 'files' ? 'page' : null }, 'الملفات'),
-      h('a', { href: '#/f/' + f.id + '/tasks', 'aria-current': tab === 'tasks' ? 'page' : null }, 'قائمة المهام',
+      h('a', { href: '#/f/' + f.id + '/tasks', 'aria-current': tab === 'tasks' ? 'page' : null }, 'المهام',
         h('span', { class: 'count' + (open ? '' : ' zero'), 'aria-label': open + ' غير مكتملة' }, String(open))),
-      h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'));
+      h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'),
+      h('a', { href: '#/f/' + f.id + '/ai', 'aria-current': tab === 'ai' ? 'page' : null }, 'المساعد'));
     clear(app);
     app.classList.toggle('chat-mode', tab === 'chat');
-    add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
+    add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : tab === 'ai' ? drawProjectAi(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
   }
@@ -872,6 +893,185 @@
     var m = document.querySelector('details.menu');
     if (m && m.open && !m.contains(e.target)) m.open = false;
   });
+
+  // ---------------------------------------------------------------- assistant (AI)
+  // Everything the assistant writes is shown as text (never HTML). Lines starting "## " become
+  // headings, "- " list items; lines starting "اقتراح:" are marked as the assistant's suggestions.
+  var AI_ALERT = {
+    quiet: function (a) { return 'لا نشاط منذ ' + a.days + ' يومًا'; },
+    open_long: function (a) { return 'مهام مفتوحة منذ ' + a.days + ' يومًا أو أكثر دون تحديث: ' + a.count; },
+    waiting: function (a) { return 'عناصر بانتظار معلومة أو رد: ' + a.count; },
+    open: function (a) { return 'مهام غير مكتملة: ' + a.count; },
+    no_checklist: function () { return 'لا توجد قائمة مهام للمشروع'; },
+    no_files: function () { return 'لا توجد ملفات في المشروع'; },
+  };
+  var AI_EXAMPLES_ALL = ['أي المشاريع تحتاج متابعة؟', 'ما الذي أُنجز هذا الأسبوع؟', 'ما المهام المتبقية في كل مشروع؟'];
+  var AI_EXAMPLES_ONE = ['أين وصل المشروع؟', 'ما المتبقي؟', 'ما القرارات المسجلة؟'];
+
+  function aiText(body) {
+    var out = h('div', { class: 'ai-text' }), list = null;
+    String(body || '').split('\n').forEach(function (raw) {
+      var line = raw.replace(/\*\*/g, '').replace(/^\s+|\s+$/g, '');
+      if (!line) { list = null; return; }
+      var hm = line.match(/^#{1,4}\s*(.+)$/);
+      if (hm) { list = null; add(out, h('h3', null, hm[1])); return; }
+      var lm = line.match(/^[-•*]\s+(.+)$/);
+      var txt = lm ? lm[1] : line;
+      var sugg = /^اقتراح\s*:/.test(txt);
+      var el = h(lm ? 'li' : 'p', { class: sugg ? 'sugg' : null }, txt);
+      if (lm) { if (!list) { list = h('ul'); add(out, list); } add(list, el); } else { list = null; add(out, el); }
+    });
+    return out;
+  }
+  function aiWhen(r) {
+    var by = r.created_by === 'schedule' ? 'تلقائيًا' : 'بطلب ' + r.created_by;
+    return 'أُنشئ ' + date(r.created_at) + ' ' + time(r.created_at) + ' · ' + by;
+  }
+  function time(iso) { try { return new Date(iso).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+  function aiNote() { return h('p', { class: 'ai-note' }, 'يكتب المساعد من سجلات مساحة العمل فقط (المهام، الرسائل المحفوظة، أسماء الملفات)، ولا يقرأ محتوى الملفات ولا يغيّر شيئًا. السطور التي تبدأ بـ«اقتراح» رأيٌ من المساعد وليست حقائق مسجّلة. راجع المعلومات المهمة قبل الاعتماد عليها.'); }
+  function aiStatusBanner(st) {
+    if (!st || st.ready) return null;
+    return h('p', { class: 'banner' }, ERR[st.reason] || errText({}));
+  }
+  function aiUsage(st) {
+    if (!st) return null;
+    var t = 'طلباتك اليوم: ' + st.used_today + ' من ' + st.daily_limit;
+    if (st.budget_usd != null) t += ' · إنفاق الشهر: ' + st.month_spent_usd.toFixed(2) + ' من ' + st.budget_usd + ' دولار';
+    return h('p', { class: 'ai-usage' }, t);
+  }
+  /** A button that runs fn() once; shows the waiting text while it runs. */
+  function busyBtn(label, cls, waitLabel, fn) {
+    var b = h('button', { class: 'btn block ' + (cls || ''), type: 'button' }, label);
+    b.addEventListener('click', function () {
+      if (b.disabled) return;
+      b.disabled = true; b.textContent = waitLabel;
+      fn().then(function () { b.disabled = false; b.textContent = label; }, function (e) { b.disabled = false; b.textContent = label; toast(errText(e), true); });
+    });
+    return b;
+  }
+  function alertList(alerts, withProject) {
+    var main = alerts.filter(function (a) { return a.level >= 2; }), rest = alerts.filter(function (a) { return a.level < 2; });
+    function row(a) {
+      var items = (a.items || []).slice(0, 3);
+      var inner = [h('span', { class: 'txt' },
+        withProject ? h('span', { class: 'name' }, a.project) : null,
+        h('span', { class: withProject ? 'meta' : 'name' }, AI_ALERT[a.type] ? AI_ALERT[a.type](a) : a.type),
+        items.length ? h('span', { class: 'meta items' }, items.map(function (t) { return h('bdi', null, '«' + t + '»'); })) : null)];
+      return h('li', { class: 'alert lv' + a.level }, withProject ? h('a', { class: 'main', href: '#/f/' + a.project_id + '/ai' }, inner, icon('chev')) : h('div', { class: 'main' }, inner));
+    }
+    var out = [];
+    if (main.length) out.push(h('ul', { class: 'list alerts' }, main.map(row)));
+    else out.push(h('p', { class: 'ai-empty' }, 'لا توجد تنبيهات تحتاج متابعة الآن.'));
+    if (rest.length) out.push(h('details', { class: 'done-list' }, h('summary', null, 'تنبيهات أخرى (' + rest.length + ')'), h('ul', { class: 'list alerts' }, rest.map(row))));
+    return out;
+  }
+  function askBox(projects, fixedProjectId) {
+    var sel = fixedProjectId ? null : h('select', { name: 'p', 'aria-label': 'المشروع' }, h('option', { value: '' }, 'كل المشاريع'),
+      projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
+    var q = h('textarea', { name: 'q', maxlength: '600', rows: '3', placeholder: 'مثال: ' + (fixedProjectId ? AI_EXAMPLES_ONE[0] : AI_EXAMPLES_ALL[0]), 'aria-label': 'سؤالك' });
+    var answer = h('div', { class: 'ai-answer', 'aria-live': 'polite' });
+    var btn = h('button', { class: 'btn block', type: 'submit' }, 'اسأل المساعد');
+    var chips = h('div', { class: 'chips' }, (fixedProjectId ? AI_EXAMPLES_ONE : AI_EXAMPLES_ALL).map(function (t) {
+      return h('button', { class: 'chip', type: 'button', onclick: function () { q.value = t; q.focus(); } }, t);
+    }));
+    var form = h('form', { class: 'ai-ask', onsubmit: function (e) {
+      e.preventDefault();
+      var text = q.value.trim();
+      if (!text) return toast(ERR.question, true);
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = 'يبحث في السجلات…';
+      clear(answer);
+      var pid = fixedProjectId || (sel && sel.value ? +sel.value : null);
+      api('POST', 'ai/ask', { question: text, project_id: pid }).then(function (d) {
+        add(clear(answer), h('div', { class: 'card ai-card' }, h('p', { class: 'ai-label' }, 'إجابة المساعد (لا تُحفظ)'), aiText(d.answer)));
+      }, function (e) { add(clear(answer), h('p', { class: 'err-msg' }, errText(e))); })
+        .then(function () { btn.disabled = false; btn.textContent = 'اسأل المساعد'; });
+    } }, sel ? h('label', { class: 'field' }, 'عن', sel) : null, h('label', { class: 'field' }, 'سؤالك', q), chips, btn);
+    return h('div', null, form, answer);
+  }
+
+  function showAi() {
+    render(h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    api('GET', 'ai').then(drawAi, failView);
+  }
+  function drawAi(d) {
+    var st = d.status;
+    var daily = d.daily, isToday = daily && daily.day === d.today;
+    var dailyCard = h('section', { class: 'card ai-card', 'aria-labelledby': 'dailyH' },
+      h('div', { class: 'card-head' }, h('h2', { id: 'dailyH' }, 'تقرير اليوم'), daily ? h('span', { class: 'ai-date' }, date(daily.day + 'T09:00:00Z')) : null),
+      daily ? [isToday ? null : h('p', { class: 'sheet-note' }, 'هذا آخر تقرير متاح. لم يُنشأ تقرير لهذا اليوم بعد' + (st.ready ? '.' : '، والمساعد غير متاح الآن.')),
+        aiText(daily.body), h('p', { class: 'ai-meta' }, aiWhen(daily))]
+        : h('p', { class: 'ai-empty' }, 'لا يوجد تقرير بعد. يُنشأ التقرير تلقائيًا كل يوم الساعة ' + st.daily_hour + ' صباحًا بتوقيت بغداد.'),
+      !isToday && st.ready ? busyBtn('إنشاء تقرير اليوم الآن', '', 'جارٍ إنشاء التقرير… (حتى دقيقة)', function () {
+        return api('POST', 'ai/daily', {}).then(function (r) {
+          if (r.unchanged) toast('لم تتغير السجلات منذ آخر تقرير، فهو ما زال صالحًا.');
+          showAi();
+        });
+      }) : null);
+    var projectSel = h('select', { 'aria-label': 'اختر مشروعًا' }, h('option', { value: '' }, 'اختر مشروعًا…'),
+      d.projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
+    render([
+      h('div', { class: 'head' }, h('a', { class: 'icon-btn back', href: '#/', 'aria-label': 'رجوع' }, icon('back')), h('h1', null, 'المساعد الذكي')),
+      aiStatusBanner(st),
+      dailyCard,
+      h('p', { class: 'section-title' }, h('span', null, 'تنبيهات'), h('span', null, String(d.alerts.filter(function (a) { return a.level >= 2; }).length))),
+      alertList(d.alerts, true),
+      h('p', { class: 'section-title' }, h('span', null, 'تقرير مشروع')),
+      h('div', { class: 'card pick' }, projectSel, h('button', { class: 'btn', type: 'button', onclick: function () {
+        if (!projectSel.value) return toast('اختر مشروعًا أولًا.', true);
+        go('#/f/' + projectSel.value + '/ai');
+      } }, 'فتح')),
+      h('p', { class: 'section-title' }, h('span', null, 'اسأل المساعد')),
+      st.ready ? askBox(d.projects, null) : h('p', { class: 'ai-empty' }, ERR[st.reason] || ''),
+      aiNote(), aiUsage(st),
+    ]);
+  }
+
+  /** The project's assistant tab: alerts, report, chat summary, kept summaries, questions. */
+  function drawProjectAi(project) {
+    var box = h('div', { class: 'ai-project' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    function load() {
+      api('GET', 'ai/projects/' + project.id).then(function (d) {
+        if (!box.isConnected) return; // the person has moved on
+        var st = d.status;
+        var report = h('section', { class: 'card ai-card' },
+          h('div', { class: 'card-head' }, h('h2', null, 'تقرير المشروع')),
+          d.report ? [aiText(d.report.body), h('p', { class: 'ai-meta' }, aiWhen(d.report))] : h('p', { class: 'ai-empty' }, 'لا يوجد تقرير بعد.'),
+          st.ready ? busyBtn(d.report ? 'تحديث التقرير' : 'إنشاء تقرير', d.report ? 'light' : '', 'جارٍ إنشاء التقرير… (حتى دقيقة)', function () {
+            return api('POST', 'ai/projects/' + project.id + '/report', {}).then(function (r) { if (r.unchanged) toast('لم تتغير سجلات المشروع منذ آخر تقرير.'); load(); });
+          }) : null);
+        var s = d.chat_summary;
+        var summary = h('section', { class: 'card ai-card' },
+          h('div', { class: 'card-head' }, h('h2', null, 'ملخص المحادثة')),
+          h('p', { class: 'sheet-note' }, 'يُحذف الملخص تلقائيًا مع رسائل المحادثة العادية (خلال 7 أيام) إلا إذا اخترت الاحتفاظ به.'),
+          s ? [aiText(s.body), h('p', { class: 'ai-meta' }, aiWhen(s) + (s.expires_at ? ' · يُحذف ' + date(s.expires_at) : ''))] : null,
+          st.ready ? busyBtn(s ? 'تلخيص من جديد' : 'تلخيص المحادثة', s ? 'light' : '', 'جارٍ التلخيص…', function () {
+            return api('POST', 'ai/projects/' + project.id + '/chat-summary', {}).then(function (r) { if (r.unchanged) toast('لا رسائل جديدة منذ آخر ملخص.'); load(); });
+          }) : null,
+          s ? h('button', { class: 'btn block light', type: 'button', onclick: function () {
+            if (!confirm('الاحتفاظ بهذا الملخص؟ سيبقى محفوظًا مثل الرسائل المهمة حتى يحذفه أحد.')) return;
+            api('POST', 'ai/reports/' + s.id + '/keep', {}).then(function () { toast('حُفظ الملخص'); load(); }, function (e) { toast(errText(e), true); });
+          } }, icon('star'), 'الاحتفاظ بالملخص') : null);
+        var kept = d.kept.length ? h('details', { class: 'done-list' }, h('summary', null, 'ملخصات محفوظة (' + d.kept.length + ')'),
+          h('div', { class: 'kept' }, d.kept.map(function (k) {
+            return h('section', { class: 'card ai-card kept-card' }, aiText(k.body),
+              h('p', { class: 'ai-meta' }, aiWhen(k) + ' · احتفظ به ' + k.kept_by),
+              h('button', { class: 'link', type: 'button', onclick: function () {
+                if (!confirm('حذف هذا الملخص المحفوظ؟')) return;
+                api('DELETE', 'ai/reports/' + k.id).then(function () { toast('حُذف الملخص'); load(); }, function (e) { toast(errText(e), true); });
+              } }, 'حذف الملخص'));
+          }))) : null;
+        add(clear(box), [aiStatusBanner(st),
+          h('p', { class: 'section-title' }, h('span', null, 'تنبيهات المشروع')), alertList(d.alerts, false),
+          report, summary, kept,
+          h('p', { class: 'section-title' }, h('span', null, 'اسأل عن هذا المشروع')),
+          st.ready ? askBox([], project.id) : null,
+          aiNote(), aiUsage(st)]);
+      }, function (e) { add(clear(box), h('p', { class: 'banner' }, errText(e))); });
+    }
+    load();
+    return box;
+  }
 
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {

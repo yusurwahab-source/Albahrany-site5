@@ -484,3 +484,33 @@ dialog.sheet label.check-row { display: flex; align-items: center; gap: 12px; mi
   .rem-bar { margin-inline: calc(var(--rail-w-sm) + 16px) 16px; }
 }
 @media (min-width: 1024px) { .rem-bar { margin-inline: calc(var(--rail-w) + 16px) 16px; } }
+
+/* ---------------------------------------------------------------- corporate memory (V2 Phase 4) */
+.tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.mem-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.mem-tags .tag { margin-inline-start: 0; }
+.list .mem-tags { margin-inline-start: 8px; }
+.mem-body .mem-text, .mem-wait .mem-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.mem-wait { border-color: var(--line-2); }
+.mem-wait h3 { margin: 0; font-size: 1rem; color: var(--ink); }
+.mem-wait .meta, .mem-sync .meta { margin: 0; color: var(--muted); font-size: 14px; }
+.mem-sync h2 { font-size: 1rem; }
+.mem-sync p { margin: 0; }
+.mem-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 14px; font-size: 15px; }
+.mem-facts dt { color: var(--muted); }
+.mem-facts dd { margin: 0; overflow-wrap: anywhere; }
+.mem-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
+.mem-wait .mem-actions { margin: 0; }
+.mem-storage, .mem-pick { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; margin: 0; display: grid; gap: 4px; }
+.mem-storage legend { padding-inline: 4px; color: var(--muted); font-size: 14px; }
+.mem-home { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); grid-template-columns: none; background: var(--warn-bg); border-color: var(--warn-bg); }
+.mem-home > span { flex: 1 1 auto; }
+.saved-acts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+@media (max-width: 479px) {
+  .mem-facts { grid-template-columns: 1fr; gap: 0; }
+  .mem-facts dd { margin-block-end: 8px; }
+}
+.tabs.tabs-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs .count-pill { min-width: 20px; padding: 0 6px; line-height: 20px; }
+.btn.danger-text { color: var(--error); }
+dialog.sheet label:has(textarea) + .field-hint { margin-block-start: 0; }

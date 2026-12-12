@@ -4,6 +4,7 @@
 // Read markers (ws_chat_reads, migration 0007) are written by workspace-chat.js (chat/read).
 import { json, nowIso } from '../lib/util.js';
 import { dueStmt, todayStmt } from './workspace-agenda.js';
+import { isApprover } from './workspace-memory.js';
 
 const TASKS_MAX = 200;
 // Someone with no read marker for a chat yet (everyone, on the day this shipped) counts only the
@@ -22,7 +23,7 @@ export async function handleOverview(request, env, user, path) {
 
 async function overview(env, user, t) {
   const alive = '(c.expires_at IS NULL OR c.expires_at > ?1)';
-  const [projects, tasks, unread, last, due, today] = await env.DB.batch([
+  const [projects, tasks, unread, last, due, today, mem] = await env.DB.batch([
     env.DB.prepare(`SELECT f.id, f.name,
         (SELECT COUNT(*) FROM ws_checklist k WHERE k.project_id = f.id AND k.done = 0) open,
         (SELECT COUNT(*) FROM ws_checklist k WHERE k.project_id = f.id) items
@@ -39,6 +40,9 @@ async function overview(env, user, t) {
       WHERE c.id IN (SELECT MAX(id) FROM ws_chat c WHERE ${alive} GROUP BY c.project_id)`).bind(t),
     dueStmt(env, t, 10),
     todayStmt(env, t, 10),
+    // corporate memory: versions waiting for approval, and records the mirror could not write (V2 Phase 4)
+    env.DB.prepare(`SELECT (SELECT COUNT(*) FROM mem_versions WHERE status = 'pending') pending,
+      (SELECT COUNT(*) FROM mem_records WHERE storage = 'github' AND sync_state IN ('failed', 'blocked', 'drift')) attention`),
   ]);
   const unreadBy = new Map(unread.results.map((r) => [r.project_id, r.n]));
   const lastBy = new Map(last.results.map((m) => [m.project_id, { id: m.id, author: m.author, text: m.text, voice: !!m.voice, created_at: m.created_at }]));
@@ -47,5 +51,6 @@ async function overview(env, user, t) {
   conversations.sort((a, b) => (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0));
   const unreadTotal = conversations.reduce((s, c) => s + c.unread, 0);
   return json({ ok: true, projects: projects.results, tasks: tasks.results, conversations, unread_total: unreadTotal,
-    agenda: { reminders: due.results, today: today.results } });
+    agenda: { reminders: due.results, today: today.results },
+    memory: { approver: isApprover(env, user.email), pending: mem.results[0].pending, attention: isApprover(env, user.email) ? mem.results[0].attention : 0 } });
 }

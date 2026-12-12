@@ -112,8 +112,8 @@
     var acts = clear(document.getElementById('dlgActions'));
     title.textContent = opts.title || '';
     add(bodyEl, opts.body || []);
-    (opts.actions || []).forEach(function (a) {
-      if (a.href) add(acts, h('a', { class: 'btn block ' + (a.cls || ''), href: a.href, download: a.download ? '' : null, onclick: function () { dlg.close('link'); } }, a.label));
+    (opts.actions || []).filter(Boolean).forEach(function (a) {
+      if (a.href) add(acts, h('a', { class: 'btn block ' + (a.cls || ''), href: a.href, download: a.download ? '' : null, target: a.target || null, rel: a.target ? 'noopener' : null, onclick: function () { dlg.close('link'); } }, a.label));
       else add(acts, h('button', { class: 'btn block ' + (a.cls || ''), value: a.value || '', type: a.submit ? 'submit' : 'button', onclick: a.submit ? null : function () { dlg.close(a.value || ''); } }, a.label));
     });
     return new Promise(function (resolve) {
@@ -243,7 +243,7 @@
     });
     d.files.forEach(function (file) {
       rows.push(h('li', null,
-        h('a', { class: 'main', href: API + 'files/' + file.id, download: file.name },
+        h('a', fileLink(file),
           icon(fileIcon(file.name), 'file-ic'),
           h('span', { class: 'txt' }, h('bdi', { class: 'name' }, file.name),
             h('span', { class: 'meta' }, size(file.size) + ' · ' + date(file.created_at) + ' · ' + person(file.created_by)))),
@@ -285,12 +285,22 @@
     });
   }
 
+  /** A file row opens a preview when the browser can show the file, otherwise it downloads it. */
+  function fileLink(file) {
+    var kind = previewKind(file.name);
+    if (kind === 'pdf') return { class: 'main', href: viewUrl(file), target: '_blank', rel: 'noopener' };
+    if (kind) return { class: 'main', href: viewUrl(file), onclick: function (e) { e.preventDefault(); preview(file); } };
+    return { class: 'main', href: API + 'files/' + file.id, download: file.name };
+  }
+
   function fileMenu(file, folderId) {
+    var kind = previewKind(file.name);
     sheet({
       title: file.name,
       body: [h('p', { class: 'sheet-note' }, size(file.size) + ' · رُفع ' + date(file.created_at) + ' بواسطة ' + person(file.created_by))],
       actions: [
-        { label: 'تنزيل', href: API + 'files/' + file.id, download: true },
+        kind === 'pdf' ? { label: 'عرض', href: viewUrl(file), target: '_blank' } : kind ? { label: 'عرض', value: 'view' } : null,
+        { label: 'تنزيل', cls: kind ? 'light' : '', href: API + 'files/' + file.id, download: true },
         { label: 'إعادة تسمية', cls: 'light', value: 'rename' },
         { label: 'نقل إلى مجلد آخر', cls: 'light', value: 'move' },
         { label: 'حذف', cls: 'danger', value: 'delete' },
@@ -302,7 +312,8 @@
           if (!name || name === file.name) return;
           api('PATCH', 'files/' + file.id, { name: name }).then(function () { toast('تم تغيير الاسم'); refresh(); }, function (e) { toast(errText(e), true); });
         });
-      } else if (v === 'move') moveFile(file, folderId);
+      } else if (v === 'view') preview(file);
+      else if (v === 'move') moveFile(file, folderId);
       else if (v === 'delete') {
         if (!confirm('حذف «' + file.name + '»؟ سيُنقل إلى سلة المحذوفات، ويستطيع المدير استعادته.')) return;
         api('DELETE', 'files/' + file.id).then(function () { toast('نُقل الملف إلى سلة المحذوفات'); refresh(); }, function (e) { toast(errText(e), true); });
@@ -372,6 +383,43 @@
         api('DELETE', 'checklist/' + it.id).then(function () { toast('حُذفت المهمة'); refresh(); }, function (e) { toast(errText(e), true); });
       }
     });
+  }
+
+  // ---------------------------------------------------------------- preview (no copies, no outside viewers)
+  // PDFs open in the browser's own viewer in a new tab; images and videos open in a full-screen viewer here.
+  // Both read the same private address with ?view=1 (the Worker sends it "inline"); nothing loads until asked.
+  function previewKind(name) {
+    if (/\.pdf$/i.test(name)) return 'pdf';
+    if (/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name)) return 'image';
+    if (/\.(mp4|m4v|mov|webm)$/i.test(name)) return 'video';
+    return null;
+  }
+  function viewUrl(file) { return API + 'files/' + file.id + '?view=1'; }
+
+  var viewer = null;
+  function preview(file) {
+    var kind = previewKind(file.name);
+    if (kind === 'pdf') { window.open(viewUrl(file), '_blank', 'noopener'); return; }
+    if (!viewer) {
+      viewer = h('dialog', { class: 'viewer', 'aria-label': 'معاينة الملف' });
+      viewer.addEventListener('close', function () { clear(viewer); }); // stops a playing video and frees memory
+      viewer.addEventListener('click', function (e) { if (e.target === viewer) viewer.close(); });
+      document.body.appendChild(viewer);
+    }
+    var note = h('p', { class: 'viewer-note', hidden: true }, 'لا يستطيع هذا المتصفح عرض الملف. نزّله لفتحه.');
+    function failed() { media.hidden = true; note.hidden = false; }
+    var media = kind === 'image'
+      ? h('img', { src: viewUrl(file), alt: file.name, decoding: 'async', onerror: failed })
+      : h('video', { src: viewUrl(file), controls: true, playsinline: true, preload: 'metadata', onerror: failed });
+    clear(viewer);
+    add(viewer, [
+      h('div', { class: 'viewer-bar' },
+        h('bdi', { class: 'viewer-name' }, file.name),
+        h('a', { class: 'btn light', href: API + 'files/' + file.id, download: file.name }, 'تنزيل'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { viewer.close(); } }, 'إغلاق')),
+      h('div', { class: 'viewer-body' }, media, note),
+    ]);
+    viewer.showModal();
   }
 
   // ---------------------------------------------------------------- chat (one per project)
@@ -611,7 +659,7 @@
       });
       d.files.forEach(function (f) {
         rows.push(h('li', null,
-          h('a', { class: 'main', href: API + 'files/' + f.id, download: f.name }, icon(fileIcon(f.name), 'file-ic'),
+          h('a', fileLink(f), icon(fileIcon(f.name), 'file-ic'),
             h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), h('span', { class: 'meta' }, f.path.join(' / ') + ' · ' + size(f.size)))),
           h('a', { class: 'icon-btn', href: '#/f/' + f.folder_id, 'aria-label': 'فتح المجلد' }, icon('folder', 'folder-ic'))));
       });

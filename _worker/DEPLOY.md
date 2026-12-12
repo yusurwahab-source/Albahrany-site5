@@ -99,6 +99,13 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   is kept until someone unmarks it; unmarking gives it a fresh 7 days. A project that still has saved
   messages cannot be deleted. Saved messages are in the export (`important-messages.md` / `.csv`, and
   `important_messages` in the manifest); ordinary ones are not, by design.
+- **File preview** (added 2026-12-12): tapping a PDF opens it in the browser's own PDF viewer in a new tab;
+  photos (jpg, png, webp, gif, heic) and videos (mp4, mov, webm) open in a full-screen viewer in the page.
+  Both use the same private address with `?view=1`, which the Worker sends inline only for that list of
+  types (type taken from the file name, `nosniff`, sandboxed except PDF, kept in the browser's private
+  cache for an hour); every other type, and every plain download, stays an attachment. No copies, no
+  conversion, no outside viewer. Word, Excel and DWG stay download-only (a browser renderer would mean a
+  1 MB+ library or an outside service). Each preview is logged as `ws:view` in `audit_log`.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally).

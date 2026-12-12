@@ -23,6 +23,14 @@ const upload = (folder, name, bytes, tok) => ws('folders/' + folder + '/files?na
 test('without a workspace token nothing is served', async () => {
   assert.equal((await fetch(w.base + '/api/workspace/me')).status, 401);
   assert.equal((await fetch(w.base + '/workspace/')).status, 401);
+  // a refused page is an Arabic explanation with a way out, never a bare word on a white screen
+  const refused = await fetch(w.base + '/workspace/', { headers: { 'Cf-Access-Jwt-Assertion': token({ email: STAFF, aud: AUD }) } });
+  assert.equal(refused.status, 401);
+  assert.match(refused.headers.get('content-type'), /text\/html/);
+  const refusedHtml = await refused.text();
+  assert.match(refusedHtml, /dir="rtl"/);
+  assert.match(refusedHtml, /تعذّر التحقق من تسجيل الدخول/);
+  assert.match(refusedHtml, /href="\/cdn-cgi\/access\/logout"/);
   assert.equal((await fetch(w.base + '/workspace/ws.js')).status, 401);
   // the dashboard's token (other Access application) does not open the workspace
   assert.equal((await ws('me', {}, token({ email: ADMIN, aud: AUD }))).status, 401);

@@ -23,6 +23,12 @@ const upload = (folder, name, bytes, tok) => ws('folders/' + folder + '/files?na
 test('without a workspace token nothing is served', async () => {
   assert.equal((await fetch(w.base + '/api/workspace/me')).status, 401);
   assert.equal((await fetch(w.base + '/workspace/')).status, 401);
+  // a mangled pasted link opened as a page lands on the workspace home; a missing file stays a 404
+  const okTok = token({ email: STAFF, aud: WS_AUD });
+  const bad = await fetch(w.base + '/workspace/%5D(https://albahranygroup.com/workspace/)', { redirect: 'manual', headers: { 'Cf-Access-Jwt-Assertion': okTok, Accept: 'text/html' } });
+  assert.equal(bad.status, 302);
+  assert.equal(new URL(bad.headers.get('location'), w.base).pathname, '/workspace/');
+  assert.equal((await fetch(w.base + '/workspace/nope.js', { headers: { 'Cf-Access-Jwt-Assertion': okTok } })).status, 404);
   // a refused page is an Arabic explanation with a way out, never a bare word on a white screen
   const refused = await fetch(w.base + '/workspace/', { headers: { 'Cf-Access-Jwt-Assertion': token({ email: STAFF, aud: AUD }) } });
   assert.equal(refused.status, 401);

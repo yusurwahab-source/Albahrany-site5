@@ -49,6 +49,17 @@
     incomplete: 'لم يكتمل رفع الملف. أعد المحاولة.',
     csrf: 'رُفض الطلب. أعد تحميل الصفحة.',
     has_saved_messages: 'في محادثة المشروع رسائل أو ملخصات محفوظة. ألغِ حفظها أولًا.',
+    // moving, copying and the file card
+    is_project: 'لا يمكن نقل مشروع إلى داخل مشروع آخر.',
+    into_itself: 'لا يمكن نقل المجلد إلى داخله أو إلى أحد مجلداته.',
+    to_top: 'اختر مشروعًا أو مجلدًا وجهةً للنقل.',
+    busy: 'يُنقل مجلد آخر الآن. حاول بعد لحظات.',
+    changed: 'تغيّر المجلد أثناء العملية. حدّث الصفحة وأعد المحاولة.',
+    copy_failed: 'تعذر نسخ الملف. أعد المحاولة.',
+    missing: 'محتوى الملف غير موجود في التخزين. أبلغ المدير.',
+    category: 'التصنيف غير صالح.',
+    description: 'الوصف أطول من 300 حرف.',
+    ids: 'اختر ملفًا واحدًا على الأقل.',
     // assistant
     ai_not_configured: 'ست مها غير مُفعّلة بعد: لم يُضبط مفتاح Claude API. التنبيهات تعمل دونها.',
     ai_off: 'أوقف المدير ست مها مؤقتًا. التنبيهات تعمل دونها.',
@@ -106,7 +117,7 @@
     return fetch(API + path, opt).then(function (r) {
       if (r.type === 'opaqueredirect' || r.status === 0 || r.status === 401) throw fail('session', r.status);
       return r.json().catch(function () { throw fail('session', r.status); }).then(function (d) {
-        if (!r.ok || !d.ok) throw fail(d.error || 'server', r.status);
+        if (!r.ok || !d.ok) { var e2 = fail(d.error || 'server', r.status); e2.data = d; throw e2; }
         return d;
       });
     }, function () { throw fail('network'); });
@@ -153,7 +164,7 @@
       dlg.addEventListener('close', function done() { dlg.removeEventListener('close', done); resolve(dlg.returnValue); }, { once: true });
       dlg.showModal();
       var first = bodyEl.querySelector('input, textarea, select');
-      if (first) { first.focus(); if (first.select && opts.selectStem) selectStem(first); }
+      if (first && !opts.noFocus) { first.focus(); if (first.select && opts.selectStem) selectStem(first); }
     });
   }
   function selectStem(input) {
@@ -387,17 +398,39 @@
       render([
         pageHead('الملفات', 'ابحث في ملفات كل المشاريع، أو افتح ملفات مشروع.'),
         searchBox(''),
-        sectionTitle('أحدث الملفات'),
-        files.length ? h('ul', { class: 'list' }, files.map(function (f) {
-          return h('li', null, h('a', fileLink(f), icon(fileIcon(f.name), 'file-ic'),
-            h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), h('span', { class: 'meta' }, f.project + ' · ' + size(f.size) + ' · ' + ago(f.created_at)))),
-            h('a', { class: 'icon-btn', href: '#/f/' + f.folder_id, 'aria-label': 'فتح المجلد: ' + f.project }, icon('folder')));
-        })) : h('p', { class: 'empty-inline' }, 'لم يُرفع أي ملف بعد.'),
+        filesByIndex(files),
         sectionTitle('ملفات المشاريع', projects.length),
         projects.length ? h('ul', { class: 'list' }, projects.map(function (p) { return rowLink('#/f/' + p.id, icon('folder', 'proj-ic'), p.name, null); }))
           : h('p', { class: 'empty-inline' }, 'لا توجد مشاريع بعد.'),
       ]);
     }), live(failView));
+  }
+
+  /** «أحدث الملفات», or the files of one category, the unclassified ones, or those available to Maha. */
+  function filesByIndex(files) {
+    var pickSel = h('select', { class: 'view-pick', 'aria-label': 'عرض الملفات' },
+      h('option', { value: '' }, 'أحدث الملفات'),
+      h('option', { value: 'approved' }, 'المتاحة لست مها'),
+      h('option', { value: 'none' }, 'غير المصنّفة'),
+      CATS.map(function (c) { return h('option', { value: c.key }, c.label); }));
+    var box = h('div', null, recentList(files, ''));
+    pickSel.addEventListener('change', function () {
+      var v = pickSel.value;
+      add(clear(box), skeleton(3));
+      api('GET', 'files/recent' + (v === 'approved' ? '?approved=1' : v ? '?category=' + encodeURIComponent(v) : '')).then(function (d) {
+        add(clear(box), recentList(d.files, v));
+      }, function (e) { add(clear(box), h('p', { class: 'empty-inline' }, errText(e))); });
+    });
+    return h('section', { class: 'by-index' }, h('div', { class: 'section-title' }, h('h2', null, 'الملفات'), pickSel), box);
+  }
+  function recentList(files, v) {
+    if (!files.length) return h('p', { class: 'empty-inline' }, v ? 'لا ملفات هنا.' : 'لم يُرفع أي ملف بعد.');
+    return h('ul', { class: 'list' }, files.map(function (f) {
+      var meta = (f.category ? catLabel(f.category) + ' · ' : '') + f.project + ' · ' + size(f.size) + ' · ' + ago(f.created_at);
+      return h('li', null, h('a', fileLink(f), icon(fileIcon(f.name), 'file-ic'),
+        h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), aiMark(f), h('span', { class: 'meta' }, meta), f.description ? h('span', { class: 'meta' }, f.description) : null)),
+        h('a', { class: 'icon-btn', href: '#/f/' + f.folder_id, 'aria-label': 'فتح المجلد: ' + (f.path || [f.project]).join(' / ') }, icon('folder')));
+    }));
   }
 
   function showTasks() {
@@ -505,32 +538,50 @@
     add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : tab === 'ai' ? drawProjectAi(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
+    view.items = items;
     announce();
   }
 
   function drawFiles(d) {
     var f = d.folder;
+    if (sel.folderId !== f.id) selReset(f.id);
     var actions = h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: function () { pick('pickFiles', f.id); } }, icon('upload'), 'رفع ملفات'),
       h('button', { class: 'btn light', type: 'button', onclick: function () { pick('pickCamera', f.id); } }, icon('camera'), 'التقاط صورة'),
-      h('button', { class: 'btn light', type: 'button', onclick: function () { newFolder(f.id); } }, icon('plus'), 'مجلد جديد'));
+      h('button', { class: 'btn light', type: 'button', onclick: function () { newFolder(f.id); } }, icon('plus'), 'مجلد جديد'),
+      d.files.length ? h('button', { class: 'btn light', type: 'button', 'aria-pressed': sel.on ? 'true' : 'false', onclick: function () { if (sel.on) selReset(f.id); else sel.on = true; redrawFiles(); } },
+        icon('list'), sel.on ? 'إنهاء التحديد' : 'تحديد ملفات') : null);
     var rows = [];
     d.folders.forEach(function (sf) {
       rows.push(h('li', null,
         h('a', { class: 'main', href: '#/f/' + sf.id }, icon('folder', 'folder-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, sf.name)), icon('chev'))));
     });
     d.files.forEach(function (file) {
-      rows.push(h('li', null,
-        h('a', fileLink(file),
-          icon(fileIcon(file.name), 'file-ic'),
-          h('span', { class: 'txt' }, h('bdi', { class: 'name' }, file.name),
-            h('span', { class: 'meta' }, size(file.size) + ' · ' + date(file.created_at) + ' · ' + person(file.created_by)))),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'خيارات الملف ' + file.name, onclick: function () { fileMenu(file, f.id); } }, icon('more'))));
+      var meta = (file.category ? catLabel(file.category) + ' · ' : '') + size(file.size) + ' · ' + date(file.created_at) + ' · ' + person(file.created_by);
+      var txt = h('span', { class: 'txt' }, h('bdi', { class: 'name' }, file.name), aiMark(file), h('span', { class: 'meta' }, meta));
+      var li;
+      if (sel.on) {
+        var cb = h('input', { type: 'checkbox', checked: sel.ids[file.id] ? true : null, 'aria-label': 'تحديد ' + file.name, onchange: function () {
+          if (cb.checked) sel.ids[file.id] = file; else delete sel.ids[file.id];
+          li.classList.toggle('picked', cb.checked);
+          selCount();
+        } });
+        li = h('li', { class: 'selectable' + (sel.ids[file.id] ? ' picked' : '') }, h('label', { class: 'tick' }, cb),
+          h('span', { class: 'main', onclick: function () { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } }, icon(fileIcon(file.name), 'file-ic'), txt));
+      } else {
+        li = h('li', { class: 'selectable' }, h('a', fileLink(file), icon(fileIcon(file.name), 'file-ic'), txt),
+          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'خيارات الملف ' + file.name, onclick: function () { fileMenu(file, f.id); } }, icon('more')));
+        longPress(li, function () { sel.on = true; sel.ids[file.id] = file; redrawFiles(); });
+      }
+      rows.push(li);
     });
-    return h('div', null, actions,
+    return h('div', { class: 'files-pane' }, actions,
       h('p', { class: 'drop-hint' }, 'على الحاسوب: يمكنك أيضًا سحب الملفات وإفلاتها هنا.'),
-      rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'المجلد فارغ. ابدأ برفع الملفات أو أنشئ مجلدًا.'));
+      d.files.length > 1 && !sel.on ? h('p', { class: 'touch-hint' }, 'لتحديد عدة ملفات: اضغط مطوّلًا على أحدها.') : null,
+      rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'المجلد فارغ. ابدأ برفع الملفات أو أنشئ مجلدًا.'),
+      sel.on ? selBar(d) : null);
   }
+  function redrawFiles() { if (current && view.tab === 'files') drawFolder(current, view.items || [], 'files'); }
 
   function refresh() { if (view.folderId && view.tab !== 'chat') showFolder(view.folderId, view.tab); }
 
@@ -544,6 +595,7 @@
   function folderMenu(f, path) {
     var isProject = path.length === 1;
     var acts = [{ label: isProject ? 'إعادة تسمية المشروع' : 'إعادة تسمية المجلد', cls: 'light', value: 'rename' }];
+    if (!isProject) acts.push({ label: 'نقل المجلد', cls: 'light', value: 'move' });
     if (!isProject || ME.admin) acts.push({ label: isProject ? 'حذف المشروع' : 'حذف المجلد', cls: 'danger', value: 'delete' });
     acts.push({ label: 'إغلاق', cls: 'light', value: '' });
     sheet({ title: f.name, body: [isProject && !ME.admin ? h('p', { class: 'sheet-note' }, 'حذف المشروع متاح للمدير فقط.') : null], actions: acts }).then(function (v) {
@@ -552,7 +604,8 @@
           if (!name || name === f.name) return;
           api('PATCH', 'folders/' + f.id, { name: name }).then(function () { toast('تم تغيير الاسم'); refresh(); }, function (e) { toast(errText(e), true); });
         });
-      } else if (v === 'delete') {
+      } else if (v === 'move') moveFolder(f, path);
+      else if (v === 'delete') {
         if (!confirm('حذف «' + f.name + '»؟ يجب أن يكون فارغًا.' + (isProject ? ' ستُحذف قائمة مهامه ومحادثته أيضًا.' : ''))) return;
         api('DELETE', 'folders/' + f.id).then(function () {
           toast('تم الحذف');
@@ -575,12 +628,15 @@
     var kind = previewKind(file.name);
     sheet({
       title: file.name,
-      body: [h('p', { class: 'sheet-note' }, size(file.size) + ' · رُفع ' + date(file.created_at) + ' بواسطة ' + person(file.created_by))],
+      body: [h('p', { class: 'sheet-note' }, size(file.size) + ' · رُفع ' + date(file.created_at) + ' بواسطة ' + person(file.created_by)),
+        h('p', { class: 'sheet-note' }, (file.category ? 'التصنيف: ' + catLabel(file.category) : 'غير مصنّف') + (file.description ? ' · ' + file.description : '') + (file.ai_ok ? ' · متاح لست مها' : ''))],
       actions: [
         kind === 'pdf' ? { label: 'عرض', href: viewUrl(file), target: '_blank' } : kind ? { label: 'عرض', value: 'view' } : null,
         { label: 'تنزيل', cls: kind ? 'light' : '', href: API + 'files/' + file.id, download: true },
+        { label: 'بطاقة الملف (التصنيف، ست مها)', cls: 'light', value: 'card' },
         { label: 'إعادة تسمية', cls: 'light', value: 'rename' },
         { label: 'نقل إلى مجلد آخر', cls: 'light', value: 'move' },
+        { label: 'نسخ إلى مجلد', cls: 'light', value: 'copy' },
         { label: 'حذف', cls: 'danger', value: 'delete' },
         { label: 'إغلاق', cls: 'light', value: '' },
       ],
@@ -591,7 +647,9 @@
           api('PATCH', 'files/' + file.id, { name: name }).then(function () { toast('تم تغيير الاسم'); refresh(); }, function (e) { toast(errText(e), true); });
         });
       } else if (v === 'view') preview(file);
-      else if (v === 'move') moveFile(file, folderId);
+      else if (v === 'move') moveFiles([file], folderId);
+      else if (v === 'copy') copyFiles([file], folderId);
+      else if (v === 'card') fileCard([file]);
       else if (v === 'delete') {
         if (!confirm('حذف «' + file.name + '»؟ سيُنقل إلى سلة المحذوفات، ويستطيع المدير استعادته.')) return;
         api('DELETE', 'files/' + file.id).then(function () { toast('نُقل الملف إلى سلة المحذوفات'); refresh(); }, function (e) { toast(errText(e), true); });
@@ -599,19 +657,207 @@
     });
   }
 
-  function moveFile(file, folderId) {
-    api('GET', 'folders-tree').then(function (d) {
-      var select = h('select', { name: 'to' }, d.folders.map(function (f) {
-        return h('option', { value: String(f.id), disabled: f.id === folderId ? true : null }, f.path.join(' / ') + (f.id === folderId ? ' (الحالي)' : ''));
-      }));
-      var firstOther = d.folders.filter(function (f) { return f.id !== folderId; })[0];
-      if (firstOther) select.value = String(firstOther.id);
-      return sheet({ title: 'نقل «' + file.name + '»', body: [h('label', null, 'إلى المجلد', select)],
-        actions: [{ label: 'نقل', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: 'cancel' }] }).then(function (v) {
-        if (v !== 'ok' || !select.value || +select.value === folderId) return;
-        return api('PATCH', 'files/' + file.id, { folder_id: +select.value }).then(function () { toast('نُقل الملف'); refresh(); });
+  // ---------------------------------------------------------------- file card, selection, move, copy (V2 Phase 2)
+  var CAT = {}, CATS = []; // document categories, from /me
+  function catLabel(k) { return (k && CAT[k]) || ''; }
+  /** A small mark on files staff made available to Maha. */
+  function aiMark(file) {
+    return file.ai_ok ? h('span', { class: 'ai-mark', title: 'ملف معتمد — متاح لست مها' }, icon('spark'), h('span', { class: 'sr-only' }, 'متاح لست مها')) : null;
+  }
+  function chunks(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
+  /** Runs fn on each item one after the other; resolves to the results. */
+  function seq(list, fn) {
+    return list.reduce(function (p, x, i) { return p.then(function (acc) { return fn(x, i).then(function (r) { acc.push(r); return acc; }); }); }, Promise.resolve([]));
+  }
+
+  var sel = { folderId: null, on: false, ids: {} };
+  function selReset(folderId) { sel.folderId = folderId; sel.on = false; sel.ids = {}; }
+  function selected() { return Object.keys(sel.ids).map(function (k) { return sel.ids[k]; }); }
+  function selCount() {
+    var n = selected().length, el = document.getElementById('selCount');
+    if (el) el.textContent = n ? 'المحدد: ' + NUM.format(n) : 'لم يُحدد شيء';
+    document.querySelectorAll('.sel-bar .need').forEach(function (b) { b.disabled = !n; });
+  }
+  function selBar(d) {
+    var bar = h('div', { class: 'sel-bar', role: 'region', 'aria-label': 'إجراءات الملفات المحددة' },
+      h('div', { class: 'sel-top' }, h('span', { id: 'selCount', 'aria-live': 'polite' }),
+        h('button', { class: 'link', type: 'button', onclick: function () { d.files.forEach(function (x) { sel.ids[x.id] = x; }); redrawFiles(); } }, 'تحديد الكل'),
+        h('button', { class: 'link', type: 'button', onclick: function () { selReset(d.folder.id); redrawFiles(); } }, 'إلغاء')),
+      h('div', { class: 'sel-acts' },
+        h('button', { class: 'btn light need', type: 'button', onclick: function () { moveFiles(selected(), d.folder.id); } }, 'نقل'),
+        h('button', { class: 'btn light need', type: 'button', onclick: function () { copyFiles(selected(), d.folder.id); } }, 'نسخ'),
+        h('button', { class: 'btn light need', type: 'button', onclick: function () { fileCard(selected()); } }, 'تصنيف'),
+        h('button', { class: 'btn danger need', type: 'button', onclick: function () { trashFiles(selected()); } }, 'حذف')));
+    setTimeout(selCount, 0);
+    return bar;
+  }
+  /** Touch: holding a file row for a moment starts selecting. */
+  function longPress(el, fn) {
+    var t = null, x0 = 0, y0 = 0;
+    function stop() { if (t) { clearTimeout(t); t = null; } }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      x0 = e.clientX; y0 = e.clientY;
+      stop();
+      t = setTimeout(function () { t = null; if (navigator.vibrate) navigator.vibrate(15); fn(); }, 550);
+    });
+    el.addEventListener('pointermove', function (e) { if (t && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) stop(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { el.addEventListener(ev, stop); });
+    // phones open their own menu on a long press of a link; the selection replaces it
+    el.addEventListener('contextmenu', function (e) { if (matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
+  }
+
+  /** Arabic search form: no tashkeel or tatweel, أ إ آ → ا, ة → ه, ى → ي, lower-case Latin. */
+  function normal(s) {
+    return String(s || '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().trim();
+  }
+  /** Chooses a destination folder; resolves to its id, or null. */
+  function pickFolder(title, opts) {
+    return api('GET', 'folders-tree').then(function (d) {
+      var q = h('input', { type: 'search', placeholder: 'ابحث عن مشروع أو مجلد…', 'aria-label': 'بحث في المجلدات', autocomplete: 'off', enterkeyhint: 'search' });
+      var items = d.folders.filter(function (x) { return x.id !== opts.exclude; }).map(function (x) {
+        var r = h('input', { type: 'radio', name: 'dest', value: String(x.id), required: true });
+        var li = h('li', null, h('label', { class: 'pick-row' }, r, h('span', { class: 'txt' },
+          h('span', { class: 'name' }, x.path[x.path.length - 1] + (x.id === opts.current ? ' (الحالي)' : '')),
+          h('span', { class: 'meta' }, x.path.length > 1 ? x.path.slice(0, -1).join(' / ') : 'مشروع'))));
+        li.dataset.k = normal(x.path.join(' '));
+        return li;
       });
-    }).catch(function (e) { toast(errText(e), true); });
+      var list = h('ul', { class: 'pick-list' }, items);
+      q.addEventListener('input', function () {
+        var k = normal(q.value);
+        items.forEach(function (li) { li.hidden = !!k && li.dataset.k.indexOf(k) < 0; });
+      });
+      return sheet({ title: title, body: [q, list], noFocus: true, actions: [{ label: opts.ok || 'اختيار', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: 'cancel' }] }).then(function (v) {
+        var c = list.querySelector('input:checked');
+        return v === 'ok' && c ? +c.value : null;
+      });
+    });
+  }
+  /** Same names in the destination: resolves to 'keep_both', 'skip' or null (cancel). */
+  function askConflict(names) {
+    var shown = names.slice(0, 5);
+    return sheet({ title: names.length === 1 ? 'يوجد عنصر بالاسم نفسه' : 'توجد ملفات بالأسماء نفسها',
+      body: [h('p', { class: 'sheet-note' }, 'في الوجهة ' + (names.length === 1 ? 'عنصر باسم:' : 'ملفات بهذه الأسماء:')),
+        h('ul', { class: 'name-list' }, shown.map(function (n) { return h('li', null, h('bdi', null, n)); })),
+        names.length > shown.length ? h('p', { class: 'sheet-note' }, 'و' + NUM.format(names.length - shown.length) + ' غيرها.') : null,
+        h('p', { class: 'sheet-note' }, 'لا يُستبدل أي شيء. «الاحتفاظ بالاثنين» يضيف رقمًا إلى اسم ما تنقله أو تنسخه.')],
+      actions: [{ label: 'الاحتفاظ بالاثنين', value: 'keep_both' }, { label: 'تخطي المكرر', cls: 'light', value: 'skip' }, { label: 'إلغاء', cls: 'light', value: '' }] })
+      .then(function (v) { return v === 'keep_both' || v === 'skip' ? v : null; });
+  }
+  var CANCEL = 'cancelled';
+  /** Runs fn(onConflict) and, on a name clash, asks once and runs it again with the answer
+   *  (state keeps the answer for the rest of the operation). */
+  function withConflict(fn, state) {
+    return fn(state.choice || null).catch(function (e) {
+      if (e.code !== 'exists' || !e.data || !e.data.conflicts || state.choice) throw e;
+      return askConflict(e.data.conflicts).then(function (c) {
+        if (!c) throw fail(CANCEL);
+        state.choice = c;
+        return fn(c);
+      });
+    });
+  }
+  function finished(msg) { selReset(sel.folderId); toast(msg); refresh(); }
+  function oops(e) { if (e && e.code !== CANCEL) toast(errText(e), true); }
+  /** After a verbal noun («نقل ملفين»): genitive forms. */
+  function filesWord(n) { return n === 1 ? 'ملف واحد' : n === 2 ? 'ملفين' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' ملفات' : ' ملفًا'); }
+  /** «الملفات المنقولة: ٣» — a count that needs no grammatical agreement. */
+  function countLine(label, n, skipped) { return label + ': ' + NUM.format(n) + (skipped ? '، المتخطاة: ' + NUM.format(skipped) : ''); }
+
+  function moveFiles(files, folderId) {
+    pickFolder(files.length === 1 ? 'نقل «' + files[0].name + '» إلى' : 'نقل ' + filesWord(files.length) + ' إلى', { current: folderId, ok: 'نقل هنا' }).then(function (dest) {
+      if (!dest || dest === folderId) return;
+      var state = {}, moved = 0, skipped = 0;
+      return seq(chunks(files.map(function (x) { return x.id; }), 50), function (ids) {
+        return withConflict(function (c) { return api('POST', 'files/move', { ids: ids, folder_id: dest, on_conflict: c || undefined }); }, state)
+          .then(function (r) { moved += r.moved; skipped += r.skipped; });
+      }).then(function () {
+        finished(moved ? (moved === 1 && !skipped ? 'نُقل الملف' : countLine('الملفات المنقولة', moved, skipped)) : 'لم يُنقل أي ملف.');
+      });
+    }).catch(oops);
+  }
+  function copyFiles(files, folderId) {
+    pickFolder(files.length === 1 ? 'نسخ «' + files[0].name + '» إلى' : 'نسخ ' + filesWord(files.length) + ' إلى', { current: folderId, ok: 'نسخ هنا' }).then(function (dest) {
+      if (!dest) return;
+      var state = {}, copied = 0, skipped = 0;
+      // one file per request, like uploads: a dropped connection loses at most the one in progress
+      return seq(files, function (file, i) {
+        if (files.length > 1) toast('جارٍ النسخ: ' + NUM.format(i + 1) + ' من ' + NUM.format(files.length));
+        return withConflict(function (c) { return api('POST', 'files/' + file.id + '/copy', { folder_id: dest, on_conflict: c || undefined }); }, state)
+          .then(function (r) { if (r.skipped) skipped++; else copied++; });
+      }).then(function () {
+        finished(copied ? (copied === 1 && !skipped ? 'نُسخ الملف' : countLine('الملفات المنسوخة', copied, skipped)) + '. النسخ غير متاحة لست مها حتى تعتمدها.' : 'لم يُنسخ أي ملف.');
+      });
+    }).catch(oops);
+  }
+  function trashFiles(files) {
+    if (!confirm('حذف ' + (files.length === 1 ? '«' + files[0].name + '»' : filesWord(files.length)) + '؟ ستُنقل إلى سلة المحذوفات، ويستطيع المدير استعادتها.')) return;
+    seq(files, function (file) { return api('DELETE', 'files/' + file.id); }).then(function () { finished('نُقلت إلى سلة المحذوفات'); }, function (e) { toast(errText(e), true); refresh(); });
+  }
+
+  /** The index card fields for one file, several files, or a batch being uploaded (opts.upload):
+   *  category, short description, «ملف معتمد — متاح لست مها». read() gives only what was set. */
+  function cardFields(files, opts) {
+    var one = files && files.length === 1 ? files[0] : null;
+    var many = !one && !opts.upload;
+    var cat = h('select', { name: 'category' },
+      many ? h('option', { value: '' }, 'دون تغيير') : null,
+      opts.upload ? h('option', { value: 'auto' }, 'حسب اسم كل ملف') : null,
+      h('option', { value: 'none' }, 'غير مصنّف'),
+      CATS.map(function (c) { return h('option', { value: c.key }, c.label); }));
+    var hint = null;
+    if (one) {
+      cat.value = one.category || one.suggested || 'none';
+      if (!one.category && one.suggested) hint = h('p', { class: 'field-hint' }, 'مقترح من اسم الملف. غيّره إن لم يكن مناسبًا.');
+    } else if (opts.upload) {
+      var ic = opts.index && opts.index.category;
+      cat.value = ic === undefined || !opts.index ? 'auto' : ic === null ? 'none' : ic;
+    }
+    var desc = h('textarea', { name: 'description', maxlength: '300', rows: '2', placeholder: many ? 'دون تغيير' : 'مثال: العرض النهائي بعد التفاوض' });
+    if (one) desc.value = one.description || '';
+    else if (opts.upload && opts.index) desc.value = opts.index.description || '';
+    var aiBox = null, aiSel = null;
+    if (many) aiSel = h('select', { name: 'ai' }, h('option', { value: '' }, 'دون تغيير'), h('option', { value: '1' }, 'ملف معتمد — متاح لست مها'), h('option', { value: '0' }, 'غير متاح لست مها'));
+    else aiBox = h('input', { type: 'checkbox', name: 'ai', checked: (one ? one.ai_ok : opts.index && opts.index.ai_ok) ? true : null });
+    var body = [
+      h('label', null, 'التصنيف', cat), hint,
+      h('label', null, 'وصف قصير (اختياري)', desc),
+      many ? h('label', null, 'ست مها', aiSel) : h('label', { class: 'check-row' }, aiBox, h('span', null, 'ملف معتمد — متاح لست مها')),
+      h('p', { class: 'sheet-note' }, 'لا تقرأ ست مها محتوى الملفات: ترى من الملف المعتمد اسمه وتصنيفه ووصفه فقط، وتضع رابطًا إليه. الملفات غير المعتمدة لا تصل إليها، ويمكنك تغيير ذلك في أي وقت. الاعتماد لا يضيف شيئًا إلى ذاكرة الشركة.'),
+    ];
+    function read() {
+      var out = {};
+      if (cat.value === 'none') out.category = null;
+      else if (cat.value && cat.value !== 'auto') out.category = cat.value;
+      var t = desc.value.trim();
+      if (!many || t) out.description = t;
+      if (aiBox) out.ai_ok = aiBox.checked;
+      else if (aiSel.value) out.ai_ok = aiSel.value === '1';
+      return out;
+    }
+    return { body: body, read: read };
+  }
+  function fileCard(files) {
+    if (!files.length) return;
+    var c = cardFields(files, {});
+    sheet({ title: files.length === 1 ? 'بطاقة «' + files[0].name + '»' : 'تصنيف ' + filesWord(files.length), body: c.body,
+      actions: [{ label: 'حفظ', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v !== 'ok') return;
+      var b = c.read();
+      if (!Object.keys(b).length) return;
+      var p = files.length === 1 ? api('PATCH', 'files/' + files[0].id, b)
+        : seq(chunks(files.map(function (x) { return x.id; }), 50), function (ids) { return api('POST', 'files/index', Object.assign({ ids: ids }, b)); });
+      return p.then(function () { finished(files.length === 1 ? 'حُفظت بطاقة الملف' : 'حُفظ التصنيف'); });
+    }).catch(oops);
+  }
+
+  function moveFolder(f, path) {
+    pickFolder('نقل المجلد «' + f.name + '» إلى', { exclude: f.id, current: path.length > 1 ? path[path.length - 2].id : null, ok: 'نقل هنا' }).then(function (dest) {
+      if (!dest) return;
+      return withConflict(function (c) { return api('POST', 'folders/' + f.id + '/move', { parent_id: dest, on_conflict: c || undefined }); }, {})
+        .then(function (r) { toast(r.moved ? 'نُقل المجلد' : 'لم يُنقل المجلد.'); current = null; refresh(); });
+    }).catch(oops);
   }
 
   // ---------------------------------------------------------------- checklist
@@ -1269,8 +1515,15 @@
   }
 
   function enqueue(files, folderId) {
+    // the files chosen together form a batch, which may get one optional card while they upload
+    var batch = { items: [], index: null };
+    batch.label = h('span', { class: 'up-card-txt' }, 'التصنيف: حسب اسم كل ملف · غير متاحة لست مها');
+    batch.li = h('li', { class: 'up-card' }, batch.label,
+      h('button', { class: 'link', type: 'button', onclick: function () { batchCard(batch); } }, 'تصنيف هذه الملفات'));
+    upList.appendChild(batch.li);
     files.forEach(function (file) {
-      var it = { file: file, name: niceName(file), folderId: folderId, loaded: 0, state: 'wait' };
+      var it = { file: file, name: niceName(file), folderId: folderId, loaded: 0, state: 'wait', batch: batch };
+      batch.items.push(it);
       it.bar = h('i');
       it.st = h('span', { class: 'up-st' }, 'في الانتظار');
       it.btn = h('button', { class: 'link', type: 'button', onclick: function () { cancelOrRetry(it); } }, 'إلغاء');
@@ -1317,6 +1570,7 @@
   }
   document.getElementById('upClose').addEventListener('click', function () {
     queue = queue.filter(function (i) { if (i.state === 'done') { i.li.remove(); return false; } return true; });
+    upList.querySelectorAll('.up-card').forEach(function (li) { if (!queue.some(function (i) { return i.batch.li === li; })) li.remove(); });
     if (!queue.length) upPanel.hidden = true;
     else toast('ما زال هناك ملفات قيد الرفع أو بحاجة إلى إعادة محاولة.');
   });
@@ -1332,7 +1586,8 @@
     it.cancelled = false;
     setState(it, 'up', '٠٪');
     var p = it.file.size <= ME.limits.singleMax ? putSmall(it) : putLarge(it);
-    p.then(function () {
+    p.then(function (d) {
+      it.fileId = d && d.id;
       setState(it, 'done', 'تم');
       it.bar.style.width = '100%';
       if (view.folderId === it.folderId) refreshSoon();
@@ -1340,6 +1595,35 @@
       if (it.cancelled) { it.li.remove(); queue.splice(queue.indexOf(it), 1); updateTitle(); return; }
       setState(it, 'error', errText(e));
     }).then(function () { running = false; run(); });
+  }
+  function indexQuery(ix) {
+    if (!ix) return '';
+    var q = '';
+    if (ix.category !== undefined) q += '&category=' + encodeURIComponent(ix.category === null ? '' : ix.category);
+    if (ix.description) q += '&description=' + encodeURIComponent(ix.description);
+    if (ix.ai_ok) q += '&ai_ok=1';
+    return q;
+  }
+  /** One card for all files of a batch: files still waiting take it with their upload, files already
+   *  uploaded get it in one request. Uploading never waits for it. */
+  function batchCard(batch) {
+    var c = cardFields(null, { upload: true, index: batch.index });
+    sheet({ title: 'تصنيف ' + filesWord(batch.items.length), body: c.body,
+      actions: [{ label: 'حفظ', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v !== 'ok') return;
+      var ix = c.read();
+      if (!ix.description) delete ix.description;
+      batch.index = ix;
+      batch.label.textContent = 'التصنيف: ' + (ix.category === undefined ? 'حسب اسم كل ملف' : ix.category === null ? 'غير مصنّف' : catLabel(ix.category)) +
+        (ix.description ? ' · ' + ix.description : '') + (ix.ai_ok ? ' · متاحة لست مها' : ' · غير متاحة لست مها');
+      var ids = batch.items.filter(function (i) { return i.state === 'done' && i.fileId; }).map(function (i) { return i.fileId; });
+      if (!ids.length) return;
+      var b = { ai_ok: !!ix.ai_ok };
+      if (ix.category !== undefined) b.category = ix.category;
+      if (ix.description) b.description = ix.description;
+      return seq(chunks(ids, 50), function (part) { return api('POST', 'files/index', Object.assign({ ids: part }, b)); })
+        .then(function () { toast('حُفظ التصنيف'); if (view.folderId) refreshSoon(); });
+    }).catch(function (e) { toast(errText(e), true); });
   }
   var refreshTimer;
   function refreshSoon() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 400); }
@@ -1372,7 +1656,7 @@
 
   function putSmall(it) {
     return withRetry(function () {
-      return xhrPut(it, API + 'folders/' + it.folderId + '/files?name=' + encodeURIComponent(it.name), it.file, 0);
+      return xhrPut(it, API + 'folders/' + it.folderId + '/files?name=' + encodeURIComponent(it.name) + indexQuery(it.batch.index), it.file, 0);
     }, 3);
   }
 
@@ -1392,7 +1676,7 @@
       }
       return next().then(function () {
         it.st.textContent = 'جارٍ الإنهاء…';
-        return withRetry(function () { return api('POST', 'uploads/' + encodeURIComponent(u.uploadId) + '/complete', { parts: parts }); }, 3);
+        return withRetry(function () { return api('POST', 'uploads/' + encodeURIComponent(u.uploadId) + '/complete', Object.assign({ parts: parts }, it.batch.index || {})); }, 3);
       }).catch(function (e) {
         api('DELETE', 'uploads/' + encodeURIComponent(u.uploadId)).catch(function () {});
         throw e;
@@ -1602,6 +1886,7 @@
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {
     ME = d;
+    (d.categories || []).forEach(function (c) { CAT[c.key] = c.label; CATS.push(c); });
     document.getElementById('who').textContent = person(d.email);
     document.getElementById('whoFull').textContent = d.email;
     document.getElementById('trashLink').hidden = !d.admin;

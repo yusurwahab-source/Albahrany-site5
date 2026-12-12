@@ -11,7 +11,7 @@
 //
 // The output contains company files: keep it outside the repository.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,14 +50,34 @@ mkdirSync(out, { recursive: true });
 for (const f of folders) mkdirSync(join(out, 'files', ...pathOf(f.id).map(seg)), { recursive: true });
 
 const used = new Set();
-let n = 0, bytes = 0, failed = [];
 for (const f of files) {
   const dir = join(out, f.deleted_at ? 'trash' : 'files', ...pathOf(f.folder_id).map(seg));
-  mkdirSync(dir, { recursive: true });
   let target = join(dir, seg(f.name));
   if (used.has(target.toLowerCase())) target = join(dir, f.id + '-' + seg(f.name)); // two files may differ only by case
   used.add(target.toLowerCase());
+  f.export_dir = dir;
+  f.export_target = target;
   f.export_path = target.slice(out.length + 1).replace(/\\/g, '/');
+}
+// A re-run into the same folder only fetches what is missing. Since files and folders can be moved or
+// renamed (Workspace V2), a re-run after such a change would leave the old copies beside the new
+// ones, so it stops and asks for a new folder instead.
+const oldManifest = join(out, 'manifest.json');
+if (existsSync(oldManifest)) {
+  const before = new Map(JSON.parse(readFileSync(oldManifest, 'utf8')).files.map((f) => [f.id, f.export_path]));
+  const changed = files.filter((f) => before.has(f.id) && before.get(f.id) !== f.export_path);
+  if (changed.length) {
+    console.error(changed.length + ' file(s) were moved or renamed since the export in ' + out + ', e.g. ' + before.get(changed[0].id) + ' -> ' + changed[0].export_path);
+    console.error('Export into a new folder (--out) so no stale copies are kept.');
+    process.exit(2);
+  }
+}
+
+let n = 0, bytes = 0, failed = [];
+for (const f of files) {
+  const dir = f.export_dir, target = f.export_target;
+  delete f.export_dir; delete f.export_target;
+  mkdirSync(dir, { recursive: true });
   if (existsSync(target) && statSync(target).size === f.size) { n++; bytes += f.size; continue; } // already there (re-run)
   try {
     wrangler(['r2', 'object', 'get', BUCKET + '/' + f.r2_key, '--remote', '--file', target, ...envArgs]);

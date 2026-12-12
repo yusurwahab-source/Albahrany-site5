@@ -65,6 +65,15 @@ export async function startWorker({ port: fixedPort, extraEnv = [], scheduled = 
       return execFileSync(process.execPath, [WRANGLER, 'd1', 'execute', 'albahrany-db', '--local', '--persist-to', join(dir, 'state'), '--json', '--command', command],
         { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     },
+    /** Puts a file into the worker's local workspace bucket (WS). */
+    r2put(key, file) {
+      const args = [WRANGLER, 'r2', 'object', 'put', 'albahrany-workspace-files/' + key, '--file', file, '--local', '--persist-to', join(dir, 'state')];
+      for (let i = 0; ; i++) {
+        try { execFileSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return; } catch (e) {
+          if (i === 2) throw new Error('r2 put failed: ' + String(e.stderr || e.message).slice(-400));
+        }
+      }
+    },
     stop() {
       try {
         // Windows has no process groups: end the whole process tree instead.

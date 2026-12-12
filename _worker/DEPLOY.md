@@ -182,6 +182,27 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   3. `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key at the prompt (and
      `--env staging` for staging). Nothing else changes; the assistant is live on the next request.
   To remove: `npx wrangler secret delete ANTHROPIC_API_KEY` (and revoke the key in the Console).
+- **Voice messages** (`src/lib/transcribe.js`, migration 0006, added 2026-12-12): an ordinary voice
+  message is never transcribed, analysed or sent to any AI service; reports see it only as a label
+  («رسالة صوتية عادية، 12 ث — لا تُفرَّغ»). A voice message marked important (★) is transcribed once, when a
+  report, summary or question first needs it (and by the 06:00 job), by Cloudflare Workers AI
+  `@cf/openai/whisper-large-v3-turbo` through the Worker's `AI` binding: no key, no other provider, the
+  recording is streamed from the private bucket and never leaves Cloudflare. Cloudflare states zero data
+  retention and no training for Workers AI. Formats checked: WebM/Opus (also as browsers record it),
+  MP4/AAC (also fragmented), Ogg, MP3. The language is detected, not forced (forcing Arabic on other speech
+  makes Whisper invent text); a result in another language, with low confidence or a known phantom phrase
+  is stored as uncertain, and reports quote it only with «تفريغ غير مؤكد». The transcript lives in
+  `ws_voice_transcripts`: deleted when the message is un-starred, and with the message (foreign key).
+  Transcripts are in the export (after the recording link in `important-messages.md` / `.csv`, and in
+  the manifest) and in every D1 backup.
+  A failure is retried after 10 minutes, at most 3 times. Cost: $0.000513 per audio minute (about
+  0.05 US cents a minute; within Cloudflare's free 10,000 neurons a day, about 200 minutes, it costs
+  nothing, and on the Workers Free plan nothing is ever billed). It is logged in `ws_ai_usage` (kind
+  `stt`, `input_tokens` = audio milliseconds) and counts toward `AI_MONTHLY_BUDGET_USD`;
+  `STT_DAILY_MINUTES` (60) caps the audio per day. `AI_ENABLED` "0" stops it too. Check transcripts:
+  `npx wrangler d1 execute albahrany-db --remote --command "SELECT message_id, status, language,
+  round(language_prob, 2) p, uncertain, audio_ms, substr(text, 1, 80) FROM ws_voice_transcripts ORDER BY
+  message_id DESC LIMIT 20"`.
 
 ## Caching
 

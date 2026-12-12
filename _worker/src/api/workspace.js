@@ -422,8 +422,9 @@ async function exportManifest(env, user) {
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
     // only important chat messages are exported; ordinary ones are temporary by design
-    // (a voice message has empty text and its recording under audio_key in the same bucket)
-    env.DB.prepare('SELECT id, project_id, author, text, created_at, important_by, important_at, audio_key, audio_type, audio_size, audio_ms FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id').all(),
+    // (a voice message has empty text and its recording under audio_key in the same bucket; a starred
+    // one may also have its automatic transcript, from the assistant)
+    env.DB.prepare("SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.important_by, c.important_at, c.audio_key, c.audio_type, c.audio_size, c.audio_ms, v.text AS transcript, v.uncertain AS transcript_uncertain FROM ws_chat c LEFT JOIN ws_voice_transcripts v ON v.message_id = c.id AND v.status = 'done' WHERE c.expires_at IS NULL ORDER BY c.project_id, c.id").all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {

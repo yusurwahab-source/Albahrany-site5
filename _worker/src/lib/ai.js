@@ -61,7 +61,7 @@ export async function userCallsToday(env, actor) {
   return r.n;
 }
 
-async function logUsage(env, row) {
+export async function logUsage(env, row) {
   const at = new Date();
   await env.DB.prepare('INSERT INTO ws_ai_usage (at, month, day, kind, actor, model, input_tokens, output_tokens, cost_micros, outcome) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)')
     .bind(at.toISOString(), monthOf(at), baghdadDay(at), row.kind, row.actor, row.model, row.input || 0, row.output || 0, row.cost || 0, row.outcome).run();

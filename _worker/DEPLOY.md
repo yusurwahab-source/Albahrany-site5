@@ -128,12 +128,28 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   cache for an hour); every other type, and every plain download, stays an attachment. No copies, no
   conversion, no outside viewer. Word, Excel and DWG stay download-only (a browser renderer would mean a
   1 MB+ library or an outside service). Each preview is logged as `ws:view` in `audit_log`.
+- **Sections (Workspace V2 Phase 1, added 2026-12-12; design `docs/workspace-v2/concepts_brief.md`)**:
+  Home (`#/`: greeting, counts, Maha's card with the first lines of today's cached report and the
+  alerts count, unread conversations, open tasks, projects), Projects (`#/projects`), Files (`#/files`:
+  search and the 20 newest files), Tasks (`#/tasks`: open checklist items of every project, tick to
+  finish), Conversations (`#/chats`: latest message and unread count per project) and «ست مها» (`#/ai`).
+  Phones: a bottom bar (Home, Projects, Conversations, Maha, «المزيد» for Files, Tasks, trash, export,
+  logout), hidden inside a project chat; 768–1023 px: an icon rail; 1024 px and up: a rail with labels.
+  Data: `GET /api/workspace/overview` (one call, read-only) and `GET files/recent`. Unread counts come
+  from `ws_chat_reads` (migration `0007_workspace_reads.sql`): per person and project, the last message
+  id they have seen (sent by the chat tab while it is visible, at most every 5 s); unread = live
+  messages above it that someone else sent. No message content; deleted with the project.
+  Agenda and Memory appear in the navigation when Phases 3 and 4 ship.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo
   projects and a local stand-in for the Claude API with fixed sample text, to see the assistant screens.
 
-## Workspace assistant (AI, added 2026-12-12)
+## Workspace assistant «ست مها» (AI, added 2026-12-12)
+
+**Identity** (owner decision 2026-12-12): «ست مها — سكرتيرة مجموعة البحراني الذكية» (English: MAHA, AI
+Company Secretary), always labelled as an AI assistant («مساعدة ذكاء اصطناعي»), never as an employee.
+Phase 1 renamed the interface; her prompts and persona follow in Phase 5.
 
 An Arabic administrative assistant inside the workspace: menu entry «المساعد الذكي» (`#/ai`) and a fourth
 tab «المساعد» in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,

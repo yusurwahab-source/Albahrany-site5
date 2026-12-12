@@ -8,6 +8,7 @@ import { json, nowIso, cleanLine } from '../lib/util.js';
 import { safeName, extOf } from '../lib/files.js';
 import { handleChat, CHAT_RETENTION_DAYS, VOICE, deleteProjectRecordings } from './workspace-chat.js';
 import { handleAi } from './workspace-ai.js';
+import { handleOverview } from './workspace-overview.js';
 
 export const WS_LIMITS = {
   maxFileBytes: 2 * 1024 * 1024 * 1024, // 2 GB per file
@@ -63,6 +64,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if ((r = path.match(/^folders\/(\d+)\/files$/)) && m === 'PUT') return uploadSmall(request, env, +r[1], user);
   if (path === 'folders-tree' && m === 'GET') return folderTree(env);
   if (path === 'search' && m === 'GET') return search(env, new URL(request.url).searchParams.get('q'));
+  if (path === 'files/recent' && m === 'GET') return recentFiles(env);
 
   if ((r = path.match(/^files\/(\d+)$/))) {
     if (m === 'GET' || m === 'HEAD') return download(request, env, +r[1], user);
@@ -89,6 +91,8 @@ export async function handleWorkspaceApi(request, env, user, path) {
     if (m === 'PATCH') return patchItem(env, +r[1], await body(request), user);
     if (m === 'DELETE') return deleteItem(env, +r[1], user);
   }
+  const overview = await handleOverview(request, env, user, path);
+  if (overview) return overview;
   const chat = await handleChat(request, env, user, path);
   if (chat) return chat;
   const ai = await handleAi(request, env, user, path);
@@ -180,6 +184,7 @@ async function deleteFolder(env, id, user) {
     env.DB.prepare('DELETE FROM ws_chat WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_ai_reports WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
+    env.DB.prepare('DELETE FROM ws_chat_reads WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
   ]);
   // its ordinary voice recordings (the lifecycle rule would also remove them within days)
@@ -193,6 +198,18 @@ async function folderTree(env) {
   const out = rows.map((f) => ({ id: f.id, path: pathOf(f.id).map((p) => p.name) }));
   out.sort((a, b) => a.path.join('/').localeCompare(b.path.join('/'), 'ar'));
   return json({ ok: true, folders: out });
+}
+
+/** The newest files (not in the trash) across all projects, for the Files screen. */
+async function recentFiles(env) {
+  const [rows, all] = await Promise.all([
+    env.DB.prepare('SELECT id, folder_id, name, size, type, created_at, created_by FROM ws_files WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 20').all(),
+    allFolders(env),
+  ]);
+  return json({ ok: true, files: rows.results.map((f) => {
+    const top = all.pathOf(f.folder_id)[0] || {};
+    return { ...f, project_id: top.id ?? null, project: top.name ?? '' };
+  }) });
 }
 
 async function search(env, q) {

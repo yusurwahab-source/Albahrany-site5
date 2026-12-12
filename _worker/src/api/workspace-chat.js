@@ -55,6 +55,11 @@ export async function handleChat(request, env, user, path) {
     }
   }
   if ((r = path.match(/^projects\/(\d+)\/chat\/voice$/)) && m === 'POST') return sendVoice(request, env, +r[1], user);
+  if ((r = path.match(/^projects\/(\d+)\/chat\/read$/)) && m === 'POST') {
+    let b = null;
+    try { b = await request.json(); } catch (e) { /* bad body */ }
+    return markRead(env, +r[1], b, user);
+  }
   if ((r = path.match(/^chat\/(\d+)\/audio$/)) && (m === 'GET' || m === 'HEAD')) return playVoice(request, env, +r[1]);
   if ((r = path.match(/^chat\/(\d+)$/)) && m === 'PATCH') {
     let b = null;
@@ -94,6 +99,22 @@ async function listChat(request, env, projectId) {
   const out = { ok: true, items, more: rows.results.length > PAGE, retention_days: CHAT_RETENTION_DAYS };
   if (top) out.cursor = top.rev || 0;
   return json(out);
+}
+
+/** Remembers how far this person has read the project's chat (migration 0007): never moves back, and
+ *  never past the project's newest message, so a message sent later is always unread. Not audited:
+ *  it changes no content. */
+async function markRead(env, projectId, b, user) {
+  const want = b && Number.isSafeInteger(b.last_id) && b.last_id > 0 ? b.last_id : 0;
+  if (!want) return bad('last_id');
+  if (!(await isProject(env, projectId))) return bad('not_found', 404);
+  const top = await env.DB.prepare('SELECT MAX(id) id FROM ws_chat WHERE project_id = ?1').bind(projectId).first();
+  const id = Math.min(want, (top && top.id) || 0);
+  if (!id) return json({ ok: true });
+  await env.DB.prepare(`INSERT INTO ws_chat_reads (project_id, email, last_read_id, updated_at) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (project_id, email) DO UPDATE SET last_read_id = MAX(last_read_id, excluded.last_read_id), updated_at = excluded.updated_at`)
+    .bind(projectId, user.email, id, nowIso()).run();
+  return json({ ok: true });
 }
 
 const cidOf = (v) => (typeof v === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : '');

@@ -187,3 +187,35 @@ test('copying a file: a new file with the same contents and card, not for Maha; 
   // the original is untouched
   assert.equal((await fileIn(p, 'كتالوج Carrier.pdf')).ai_ok, 1);
 });
+
+test('withdrawing approval deletes the daily report too, whatever its text; trashing an approved file withdraws it', async () => {
+  const p = await folder('مشروع سحب الاعتماد');
+  const id = (await upload(p, 'تقرير الموقع.pdf')).body.id;
+  await call('files/' + id, 'PATCH', { ai_ok: true });
+  const d = await call('ai/daily', 'POST', {});
+  assert.ok([200, 201].includes(d.status), JSON.stringify(d.body));
+  assert.ok((await call('ai')).body.daily, 'a daily report exists');
+  // the stand-in model never repeats the file name, yet the report must go
+  await call('files/' + id, 'PATCH', { ai_ok: false });
+  assert.equal((await call('ai')).body.daily, null);
+  // trash: approval is withdrawn with it
+  await call('files/' + id, 'PATCH', { ai_ok: true });
+  await call('ai/daily', 'POST', {});
+  assert.equal((await call('files/' + id, 'DELETE')).status, 200);
+  assert.equal((await call('ai')).body.daily, null);
+  await call('files/' + id + '/restore', 'POST', {}, ADMIN);
+  assert.equal((await fileIn(p, 'تقرير الموقع.pdf')).ai_ok, 0);
+});
+
+test('a move of 25 files is one request; more is refused', async () => {
+  const p = await folder('مشروع النقل الكبير'), a = await folder('أ', p), b = await folder('ب', p);
+  const ids = [];
+  for (let i = 0; i < 26; i++) ids.push((await upload(a, 'ملف ' + i + '.pdf')).body.id);
+  assert.equal((await call('files/move', 'POST', { ids, folder_id: b })).status, 400);
+  const r = await call('files/move', 'POST', { ids: ids.slice(0, 25), folder_id: b });
+  assert.equal(r.body.moved, 25);
+  assert.equal((await filesIn(b)).length, 25);
+  const w = await call('files/index', 'POST', { ids: ids.slice(0, 25), ai_ok: true });
+  assert.equal(w.body.ai_changed, 25);
+  assert.equal((await call('files/index', 'POST', { ids: ids.slice(0, 25), ai_ok: false })).body.ai_changed, 25);
+});

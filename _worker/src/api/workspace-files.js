@@ -8,7 +8,9 @@ import { extOf } from '../lib/files.js';
 import { cleanCategory, cleanDescription } from '../lib/file-index.js';
 import { WS_LIMITS, auditStmt, audit, body, bad, allFolders, folderById, uniqueName, newKey, addFileRow } from './workspace.js';
 
-const BATCH_MAX = 50; // D1 allows 100 bound values per statement
+// Up to 25 files per request: few statements per request (Workers Free counts D1 queries per
+// invocation) and at most 100 bound values per statement (D1's limit).
+const BATCH_MAX = 25;
 const CONFLICT = new Set(['keep_both', 'skip']);
 
 export async function handleFiles(request, env, user, path) {
@@ -53,23 +55,29 @@ export async function applyIndex(env, files, index, user) {
       const fids = flipped.map((f) => f.id);
       stmts.push(env.DB.prepare(`UPDATE ws_files SET ai_ok = ?${fids.length + 1}, ai_ok_by = ?${fids.length + 2}, ai_ok_at = ?${fids.length + 3}
         WHERE deleted_at IS NULL AND id IN (${fids.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...fids, on, user.email, t));
-      for (const f of flipped) stmts.push(auditStmt(env, user.email, on ? 'ai-on' : 'ai-off', 'file:' + f.id, f.name));
-      if (!on) stmts.push(...(await forgetFiles(env, flipped)));
+      stmts.push(auditMany(env, user.email, on ? 'ai-on' : 'ai-off', flipped.map((f) => ['file:' + f.id, f.name])));
+      if (!on) stmts.push(forgetStmt(env, flipped));
     }
   }
-  if (sets.length) stmts.push(auditStmt(env, user.email, 'index', 'files:' + ids.slice(0, 20).join(','), JSON.stringify({ category: index.category, description: index.description !== undefined })));
+  if (sets.length) stmts.push(auditStmt(env, user.email, 'index', 'files:' + ids.join(','), JSON.stringify({ category: index.category, description: index.description !== undefined })));
   if (stmts.length) await env.DB.batch(stmts);
   return { changed: n, ai_changed: flipped.length };
 }
 
-/** Statements that delete cached assistant output which may mention these files: the reports of their
- *  projects (not the ones someone chose to keep) and any daily report naming one of them. */
-async function forgetFiles(env, files) {
-  const all = await allFolders(env);
-  const projects = [...new Set(files.map((f) => (all.pathOf(f.folder_id)[0] || {}).id).filter((x) => x != null))];
-  const out = projects.map((pid) => env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'project' AND project_id = ?1 AND kept_at IS NULL").bind(pid));
-  for (const f of files) out.push(env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'daily' AND instr(body, ?1) > 0").bind(f.name));
-  return out;
+/** One statement that deletes every cached daily and project report (not ones someone chose to keep)
+ *  made since the earliest of these files became available to the assistant: those are the only
+ *  ones that can mention them, whatever the report says, whichever project the file was in then, and
+ *  under whatever name. A report still being written when approval is withdrawn is not stored
+ *  (insertReport in workspace-ai.js checks for that). */
+export function forgetStmt(env, files) {
+  const since = files.map((f) => f.ai_ok_at || f.created_at).sort()[0];
+  return env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind IN ('daily', 'project') AND kept_at IS NULL AND created_at >= ?1").bind(since);
+}
+/** One audit statement for many rows of the same action: rows = [[target, detail], …]. */
+export function auditMany(env, actor, action, rows) {
+  const vals = rows.map((_, i) => `(?1, ?2, ?3, ?${4 + i * 2}, ?${5 + i * 2})`).join(', ');
+  return env.DB.prepare('INSERT INTO audit_log (at, actor, action, target, detail) VALUES ' + vals)
+    .bind(nowIso(), actor, 'ws:' + action, ...rows.flatMap(([t, d]) => [String(t), String(d).slice(0, 500)]));
 }
 
 function cleanIds(v) {
@@ -141,37 +149,45 @@ async function moveFiles(env, b, user) {
     plan.push({ f, name });
   }
   if (conflicts.length) return json({ ok: false, error: 'exists', conflicts }, 409);
+  let moved = 0;
   if (plan.length) {
-    const stmts = [];
-    for (const { f, name } of plan) {
-      // guarded with the old folder; the unique index on live names stops a racing upload of the same name
-      stmts.push(env.DB.prepare('UPDATE ws_files SET folder_id = ?1, name = ?2 WHERE id = ?3 AND folder_id = ?4 AND deleted_at IS NULL').bind(dest, name, f.id, f.folder_id));
-      stmts.push(auditStmt(env, user.email, 'move', 'file:' + f.id, f.name + ' -> ' + name + ' @folder:' + dest));
-    }
+    // one UPDATE for the whole selection (new names by id) and one audit statement; all or nothing.
+    // The unique index on live names stops a racing upload of the same name.
+    const n = plan.length;
+    const cases = plan.map((_, i) => `WHEN ?${2 + i * 2} THEN ?${3 + i * 2}`).join(' ');
+    const idMarks = plan.map((_, i) => '?' + (2 + i * 2)).join(',');
+    const upd = env.DB.prepare(`UPDATE ws_files SET folder_id = ?1, name = CASE id ${cases} END WHERE deleted_at IS NULL AND id IN (${idMarks})`)
+      .bind(dest, ...plan.flatMap((p) => [p.f.id, p.name]));
+    const log = auditMany(env, user.email, 'move', plan.map((p) => ['file:' + p.f.id, p.f.name + ' -> ' + p.name + ' @folder:' + dest]));
     try {
-      await env.DB.batch(stmts);
+      const res = await env.DB.batch([upd, log]);
+      moved = res[0].meta.changes;
     } catch (e) {
       if (/UNIQUE/i.test(String(e && e.message))) return bad('changed', 409); // someone added the same name just now: nothing moved
       throw e;
     }
+    if (moved !== n) console.error('move: expected', n, 'moved', moved);
   }
-  return json({ ok: true, moved: plan.length, skipped, renamed: plan.filter((p) => p.name !== p.f.name).length });
+  return json({ ok: true, moved, skipped, renamed: plan.filter((p) => p.name !== p.f.name).length });
 }
 
 // ------------------------------------------------------------------ move a folder
 /** One lock for all folder moves (a row in ws_locks, like ws_ai_locks), so two crossing moves are made
  *  one after the other and cannot build a loop. */
+/** Resolves to this holder's token (its expiry, made unique), or 0 when the lock stays busy. */
 async function takeTreeLock(env) {
   for (let i = 0; i < 5; i++) {
     const now = Math.floor(Date.now() / 1000);
+    const mine = (now + 20) * 1000 + Math.floor(Math.random() * 1000); // expiry in ms, with a random tail
     const r = await env.DB.prepare('INSERT INTO ws_locks (name, until) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET until = excluded.until WHERE ws_locks.until < ?3')
-      .bind('tree', now + 20, now).run();
-    if (r.meta.changes === 1) return true;
+      .bind('tree', mine, now * 1000).run();
+    if (r.meta.changes === 1) return mine;
     await new Promise((res) => setTimeout(res, 150 * (i + 1)));
   }
-  return false;
+  return 0;
 }
-const releaseTreeLock = (env) => env.DB.prepare("DELETE FROM ws_locks WHERE name = 'tree'").run().catch(() => {});
+/** Releases the lock only if it is still this holder's (a move slower than 20 s may have lost it). */
+const releaseTreeLock = (env, mine) => env.DB.prepare("DELETE FROM ws_locks WHERE name = 'tree' AND until = ?1").bind(mine).run().catch(() => {});
 
 /** POST folders/:id/move { parent_id, on_conflict? }: a folder (never a project) into another folder or
  *  project. Checked on the server while the lock is held: not into itself or one of its own folders,
@@ -185,7 +201,8 @@ async function moveFolder(env, id, b, user) {
   const onc = readConflict(b);
   if (onc === false) return bad('on_conflict');
   if (dest === folder.parent_id) return json({ ok: true, moved: 0 });
-  if (!(await takeTreeLock(env))) return bad('busy', 409);
+  const lock = await takeTreeLock(env);
+  if (!lock) return bad('busy', 409);
   try {
     const all = await allFolders(env);
     const now = all.byId.get(id);
@@ -208,14 +225,20 @@ async function moveFolder(env, id, b, user) {
       if (onc === 'skip') return json({ ok: true, moved: 0, skipped: 1 });
       for (let i = 2; taken.has(low(name)); i++) name = `${now.name} (${i})`;
     }
-    const res = await env.DB.batch([
-      env.DB.prepare('UPDATE ws_folders SET parent_id = ?1, name = ?2 WHERE id = ?3 AND parent_id = ?4').bind(dest, name, id, now.parent_id),
-      auditStmt(env, user.email, 'move-folder', 'folder:' + id, now.name + ' -> ' + name + ' @folder:' + dest),
-    ]);
+    let res;
+    try {
+      res = await env.DB.batch([
+        env.DB.prepare('UPDATE ws_folders SET parent_id = ?1, name = ?2 WHERE id = ?3 AND parent_id = ?4').bind(dest, name, id, now.parent_id),
+        auditStmt(env, user.email, 'move-folder', 'folder:' + id, now.name + ' -> ' + name + ' @folder:' + dest),
+      ]);
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e && e.message))) return bad('changed', 409); // a folder of that name was made there just now
+      throw e;
+    }
     if (res[0].meta.changes !== 1) return bad('changed', 409);
     return json({ ok: true, moved: 1, name });
   } finally {
-    await releaseTreeLock(env);
+    await releaseTreeLock(env, lock);
   }
 }
 
@@ -262,7 +285,7 @@ async function copyFile(env, id, b, user) {
 
 /** Daily: objects of copies that never finished (older than a day, no file row) are deleted. */
 export async function tidyCopies(env, t) {
-  const old = await env.DB.prepare('SELECT r2_key FROM ws_copies WHERE created_at < ?1 LIMIT 200').bind(new Date(Date.parse(t) - 86400000).toISOString()).all();
+  const old = await env.DB.prepare('SELECT r2_key FROM ws_copies WHERE created_at < ?1 LIMIT 10').bind(new Date(Date.parse(t) - 86400000).toISOString()).all();
   for (const { r2_key: key } of old.results) {
     const used = await env.DB.prepare('SELECT id FROM ws_files WHERE r2_key = ?1').bind(key).first();
     if (!used) await env.WS.delete(key).catch(() => {});

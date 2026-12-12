@@ -83,7 +83,8 @@ async function loadRecords(env, t, projectId, visible) {
     // Files: only those marked «ملف معتمد — متاح لست مها» (ai_ok = 1) may reach the model (brief D2b).
     // The total count is kept for the rule-based "no files yet" alert, which makes no AI call.
     env.DB.prepare('SELECT folder_id, COUNT(*) n, SUM(ai_ok) n_ok, MAX(CASE WHEN ai_ok = 1 THEN created_at END) last_ok, MAX(created_at) last FROM ws_files WHERE deleted_at IS NULL GROUP BY folder_id'),
-    env.DB.prepare('SELECT folder_id, name, category, description, created_at, created_by FROM ws_files WHERE deleted_at IS NULL AND ai_ok = 1 AND created_at > ?1 ORDER BY created_at DESC LIMIT 400').bind(since),
+    // recently uploaded or recently approved (approving an older file makes it recent for the assistant)
+    env.DB.prepare('SELECT folder_id, name, category, description, created_at, created_by FROM ws_files WHERE deleted_at IS NULL AND ai_ok = 1 AND COALESCE(ai_ok_at, created_at) > ?1 ORDER BY COALESCE(ai_ok_at, created_at) DESC LIMIT 400').bind(since),
     env.DB.prepare(`SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.expires_at, c.important_by, c.important_at, ${VOICE_COLS}
       FROM ws_chat c ${VOICE_JOIN} WHERE c.expires_at IS NULL AND (?1 IS NULL OR c.project_id = ?1) ORDER BY c.id DESC LIMIT 400`).bind(pid),
     env.DB.prepare('SELECT project_id, COUNT(*) n, SUM(created_at > ?2) recent, MAX(created_at) last FROM ws_chat WHERE (expires_at IS NULL OR expires_at > ?1) GROUP BY project_id').bind(t, later(t, -7)),
@@ -118,7 +119,7 @@ async function loadRecords(env, t, projectId, visible) {
     p.files.n += a.n;
     p.files.ok += a.n_ok || 0;
     if (a.last_ok && (!p.files.lastOk || a.last_ok > p.files.lastOk)) p.files.lastOk = a.last_ok;
-    touch(p, a.last);
+    touch(p, a.last_ok); // unapproved uploads do not show in the assistant's view, not even as a date
   }
   for (const f of recentFiles) {
     const p = projects.get(rootOf(f.folder_id));
@@ -281,6 +282,11 @@ async function latest(env, kind, projectId, t, { day = null, unkept = false } = 
     .bind(kind, projectId, t, day, unkept ? 1 : 0).first();
 }
 async function insertReport(env, r) {
+  // a file was withdrawn from the assistant while this report was being written: do not keep it
+  if (r.started) {
+    const w = await env.DB.prepare('SELECT 1 x FROM ws_files WHERE ai_ok = 0 AND ai_ok_at >= ?1 LIMIT 1').bind(r.started).first();
+    if (w) throw new AiError('ai_changed', 409);
+  }
   const res = await env.DB.prepare('INSERT INTO ws_ai_reports (kind, project_id, day, body, facts_hash, model, created_at, created_by, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING ' + RCOLS)
     .bind(r.kind, r.project_id, r.day, r.body, r.facts_hash, r.model, r.created_at, r.created_by, r.expires_at || null).first();
   return res;
@@ -294,6 +300,7 @@ export async function makeDaily(env, actor, t = nowIso(), { force = false } = {}
   const today = await latest(env, 'daily', null, t, { day });
   if (today && !force) return { report: today };
   if (today && force && Date.parse(t) - Date.parse(today.created_at) < 30 * 60 * 1000) return { report: today };
+  const started = nowIso();
   const visible = await visibleProjectIds(env, { email: actor, admin: true });
   await transcribePending(env, { limit: actor === 'schedule' ? 20 : 3 });
   const projects = await loadRecords(env, t, null, visible);
@@ -306,12 +313,13 @@ export async function makeDaily(env, actor, t = nowIso(), { force = false } = {}
   if (!tok) throw new AiError('busy', 409);
   try {
     const r = await askClaude(env, { kind: 'daily', actor, system: RULES + '\n\n' + TASKS.daily, content: wrapData(t, body), maxTokens: MAX_TOKENS.daily });
-    const report = await insertReport(env, { kind: 'daily', project_id: null, day, body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: actor });
+    const report = await insertReport(env, { kind: 'daily', project_id: null, day, body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: actor, started });
     return { report };
   } finally { await releaseLock(env, lock, tok); }
 }
 
 async function makeProjectReport(env, user, pid, t) {
+  const started = nowIso();
   const visible = await visibleProjectIds(env, user);
   if (!visible.has(pid)) return bad('not_found', 404);
   await transcribePending(env, { projectIds: [pid] });
@@ -325,7 +333,7 @@ async function makeProjectReport(env, user, pid, t) {
   if (!tok) return bad('busy', 409);
   try {
     const r = await askClaude(env, { kind: 'project', actor: user.email, system: RULES + '\n\n' + TASKS.project, content: wrapData(t, body), maxTokens: MAX_TOKENS.project });
-    const report = await insertReport(env, { kind: 'project', project_id: pid, day: baghdadDay(new Date(t)), body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: user.email });
+    const report = await insertReport(env, { kind: 'project', project_id: pid, day: baghdadDay(new Date(t)), body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: user.email, started });
     // only the latest report of a project is kept
     await env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'project' AND project_id = ?1 AND id < ?2").bind(pid, report.id).run();
     return json({ ok: true, report: pub(report) }, 201);
@@ -481,7 +489,7 @@ export async function runScheduled(env) {
     env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'daily' AND created_at < ?1").bind(later(t, -DAILY_KEEP_DAYS)),
     env.DB.prepare('DELETE FROM ws_ai_usage WHERE at < ?1').bind(later(t, -400)),
     env.DB.prepare('DELETE FROM ws_ai_locks WHERE until < ?1').bind(Math.floor(Date.now() / 1000)),
-    env.DB.prepare('DELETE FROM ws_locks WHERE until < ?1').bind(Math.floor(Date.now() / 1000)),
+    env.DB.prepare('DELETE FROM ws_locks WHERE until < ?1').bind(Date.now()),
   ]);
   await tidyCopies(env, t).catch((e) => console.error('copy cleanup', e && e.message));
   try {

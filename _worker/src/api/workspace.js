@@ -9,7 +9,7 @@ import { safeName, extOf } from '../lib/files.js';
 import { handleChat, CHAT_RETENTION_DAYS, VOICE, deleteProjectRecordings } from './workspace-chat.js';
 import { handleAi } from './workspace-ai.js';
 import { handleOverview } from './workspace-overview.js';
-import { handleFiles, applyIndex, readIndex } from './workspace-files.js';
+import { handleFiles, applyIndex, readIndex, forgetStmt } from './workspace-files.js';
 import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
@@ -142,8 +142,14 @@ async function createFolder(env, b, user) {
   }
   const dup = await env.DB.prepare('SELECT id FROM ws_folders WHERE parent_id IS ?1 AND name = ?2 COLLATE NOCASE').bind(parent, name).first();
   if (dup) return bad('exists', 409);
-  const res = await env.DB.prepare('INSERT INTO ws_folders (parent_id, name, created_at, created_by) VALUES (?1, ?2, ?3, ?4)')
-    .bind(parent, name, nowIso(), user.email).run();
+  let res;
+  try {
+    res = await env.DB.prepare('INSERT INTO ws_folders (parent_id, name, created_at, created_by) VALUES (?1, ?2, ?3, ?4)')
+      .bind(parent, name, nowIso(), user.email).run();
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e && e.message))) return bad('exists', 409); // made by someone else a moment ago
+    throw e;
+  }
   const id = res.meta.last_row_id;
   await audit(env, user.email, parent === null ? 'project' : 'folder', 'folder:' + id, name);
   return json({ ok: true, id }, 201);
@@ -168,7 +174,12 @@ async function renameFolder(env, id, b, user) {
   if (!name) return bad('name');
   const dup = await env.DB.prepare('SELECT id FROM ws_folders WHERE parent_id IS ?1 AND name = ?2 COLLATE NOCASE AND id != ?3').bind(folder.parent_id, name, id).first();
   if (dup) return bad('exists', 409);
-  await env.DB.prepare('UPDATE ws_folders SET name = ?1 WHERE id = ?2').bind(name, id).run();
+  try {
+    await env.DB.prepare('UPDATE ws_folders SET name = ?1 WHERE id = ?2').bind(name, id).run();
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e && e.message))) return bad('exists', 409);
+    throw e;
+  }
   await audit(env, user.email, 'rename-folder', 'folder:' + id, folder.name + ' -> ' + name);
   return json({ ok: true });
 }
@@ -203,7 +214,7 @@ async function deleteFolder(env, id, user) {
 
 async function folderTree(env) {
   const { rows, pathOf } = await allFolders(env);
-  const out = rows.map((f) => ({ id: f.id, path: pathOf(f.id).map((p) => p.name) }));
+  const out = rows.map((f) => { const p = pathOf(f.id); return { id: f.id, path: p.map((x) => x.name), ids: p.map((x) => x.id) }; });
   out.sort((a, b) => a.path.join('/').localeCompare(b.path.join('/'), 'ar'));
   return json({ ok: true, folders: out });
 }
@@ -448,7 +459,17 @@ async function patchFile(env, id, b, user) {
 async function trashFile(env, id, user) {
   const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NULL').bind(id).first();
   if (!f) return bad('not_found', 404);
-  await env.DB.prepare('UPDATE ws_files SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3').bind(nowIso(), user.email, id).run();
+  const t = nowIso();
+  if (f.ai_ok) {
+    // a deleted file leaves the assistant too: approval is withdrawn (a restored file starts unapproved)
+    // and cached reports that may mention it are deleted
+    await env.DB.batch([
+      env.DB.prepare('UPDATE ws_files SET deleted_at = ?1, deleted_by = ?2, ai_ok = 0, ai_ok_by = ?2, ai_ok_at = ?1 WHERE id = ?3').bind(t, user.email, id),
+      forgetStmt(env, [f]),
+    ]);
+  } else {
+    await env.DB.prepare('UPDATE ws_files SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3').bind(t, user.email, id).run();
+  }
   await audit(env, user.email, 'trash', 'file:' + id, f.name);
   return json({ ok: true });
 }
@@ -456,8 +477,16 @@ async function trashFile(env, id, user) {
 async function restoreFile(env, id, user) {
   const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NOT NULL').bind(id).first();
   if (!f) return bad('not_found', 404);
-  const name = await uniqueName(env, f.folder_id, f.name, id);
-  await env.DB.prepare('UPDATE ws_files SET deleted_at = NULL, deleted_by = NULL, name = ?1 WHERE id = ?2').bind(name, id).run();
+  let name;
+  for (let attempt = 0; ; attempt++) {
+    name = await uniqueName(env, f.folder_id, f.name, id);
+    try {
+      await env.DB.prepare('UPDATE ws_files SET deleted_at = NULL, deleted_by = NULL, name = ?1 WHERE id = ?2').bind(name, id).run();
+      break;
+    } catch (e) {
+      if (attempt || !/UNIQUE/i.test(String(e && e.message))) throw e; // the name was taken a moment ago: once more
+    }
+  }
   await audit(env, user.email, 'restore', 'file:' + id, name);
   return json({ ok: true });
 }

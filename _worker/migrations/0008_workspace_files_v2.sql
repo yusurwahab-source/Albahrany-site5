@@ -19,7 +19,7 @@ CREATE UNIQUE INDEX ws_folders_unique_name ON ws_folders (IFNULL(parent_id, 0), 
 -- One lock for every folder move, so two crossing moves cannot build a loop (D2).
 CREATE TABLE ws_locks (
   name   TEXT PRIMARY KEY,
-  until  INTEGER NOT NULL                  -- unix seconds
+  until  INTEGER NOT NULL                  -- expiry in unix milliseconds, with a random tail (the holder's token)
 );
 
 -- A file copy in progress: the new R2 object is recorded before it is written, so the daily

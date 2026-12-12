@@ -68,6 +68,7 @@
     ai_limit: 'بلغت الحد اليومي لطلبات ست مها. حاول غدًا.',
     ai_busy: 'خدمة الذكاء الاصطناعي مشغولة الآن. حاول بعد دقيقة.',
     ai_user_busy: 'لديك طلب آخر لست مها قيد التنفيذ. انتظر حتى ينتهي ثم حاول.',
+    ai_changed: 'تغيّرت الملفات المتاحة لست مها أثناء كتابة التقرير. أعد المحاولة.',
     ai_unavailable: 'تعذر الوصول إلى خدمة الذكاء الاصطناعي. حاول بعد قليل.',
     ai_auth: 'مفتاح Claude API غير صالح. أبلغ المدير.',
     refused: 'لم تستطع ست مها الإجابة عن هذا الطلب. أعد صياغته.',
@@ -265,7 +266,7 @@
   }
 
   function searchBox(q) {
-    var input = h('input', { type: 'search', name: 'q', value: q || '', placeholder: 'ابحث باسم ملف أو مجلد', 'aria-label': 'بحث', enterkeyhint: 'search', autocomplete: 'off' });
+    var input = h('input', { type: 'search', name: 'q', value: q || '', placeholder: 'ابحث باسم ملف أو وصفه أو مجلد', 'aria-label': 'بحث', enterkeyhint: 'search', autocomplete: 'off' });
     return h('form', { class: 'search', role: 'search', onsubmit: function (e) {
       e.preventDefault();
       var v = input.value.trim();
@@ -545,6 +546,7 @@
   function drawFiles(d) {
     var f = d.folder;
     if (sel.folderId !== f.id) selReset(f.id);
+    Object.keys(sel.ids).forEach(function (k) { if (!d.files.some(function (x) { return String(x.id) === k; })) delete sel.ids[k]; });
     var actions = h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: function () { pick('pickFiles', f.id); } }, icon('upload'), 'رفع ملفات'),
       h('button', { class: 'btn light', type: 'button', onclick: function () { pick('pickCamera', f.id); } }, icon('camera'), 'التقاط صورة'),
@@ -715,7 +717,7 @@
   function pickFolder(title, opts) {
     return api('GET', 'folders-tree').then(function (d) {
       var q = h('input', { type: 'search', placeholder: 'ابحث عن مشروع أو مجلد…', 'aria-label': 'بحث في المجلدات', autocomplete: 'off', enterkeyhint: 'search' });
-      var items = d.folders.filter(function (x) { return x.id !== opts.exclude; }).map(function (x) {
+      var items = d.folders.filter(function (x) { return !opts.exclude || (x.ids || [x.id]).indexOf(opts.exclude) < 0; }).map(function (x) {
         var r = h('input', { type: 'radio', name: 'dest', value: String(x.id), required: true });
         var li = h('li', null, h('label', { class: 'pick-row' }, r, h('span', { class: 'txt' },
           h('span', { class: 'name' }, x.path[x.path.length - 1] + (x.id === opts.current ? ' (الحالي)' : '')),
@@ -759,6 +761,14 @@
     });
   }
   function finished(msg) { selReset(sel.folderId); toast(msg); refresh(); }
+  /** A batch stopped part way (an error, or the clash question cancelled): say how far it got and
+   *  show the folder as it now is. */
+  function partial(e, label, n) {
+    if (!n) { oops(e); return; }
+    selReset(sel.folderId);
+    toast(countLine(label, n) + (e && e.code !== CANCEL ? '. توقفت العملية: ' + errText(e) : '. أُلغي الباقي.'), e && e.code !== CANCEL);
+    refresh();
+  }
   function oops(e) { if (e && e.code !== CANCEL) toast(errText(e), true); }
   /** After a verbal noun («نقل ملفين»): genitive forms. */
   function filesWord(n) { return n === 1 ? 'ملف واحد' : n === 2 ? 'ملفين' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' ملفات' : ' ملفًا'); }
@@ -769,12 +779,12 @@
     pickFolder(files.length === 1 ? 'نقل «' + files[0].name + '» إلى' : 'نقل ' + filesWord(files.length) + ' إلى', { current: folderId, ok: 'نقل هنا' }).then(function (dest) {
       if (!dest || dest === folderId) return;
       var state = {}, moved = 0, skipped = 0;
-      return seq(chunks(files.map(function (x) { return x.id; }), 50), function (ids) {
+      return seq(chunks(files.map(function (x) { return x.id; }), 25), function (ids) {
         return withConflict(function (c) { return api('POST', 'files/move', { ids: ids, folder_id: dest, on_conflict: c || undefined }); }, state)
           .then(function (r) { moved += r.moved; skipped += r.skipped; });
       }).then(function () {
         finished(moved ? (moved === 1 && !skipped ? 'نُقل الملف' : countLine('الملفات المنقولة', moved, skipped)) : 'لم يُنقل أي ملف.');
-      });
+      }, function (e) { partial(e, 'الملفات المنقولة', moved); });
     }).catch(oops);
   }
   function copyFiles(files, folderId) {
@@ -786,7 +796,8 @@
         if (files.length > 1) toast('جارٍ النسخ: ' + NUM.format(i + 1) + ' من ' + NUM.format(files.length));
         return withConflict(function (c) { return api('POST', 'files/' + file.id + '/copy', { folder_id: dest, on_conflict: c || undefined }); }, state)
           .then(function (r) { if (r.skipped) skipped++; else copied++; });
-      }).then(function () {
+      }).catch(function (e) { partial(e, 'الملفات المنسوخة', copied); return 'stop'; }).then(function (stop) {
+        if (stop === 'stop') return;
         finished(copied ? (copied === 1 && !skipped ? 'نُسخ الملف' : countLine('الملفات المنسوخة', copied, skipped)) + '. النسخ غير متاحة لست مها حتى تعتمدها.' : 'لم يُنسخ أي ملف.');
       });
     }).catch(oops);
@@ -824,7 +835,7 @@
       h('label', null, 'التصنيف', cat), hint,
       h('label', null, 'وصف قصير (اختياري)', desc),
       many ? h('label', null, 'ست مها', aiSel) : h('label', { class: 'check-row' }, aiBox, h('span', null, 'ملف معتمد — متاح لست مها')),
-      h('p', { class: 'sheet-note' }, 'لا تقرأ ست مها محتوى الملفات: ترى من الملف المعتمد اسمه وتصنيفه ووصفه فقط، وتضع رابطًا إليه. الملفات غير المعتمدة لا تصل إليها، ويمكنك تغيير ذلك في أي وقت. الاعتماد لا يضيف شيئًا إلى ذاكرة الشركة.'),
+      h('p', { class: 'sheet-note' }, 'لا تقرأ ست مها محتوى الملفات: ترى من الملف المعتمد اسمه وتصنيفه ووصفه فقط. الملفات غير المعتمدة لا تصل إليها، ويمكنك تغيير ذلك في أي وقت؛ إلغاء الاعتماد يحذف تقاريرها المحفوظة التي قد تذكره. الاعتماد لا يضيف شيئًا إلى ذاكرة الشركة.'),
     ];
     function read() {
       var out = {};
@@ -847,7 +858,7 @@
       var b = c.read();
       if (!Object.keys(b).length) return;
       var p = files.length === 1 ? api('PATCH', 'files/' + files[0].id, b)
-        : seq(chunks(files.map(function (x) { return x.id; }), 50), function (ids) { return api('POST', 'files/index', Object.assign({ ids: ids }, b)); });
+        : seq(chunks(files.map(function (x) { return x.id; }), 25), function (ids) { return api('POST', 'files/index', Object.assign({ ids: ids }, b)); });
       return p.then(function () { finished(files.length === 1 ? 'حُفظت بطاقة الملف' : 'حُفظ التصنيف'); });
     }).catch(oops);
   }
@@ -1588,6 +1599,13 @@
     var p = it.file.size <= ME.limits.singleMax ? putSmall(it) : putLarge(it);
     p.then(function (d) {
       it.fileId = d && d.id;
+      // the batch card was saved while this file was on its way: give it the card now
+      if (it.batch.index && it.sentIndex !== it.batch.index && it.fileId) {
+        var ix = it.batch.index, b = { ids: [it.fileId], ai_ok: !!ix.ai_ok };
+        if (ix.category !== undefined) b.category = ix.category;
+        if (ix.description) b.description = ix.description;
+        api('POST', 'files/index', b).catch(function (e) { toast(errText(e), true); });
+      }
       setState(it, 'done', 'تم');
       it.bar.style.width = '100%';
       if (view.folderId === it.folderId) refreshSoon();
@@ -1621,7 +1639,7 @@
       var b = { ai_ok: !!ix.ai_ok };
       if (ix.category !== undefined) b.category = ix.category;
       if (ix.description) b.description = ix.description;
-      return seq(chunks(ids, 50), function (part) { return api('POST', 'files/index', Object.assign({ ids: part }, b)); })
+      return seq(chunks(ids, 25), function (part) { return api('POST', 'files/index', Object.assign({ ids: part }, b)); })
         .then(function () { toast('حُفظ التصنيف'); if (view.folderId) refreshSoon(); });
     }).catch(function (e) { toast(errText(e), true); });
   }
@@ -1656,6 +1674,7 @@
 
   function putSmall(it) {
     return withRetry(function () {
+      it.sentIndex = it.batch.index;
       return xhrPut(it, API + 'folders/' + it.folderId + '/files?name=' + encodeURIComponent(it.name) + indexQuery(it.batch.index), it.file, 0);
     }, 3);
   }
@@ -1676,7 +1695,7 @@
       }
       return next().then(function () {
         it.st.textContent = 'جارٍ الإنهاء…';
-        return withRetry(function () { return api('POST', 'uploads/' + encodeURIComponent(u.uploadId) + '/complete', Object.assign({ parts: parts }, it.batch.index || {})); }, 3);
+        return withRetry(function () { it.sentIndex = it.batch.index; return api('POST', 'uploads/' + encodeURIComponent(u.uploadId) + '/complete', Object.assign({ parts: parts }, it.batch.index || {})); }, 3);
       }).catch(function (e) {
         api('DELETE', 'uploads/' + encodeURIComponent(u.uploadId)).catch(function () {});
         throw e;

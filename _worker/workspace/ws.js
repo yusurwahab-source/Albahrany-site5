@@ -4,6 +4,7 @@
      #/            projects + search
      #/f/<id>      a project or folder: its files
      #/f/<id>/tasks  the project's checklist
+     #/f/<id>/chat   the project's chat
      #/search/<q>  search results
      #/trash       deleted files (administrator) */
 (function () {
@@ -30,6 +31,7 @@
     short: 'اكتب حرفين على الأقل للبحث.',
     incomplete: 'لم يكتمل رفع الملف. أعد المحاولة.',
     csrf: 'رُفض الطلب. أعد تحميل الصفحة.',
+    has_saved_messages: 'في محادثة المشروع رسائل محفوظة. ألغِ حفظها أولًا.',
   };
   function errText(e) { return ERR[e && e.code] || 'حدث خطأ. حاول مرة أخرى.'; }
 
@@ -140,14 +142,15 @@
     var hash = location.hash.replace(/^#\/?/, '');
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
-    if ((m = hash.match(/^f\/(\d+)(\/tasks)?$/))) return showFolder(+m[1], m[2] ? 'tasks' : 'files');
+    stopChat();
+    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat))?$/))) return showFolder(+m[1], m[2] || 'files');
     if ((m = hash.match(/^search\/(.*)$/))) return showSearch(safeDecode(m[1]));
     if (hash === 'trash') return showTrash();
     return showHome();
   }
   function safeDecode(s) { try { return decodeURIComponent(s); } catch (e) { return ''; } }
   function go(h2) { if (location.hash === h2) route(); else location.hash = h2; }
-  function render(nodes) { view.folderId = null; clear(app); add(app, nodes); window.scrollTo(0, 0); }
+  function render(nodes) { view.folderId = null; app.classList.remove('chat-mode'); clear(app); add(app, nodes); window.scrollTo(0, 0); }
   function failView(e) {
     render([h('p', { class: 'banner' }, errText(e)), e.code === 'session' || e.code === 'network'
       ? h('button', { class: 'btn', type: 'button', onclick: function () { location.reload(); } }, 'إعادة تحميل الصفحة')
@@ -218,9 +221,11 @@
     var tabs = h('nav', { class: 'tabs', 'aria-label': 'أقسام المشروع' },
       h('a', { href: '#/f/' + f.id, 'aria-current': tab === 'files' ? 'page' : null }, 'الملفات'),
       h('a', { href: '#/f/' + f.id + '/tasks', 'aria-current': tab === 'tasks' ? 'page' : null }, 'قائمة المهام',
-        h('span', { class: 'count' + (open ? '' : ' zero'), 'aria-label': open + ' غير مكتملة' }, String(open))));
+        h('span', { class: 'count' + (open ? '' : ' zero'), 'aria-label': open + ' غير مكتملة' }, String(open))),
+      h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'));
     clear(app);
-    add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : drawFiles(d)]);
+    app.classList.toggle('chat-mode', tab === 'chat');
+    add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
   }
@@ -249,7 +254,7 @@
       rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'المجلد فارغ. ابدأ برفع الملفات أو أنشئ مجلدًا.'));
   }
 
-  function refresh() { if (view.folderId) showFolder(view.folderId, view.tab); }
+  function refresh() { if (view.folderId && view.tab !== 'chat') showFolder(view.folderId, view.tab); }
 
   function newFolder(parentId) {
     ask('مجلد جديد', 'اسم المجلد', '', 'إنشاء').then(function (name) {
@@ -270,7 +275,7 @@
           api('PATCH', 'folders/' + f.id, { name: name }).then(function () { toast('تم تغيير الاسم'); refresh(); }, function (e) { toast(errText(e), true); });
         });
       } else if (v === 'delete') {
-        if (!confirm('حذف «' + f.name + '»؟ يجب أن يكون فارغًا.' + (isProject ? ' ستُحذف قائمة مهامه أيضًا.' : ''))) return;
+        if (!confirm('حذف «' + f.name + '»؟ يجب أن يكون فارغًا.' + (isProject ? ' ستُحذف قائمة مهامه ومحادثته أيضًا.' : ''))) return;
         api('DELETE', 'folders/' + f.id).then(function () {
           toast('تم الحذف');
           current = null;
@@ -367,6 +372,232 @@
         api('DELETE', 'checklist/' + it.id).then(function () { toast('حُذفت المهمة'); refresh(); }, function (e) { toast(errText(e), true); });
       }
     });
+  }
+
+  // ---------------------------------------------------------------- chat (one per project)
+  // Updates by polling for changes only (?after=<cursor>): every 3 s while people are active,
+  // slower when quiet, and not at all while the chat is closed or the phone/tab is in the background.
+  var chat = null;
+  var CHAT_POLL = { active: 3000, quiet: 8000, idle: 20000 };
+
+  function stopChat() {
+    if (!chat) return;
+    clearTimeout(chat.timer);
+    chat.stopped = true;
+    chat = null;
+  }
+  function newCid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
+  var TIME = { hour: 'numeric', minute: '2-digit' };
+  function clock(iso) { try { return new Date(iso).toLocaleTimeString('ar-IQ', TIME); } catch (e) { return ''; } }
+  function dayKey(iso) { var d = new Date(iso); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+  function dayLabel(iso) {
+    var d = new Date(iso), t = new Date(), y = new Date(Date.now() - 864e5);
+    if (dayKey(iso) === dayKey(t.toISOString())) return 'اليوم';
+    if (dayKey(iso) === dayKey(y.toISOString())) return 'أمس';
+    return d.toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function nearBottom() { return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160; }
+  function toBottom() { window.scrollTo(0, document.documentElement.scrollHeight); }
+
+  function drawChat(project) {
+    var days = ME.chat_retention_days || 7;
+    var c = chat = { pid: project.id, cursor: null, msgs: {}, pending: [], last: Date.now(), fails: 0, more: false, timer: 0 };
+    var draftKey = 'ab-ws-draft-' + project.id;
+    c.list = h('div', { class: 'msgs', role: 'log', 'aria-label': 'رسائل المشروع' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    c.older = h('button', { class: 'link older', type: 'button', hidden: true, onclick: loadOlder }, 'عرض الرسائل الأقدم');
+    c.status = h('p', { class: 'chat-status', role: 'status', hidden: true });
+    c.pill = h('button', { class: 'new-pill', type: 'button', hidden: true, onclick: function () { c.pill.hidden = true; toBottom(); } }, 'رسائل جديدة ↓');
+    var ta = c.input = h('textarea', { rows: '1', maxlength: '2000', placeholder: 'اكتب رسالة…', 'aria-label': 'نص الرسالة', dir: 'auto' });
+    try { ta.value = localStorage.getItem(draftKey) || ''; } catch (e) { /* private mode */ }
+    function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 150) + 'px'; }
+    ta.addEventListener('input', function () {
+      grow();
+      c.last = Date.now();
+      try { if (ta.value) localStorage.setItem(draftKey, ta.value); else localStorage.removeItem(draftKey); } catch (e) { /* full */ }
+    });
+    var desktop = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+    ta.addEventListener('keydown', function (e) {
+      // on a computer Enter sends (Shift+Enter = new line); on phones Enter is a new line and the button sends
+      if (desktop && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : submit(e); }
+    });
+    ta.addEventListener('focus', function () { setTimeout(function () { if (nearBottom()) toBottom(); }, 300); });
+    function submit(e) {
+      if (e) e.preventDefault();
+      var text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      ta.value = '';
+      grow();
+      try { localStorage.removeItem(draftKey); } catch (e2) { /* ignore */ }
+      var p = { cid: newCid(), text: text, author: ME.email, created_at: new Date().toISOString(), pending: true };
+      c.pending.push(p);
+      c.last = Date.now();
+      renderMsgs(true);
+      sendPending(p);
+      ta.focus();
+    }
+    var form = h('form', { class: 'composer', onsubmit: submit }, c.pill, ta,
+      h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send')));
+    setTimeout(grow, 0);
+
+    var note = h('p', { class: 'chat-note' }, 'تُحذف الرسائل العادية تلقائيًا بعد ' + days + ' أيام. اضغط النجمة ☆ على رسالة مهمة لحفظها بشكل دائم.');
+    var savedBtn = h('button', { class: 'btn light saved-btn', type: 'button', onclick: function () { showSaved(c); } }, icon('star-on', 'star-ic'), 'الرسائل المحفوظة');
+
+    api('GET', 'projects/' + project.id + '/chat').then(function (d) {
+      if (c.stopped) return;
+      d.items.forEach(function (m) { c.msgs[m.id] = m; });
+      c.cursor = d.cursor || 0;
+      c.more = d.more;
+      renderMsgs(true);
+      toBottom();
+      schedule(c);
+    }, function (e) {
+      if (c.stopped) return;
+      clear(c.list);
+      add(c.list, h('p', { class: 'banner' }, errText(e)));
+    });
+
+    return h('div', { class: 'chat' }, h('div', { class: 'chat-head' }, note, savedBtn), c.older, c.list, c.status, form);
+
+    function loadOlder() {
+      var ids = Object.keys(c.msgs).map(Number);
+      if (!ids.length) return;
+      c.older.disabled = true;
+      var h0 = document.documentElement.scrollHeight, y0 = window.scrollY;
+      api('GET', 'projects/' + project.id + '/chat?before=' + Math.min.apply(null, ids)).then(function (d) {
+        d.items.forEach(function (m) { c.msgs[m.id] = m; });
+        c.more = d.more;
+        renderMsgs(false);
+        window.scrollTo(0, y0 + document.documentElement.scrollHeight - h0); // stay on the same message
+      }, function (e) { toast(errText(e), true); }).then(function () { c.older.disabled = false; });
+    }
+  }
+
+  function sendPending(p) {
+    var c = chat;
+    p.failed = false;
+    p.sending = true;
+    api('POST', 'projects/' + c.pid + '/chat', { text: p.text, cid: p.cid }).then(function (d) {
+      c.pending.splice(c.pending.indexOf(p), 1);
+      c.msgs[d.item.id] = d.item;
+      if (chat === c) renderMsgs(true);
+    }, function (e) {
+      p.sending = false;
+      p.failed = true;
+      p.error = e.code === 'session' ? ERR.session : 'لم تُرسل. اضغط لإعادة المحاولة.';
+      if (chat === c) renderMsgs(false);
+    });
+  }
+  window.addEventListener('online', function () {
+    if (!chat) return;
+    chat.pending.filter(function (p) { return p.failed; }).forEach(sendPending);
+    poll(chat);
+  });
+
+  function schedule(c) {
+    clearTimeout(c.timer);
+    if (c.stopped || document.hidden) return; // paused in the background; resumes on visibilitychange
+    var idle = Date.now() - c.last;
+    var ms = c.fails ? Math.min(30000, CHAT_POLL.active * Math.pow(2, c.fails)) : idle < 60000 ? CHAT_POLL.active : idle < 300000 ? CHAT_POLL.quiet : CHAT_POLL.idle;
+    c.timer = setTimeout(function () { poll(c); }, ms);
+  }
+  function poll(c) {
+    if (!c || c.stopped || c.busy || c.cursor === null) return;
+    c.busy = true;
+    var wasBottom = nearBottom();
+    api('GET', 'projects/' + c.pid + '/chat?after=' + c.cursor).then(function (d) {
+      c.fails = 0;
+      c.status.hidden = true;
+      c.cursor = Math.max(c.cursor, d.cursor);
+      if (d.items.length) {
+        var fresh = d.items.some(function (m) { return !c.msgs[m.id] && m.author !== ME.email; });
+        d.items.forEach(function (m) { c.msgs[m.id] = m; });
+        if (fresh) c.last = Date.now();
+        renderMsgs(wasBottom);
+        if (fresh && !wasBottom) c.pill.hidden = false;
+      } else dropExpired(c);
+    }, function (e) {
+      c.fails++;
+      c.status.textContent = e.code === 'session' ? ERR.session : 'لا يوجد اتصال. ستظهر الرسائل الجديدة عند عودته.';
+      c.status.hidden = false;
+    }).then(function () { c.busy = false; schedule(c); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!chat) return;
+    if (document.hidden) clearTimeout(chat.timer);
+    else { chat.last = Date.now(); poll(chat); }
+  });
+
+  function dropExpired(c) {
+    var now = new Date().toISOString(), gone = false;
+    Object.keys(c.msgs).forEach(function (id) { var m = c.msgs[id]; if (m.expires_at && m.expires_at <= now) { delete c.msgs[id]; gone = true; } });
+    if (gone) renderMsgs(false);
+  }
+
+  function renderMsgs(stick) {
+    var c = chat;
+    if (!c) return;
+    var bottom = stick || nearBottom();
+    var list = Object.keys(c.msgs).map(function (id) { return c.msgs[id]; }).sort(function (a, b) { return a.id - b.id; }).concat(c.pending);
+    clear(c.list);
+    c.older.hidden = !c.more;
+    if (!list.length) add(c.list, h('p', { class: 'empty' }, 'لا توجد رسائل بعد. اكتب أول رسالة لفريق المشروع.'));
+    var lastDay = '';
+    list.forEach(function (m) {
+      var k = dayKey(m.created_at);
+      if (k !== lastDay) { add(c.list, h('p', { class: 'day' }, dayLabel(m.created_at))); lastDay = k; }
+      add(c.list, bubble(m));
+    });
+    if (bottom) { c.pill.hidden = true; toBottom(); }
+  }
+
+  function bubble(m) {
+    var mine = m.author === ME.email;
+    var imp = !m.pending && m.expires_at == null;
+    var meta = m.pending ? (m.failed ? m.error : 'جارٍ الإرسال…') : clock(m.created_at);
+    var star = m.pending ? null : h('button', { class: 'star' + (imp ? ' on' : ''), type: 'button', 'aria-pressed': imp ? 'true' : 'false',
+      'aria-label': imp ? 'إلغاء حفظ الرسالة' : 'حفظ الرسالة كمهمة', onclick: function () { toggleStar(m); } }, icon(imp ? 'star-on' : 'star'));
+    var b = h('div', { class: 'bubble' },
+      mine ? null : h('span', { class: 'from' }, person(m.author)),
+      h('p', { class: 'text', dir: 'auto' }, m.text),
+      h('span', { class: 'when' }, imp ? h('b', { class: 'saved-tag' }, '★ محفوظة') : null, meta));
+    if (m.pending && m.failed) {
+      b = h('button', { class: 'bubble retry', type: 'button', onclick: function () { sendPending(m); renderMsgs(false); } },
+        h('p', { class: 'text', dir: 'auto' }, m.text), h('span', { class: 'when err' }, meta));
+    }
+    return h('div', { class: 'msg' + (mine ? ' mine' : '') + (imp ? ' important' : '') + (m.pending ? ' pending' : '') }, b, star);
+  }
+
+  function toggleStar(m) {
+    var imp = m.expires_at == null;
+    var days = ME.chat_retention_days || 7;
+    if (imp && !confirm('إلغاء حفظ هذه الرسالة؟ ستعود رسالة عادية وتُحذف تلقائيًا بعد ' + days + ' أيام.')) return;
+    var c = chat;
+    return api('PATCH', 'chat/' + m.id, { important: !imp }).then(function (d) {
+      if (c && c.msgs[d.item.id]) { c.msgs[d.item.id] = d.item; if (chat === c) renderMsgs(false); }
+      toast(imp ? 'أُلغي حفظ الرسالة' : 'حُفظت الرسالة');
+      return d.item;
+    }, function (e) { toast(errText(e), true); });
+  }
+
+  function showSaved(c) {
+    var body = h('div', { class: 'saved-list' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    sheet({ title: 'الرسائل المحفوظة', body: [body], actions: [{ label: 'إغلاق', cls: 'light', value: '' }] });
+    api('GET', 'projects/' + c.pid + '/chat?important=1').then(function (d) {
+      clear(body);
+      if (!d.items.length) { add(body, h('p', { class: 'sheet-note' }, 'لا توجد رسائل محفوظة في هذا المشروع. اضغط ☆ بجانب أي رسالة لحفظها.')); return; }
+      add(body, h('ul', { class: 'plain' }, d.items.map(function (m) {
+        var li = h('li', null,
+          h('p', { class: 'saved-meta' }, person(m.author) + ' · ' + dayLabel(m.created_at) + ' ' + clock(m.created_at)),
+          h('p', { class: 'text', dir: 'auto' }, m.text),
+          h('button', { class: 'link', type: 'button', onclick: function () {
+            toggleStar(m).then(function (item) { if (item) li.remove(); });
+          } }, 'إلغاء الحفظ'));
+        return li;
+      })));
+    }, function (e) { clear(body); add(body, h('p', { class: 'err-msg' }, errText(e))); });
   }
 
   // ---------------------------------------------------------------- search

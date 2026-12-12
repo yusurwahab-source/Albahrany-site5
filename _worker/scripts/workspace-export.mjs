@@ -2,6 +2,7 @@
 //   <out>/files/<project>/<folder>/.../<file>   the original files, under their real names
 //   <out>/trash/...                             files in the workspace trash (same layout)
 //   <out>/checklists.md, <out>/checklists.csv   every project's checklist
+//   <out>/important-messages.md, .csv            chat messages marked important (ordinary ones are temporary)
 //   <out>/manifest.json                         folders, files (with their R2 keys) and checklists
 // Needs a Wrangler login with access to the account (`npx wrangler login`). Nothing is changed online.
 //
@@ -41,6 +42,7 @@ console.log('exporting', DB, '+', BUCKET, '->', out);
 const folders = query('SELECT id, parent_id, name, created_at, created_by FROM ws_folders');
 const files = query('SELECT * FROM ws_files ORDER BY id');
 const items = query('SELECT * FROM ws_checklist ORDER BY project_id, done, id');
+const saved = query('SELECT id, project_id, author, text, created_at, important_by, important_at FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id');
 
 const byId = new Map(folders.map((f) => [f.id, f]));
 const pathOf = (id) => { const p = []; for (let f = byId.get(id), n = 0; f && n < 50; f = byId.get(f.parent_id), n++) p.unshift(f.name); return p; };
@@ -78,11 +80,22 @@ for (const p of projects) {
 const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
 writeFileSync(join(out, 'checklists.md'), md);
 writeFileSync(join(out, 'checklists.csv'), '\ufeff' + csv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'); // BOM: Excel reads Arabic
+let smd = '# الرسائل المحفوظة — Important chat messages\n\nExported ' + new Date().toISOString() + '\n';
+const scsv = [['project', 'author', 'sent_at', 'message', 'marked_by', 'marked_at']];
+for (const p of projects) {
+  const list = saved.filter((s) => s.project_id === p.id);
+  if (!list.length) continue;
+  smd += '\n## ' + p.name + '\n\n' + list.map((s) => '- **' + s.author + '** (' + s.created_at + '): ' + s.text.replace(/\n/g, '\n  ')).join('\n') + '\n';
+  for (const s of list) scsv.push([p.name, s.author, s.created_at, s.text, s.important_by || '', s.important_at || '']);
+}
+writeFileSync(join(out, 'important-messages.md'), smd);
+writeFileSync(join(out, 'important-messages.csv'), '\ufeff' + scsv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
 writeFileSync(join(out, 'manifest.json'), JSON.stringify({
   format: 'albahrany-workspace-export/1', exported_at: new Date().toISOString(), database: DB, bucket: BUCKET,
   folders: folders.map((f) => ({ ...f, path: pathOf(f.id) })),
   files: files.map((f) => ({ ...f, path: pathOf(f.folder_id) })),
   checklists: items,
+  important_messages: saved,
 }, null, 1));
-console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items -> ' + out);
+console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items, ' + saved.length + ' important messages -> ' + out);
 if (failed.length) { console.error(failed.length + ' file(s) failed; run the same command again to retry only those.'); process.exitCode = 1; }

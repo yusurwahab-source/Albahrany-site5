@@ -28,7 +28,7 @@ Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and
 ## Worker, admin and blog (`_worker/`)
 
 - `src/index.js` routes: `POST /api/requests` (saves to D1, attachments to the private R2 bucket), `/admin/` and `/api/admin/*` (Cloudflare Access JWT verified in the Worker, `ADMIN_EMAILS` allowlist, fails closed), `/blog/`, `/en/blog/`, `/ku/blog/` (rendered on the server), `/media/*` (public blog images) and `/sitemap.xml` (static pages plus published posts).
-- `workspace/` + `src/api/workspace.js` is the temporary staff file workspace at `/workspace/` (Arabic, mobile first): project folders, private files (R2 bucket bound as `WS`) and one checklist per project, behind its own Access app (email one-time code). Details, adding employees and export: `_worker/DEPLOY.md`.
+- `workspace/` + `src/api/workspace.js` is the temporary staff file workspace at `/workspace/` (Arabic, mobile first): project folders, private files (R2 bucket bound as `WS`), one checklist and one chat per project (`src/api/workspace-chat.js`; ordinary messages expire after 7 days, starred ones are kept), behind its own Access app (email one-time code). Details, adding employees and export: `_worker/DEPLOY.md`.
 - `admin/` is the staff dashboard (Arabic only): Requests & Studies, and Blog Management with a TipTap editor bundled by `scripts/build-admin.mjs`. Pasted HTML is always sanitized on the server (`src/lib/sanitize.js`).
 - `migrations/` holds the D1 schema. `seed/drafts.json` holds the 12 initial articles; `npm run seed:sql` turns them into drafts only, never published.
 - Secrets live only in Cloudflare (`wrangler secret put`): `TURNSTILE_SECRET`, `HASH_SALT`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ADMIN_EMAILS`, `WORKSPACE_AUD`. Never in the repo.

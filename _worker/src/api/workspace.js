@@ -6,6 +6,7 @@
 // Deleting a file only moves it to the trash; only the administrator restores it or deletes it for good.
 import { json, nowIso, cleanLine } from '../lib/util.js';
 import { safeName, extOf } from '../lib/files.js';
+import { handleChat, CHAT_RETENTION_DAYS } from './workspace-chat.js';
 
 export const WS_LIMITS = {
   maxFileBytes: 2 * 1024 * 1024 * 1024, // 2 GB per file
@@ -50,7 +51,7 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -87,6 +88,8 @@ export async function handleWorkspaceApi(request, env, user, path) {
     if (m === 'PATCH') return patchItem(env, +r[1], await body(request), user);
     if (m === 'DELETE') return deleteItem(env, +r[1], user);
   }
+  const chat = await handleChat(request, env, user, path);
+  if (chat) return chat;
   return bad('not_found', 404);
 }
 
@@ -166,7 +169,11 @@ async function deleteFolder(env, id, user) {
   const uploads = await env.DB.prepare('SELECT COUNT(*) n FROM ws_uploads WHERE folder_id = ?1').bind(id).first();
   if (sub.n || uploads.n) return bad('not_empty', 409);
   if (files.n) return bad(files.trashed === files.n ? 'trash_not_empty' : 'not_empty', 409);
+  // important chat messages are kept until someone unmarks them: never delete them with a project
+  const saved = await env.DB.prepare('SELECT COUNT(*) n FROM ws_chat WHERE project_id = ?1 AND expires_at IS NULL').bind(id).first();
+  if (saved.n) return bad('has_saved_messages', 409);
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM ws_chat WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
   ]);
@@ -389,10 +396,12 @@ async function listTrash(env) {
 
 /** Everything except the file contents, for backup and for moving to another system later. */
 async function exportManifest(env, user) {
-  const [all, files, items] = await Promise.all([
+  const [all, files, items, saved] = await Promise.all([
     allFolders(env),
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
+    // only important chat messages are exported; ordinary ones are temporary by design
+    env.DB.prepare('SELECT id, project_id, author, text, created_at, important_by, important_at FROM ws_chat WHERE expires_at IS NULL ORDER BY project_id, id').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {
@@ -402,6 +411,7 @@ async function exportManifest(env, user) {
     folders: all.rows.map((f) => ({ ...f, path: all.pathOf(f.id).map((p) => p.name) })),
     files: files.results.map((f) => ({ ...f, path: all.pathOf(f.folder_id).map((p) => p.name) })),
     checklists: items.results,
+    important_messages: saved.results,
   };
   return new Response(JSON.stringify(manifest, null, 1), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="workspace-${nowIso().slice(0, 10)}.json"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },

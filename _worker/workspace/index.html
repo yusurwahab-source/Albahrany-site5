@@ -33,6 +33,13 @@
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M20 12L4 4.5l2.2 7.5L4 19.5zM6.2 12H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" transform="matrix(-1 0 0 1 24 0)"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="14" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="14" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h0A1.5 1.5 0 0 1 4 15.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 9h8M8 12.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M8 3.5h6.5l4 4V17a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1zM14 3.5V8h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4.5 7v12.5a1 1 0 0 0 1 1H15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="18" cy="12" r="1.9" fill="currentColor"/></symbol>
 </svg>
 
 <header class="top">
@@ -49,6 +56,18 @@
     </details>
   </div>
 </header>
+
+<!-- Sections. Phones: a bottom bar with the four items marked data-primary plus «المزيد»;
+     768–1023 px: an icon rail; 1024 px and up: a rail with labels (ws.css). -->
+<nav class="nav" id="nav" aria-label="أقسام مساحة العمل">
+  <a href="#/" data-sec="home" data-primary><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="lbl">الرئيسية</span></a>
+  <a href="#/projects" data-sec="projects" data-primary><svg class="ic" aria-hidden="true"><use href="#i-projects"/></svg><span class="lbl">المشاريع</span></a>
+  <a href="#/files" data-sec="files"><svg class="ic" aria-hidden="true"><use href="#i-files"/></svg><span class="lbl">الملفات</span></a>
+  <a href="#/tasks" data-sec="tasks"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="lbl">المهام</span></a>
+  <a href="#/chats" data-sec="chats" data-primary><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span class="lbl">المحادثات</span><span class="badge" id="chatsBadge" hidden></span></a>
+  <a href="#/ai" data-sec="ai" data-primary><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg><span class="lbl">ست مها</span></a>
+  <button type="button" class="nav-more" id="navMore" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="lbl">المزيد</span></button>
+</nav>
 
 <main id="app" tabindex="-1">
   <p class="loading">جارٍ التحميل…</p>

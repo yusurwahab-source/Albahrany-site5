@@ -30,9 +30,11 @@ const person = (email) => String(email || '').split('@')[0];
 /** Time as Baghdad clock text, for the records sent to the model. */
 const bdt = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ') : '');
 /** Text typed by employees, made safe to place inside the data block: no angle brackets (so it
- *  cannot close or fake a tag), one line, limited length. */
+ *  cannot close or fake a tag), no straight quotes (so a name cannot add attributes to a tag),
+ *  one line, limited length. */
+const SAFE_MAP = { '<': '‹', '>': '›', '"': '”', "'": '’' };
 function safe(s, max) {
-  let t = String(s == null ? '' : s).replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›')).replace(/\s*\n\s*/g, ' ⏎ ').replace(/\s+/g, ' ').trim();
+  let t = String(s == null ? '' : s).replace(/[<>"']/g, (c) => SAFE_MAP[c]).replace(/\s*\n\s*/g, ' ⏎ ').replace(/\s+/g, ' ').trim();
   if (t.length > max) t = t.slice(0, max - 1) + '…';
   return t;
 }
@@ -268,12 +270,13 @@ export async function makeDaily(env, actor, t = nowIso(), { force = false } = {}
   const prev = await latest(env, 'daily', null, t);
   if (prev && prev.facts_hash === hash) return { report: prev, unchanged: true };
   const lock = 'daily:' + day;
-  if (!(await takeLock(env, lock, 120))) throw new AiError('busy', 409);
+  const tok = await takeLock(env, lock);
+  if (!tok) throw new AiError('busy', 409);
   try {
     const r = await askClaude(env, { kind: 'daily', actor, system: RULES + '\n\n' + TASKS.daily, content: wrapData(t, body), maxTokens: MAX_TOKENS.daily });
     const report = await insertReport(env, { kind: 'daily', project_id: null, day, body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: actor });
     return { report };
-  } finally { await releaseLock(env, lock); }
+  } finally { await releaseLock(env, lock, tok); }
 }
 
 async function makeProjectReport(env, user, pid, t) {
@@ -285,14 +288,15 @@ async function makeProjectReport(env, user, pid, t) {
   const prev = await latest(env, 'project', pid, t);
   if (prev && prev.facts_hash === hash) return json({ ok: true, report: pub(prev), unchanged: true });
   const lock = 'project:' + pid;
-  if (!(await takeLock(env, lock, 90))) return bad('busy', 409);
+  const tok = await takeLock(env, lock);
+  if (!tok) return bad('busy', 409);
   try {
     const r = await askClaude(env, { kind: 'project', actor: user.email, system: RULES + '\n\n' + TASKS.project, content: wrapData(t, body), maxTokens: MAX_TOKENS.project });
     const report = await insertReport(env, { kind: 'project', project_id: pid, day: baghdadDay(new Date(t)), body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: user.email });
     // only the latest report of a project is kept
     await env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'project' AND project_id = ?1 AND id < ?2").bind(pid, report.id).run();
     return json({ ok: true, report: pub(report) }, 201);
-  } finally { await releaseLock(env, lock); }
+  } finally { await releaseLock(env, lock, tok); }
 }
 
 /** The chat messages still kept (ordinary ones expire after 7 days), oldest first. */
@@ -322,13 +326,14 @@ async function makeChatSummary(env, user, pid, t) {
   const ordinary = msgs.filter((m) => m.expires_at !== null).map((m) => m.expires_at).sort();
   const expires = ordinary.length ? ordinary[0] : later(t, CHAT_RETENTION_DAYS);
   const lock = 'chat:' + pid;
-  if (!(await takeLock(env, lock, 90))) return bad('busy', 409);
+  const tok = await takeLock(env, lock);
+  if (!tok) return bad('busy', 409);
   try {
     const r = await askClaude(env, { kind: 'chat', actor: user.email, system: RULES + '\n\n' + TASKS.chat, content: wrapData(t, body), maxTokens: MAX_TOKENS.chat });
     const summary = await insertReport(env, { kind: 'chat', project_id: pid, day: baghdadDay(new Date(t)), body: withNote(r.text, r.truncated), facts_hash: hash, model: r.model, created_at: nowIso(), created_by: user.email, expires_at: expires });
     await env.DB.prepare("DELETE FROM ws_ai_reports WHERE kind = 'chat' AND project_id = ?1 AND kept_at IS NULL AND id < ?2").bind(pid, summary.id).run();
     return json({ ok: true, summary: pub(summary) }, 201);
-  } finally { await releaseLock(env, lock); }
+  } finally { await releaseLock(env, lock, tok); }
 }
 
 async function ask(env, user, b, t) {
@@ -345,13 +350,10 @@ async function ask(env, user, b, t) {
   } else {
     body = companyText(await loadRecords(env, t, null, visible));
   }
-  const lock = 'ask:' + user.email;
-  if (!(await takeLock(env, lock, 60))) return bad('busy', 409);
-  try {
-    const content = wrapData(t, body) + '\n<question>\n' + question.replace(/[<>]/g, ' ') + '\n</question>';
-    const r = await askClaude(env, { kind: 'ask', actor: user.email, system: RULES + '\n\n' + TASKS.ask, content, maxTokens: MAX_TOKENS.ask });
-    return json({ ok: true, answer: withNote(r.text, r.truncated) });
-  } finally { await releaseLock(env, lock); }
+  // a second question while the first is running is refused by askClaude (one call per person)
+  const content = wrapData(t, body) + '\n<question>\n' + question.replace(/[<>]/g, ' ') + '\n</question>';
+  const r = await askClaude(env, { kind: 'ask', actor: user.email, system: RULES + '\n\n' + TASKS.ask, content, maxTokens: MAX_TOKENS.ask });
+  return json({ ok: true, answer: withNote(r.text, r.truncated) });
 }
 
 // ------------------------------------------------------------------ status and pages

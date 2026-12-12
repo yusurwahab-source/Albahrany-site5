@@ -88,9 +88,23 @@ export function estimateMicros(model, promptChars, maxTokens) {
  * Returns { text, truncated, model, costMicros }. Throws AiError with a code the page can explain.
  */
 export async function askClaude(env, { kind, actor, system, content, maxTokens }) {
+  // one call at a time per person (across all kinds and projects), so the daily limit and the budget,
+  // which count calls already made, cannot be overrun by many requests sent at the same moment
+  const userLock = actor === 'schedule' ? null : 'user:' + actor;
+  const token = userLock ? await takeLock(env, userLock, LOCK_SECONDS) : 0;
+  if (userLock && !token) throw new AiError('ai_user_busy', 429);
+  try {
+    return await callClaude(env, { kind, actor, system, content, maxTokens });
+  } finally {
+    if (userLock) await releaseLock(env, userLock, token);
+  }
+}
+
+async function callClaude(env, { kind, actor, system, content, maxTokens }) {
   const cfg = aiConfig(env);
   const model = cfg.model;
-  await assertCanCall(env, { actor, estimateMicros: estimateMicros(model, system.length + content.length, maxTokens) });
+  const estimate = estimateMicros(model, system.length + content.length, maxTokens);
+  await assertCanCall(env, { actor, estimateMicros: estimate });
 
   const client = new Anthropic({
     apiKey: env.ANTHROPIC_API_KEY,
@@ -112,7 +126,9 @@ export async function askClaude(env, { kind, actor, system, content, maxTokens }
   } catch (e) {
     const code = errorCode(e);
     console.error('ai', kind, code, e && e.status); // never the request body, never the key
-    await logUsage(env, { kind, actor, model, outcome: code });
+    // a request that timed out may still have been answered and billed: count the estimate
+    const cost = e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
+    await logUsage(env, { kind, actor, model, cost, outcome: code });
     throw new AiError(code, code === 'ai_busy' ? 429 : 503);
   }
   const cost = costMicros(model, res.usage);
@@ -136,13 +152,19 @@ function errorCode(e) {
   return 'ai_error';
 }
 
-/** A short lock in D1 (double taps, two people at once, the schedule). Returns true if taken. */
-export async function takeLock(env, name, seconds) {
+/** How long a lock lasts: longer than the slowest call (60 s timeout, one retry) plus the database work. */
+export const LOCK_SECONDS = 150;
+
+/** A short lock in D1 (double taps, two people at once, the schedule). Returns a token (non-zero) if
+ *  taken, 0 if someone else holds it. Pass the token to releaseLock. */
+export async function takeLock(env, name, seconds = LOCK_SECONDS) {
   const now = Math.floor(Date.now() / 1000);
   await env.DB.prepare('DELETE FROM ws_ai_locks WHERE name = ?1 AND until < ?2').bind(name, now).run();
-  const r = await env.DB.prepare('INSERT OR IGNORE INTO ws_ai_locks (name, until) VALUES (?1, ?2)').bind(name, now + seconds).run();
-  return r.meta.changes === 1;
+  const until = now + seconds;
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO ws_ai_locks (name, until) VALUES (?1, ?2)').bind(name, until).run();
+  return r.meta.changes === 1 ? until : 0;
 }
-export async function releaseLock(env, name) {
-  await env.DB.prepare('DELETE FROM ws_ai_locks WHERE name = ?1').bind(name).run();
+/** Releases a lock only if it is still the one this request took (an expired lock may have a new holder). */
+export async function releaseLock(env, name, token) {
+  await env.DB.prepare('DELETE FROM ws_ai_locks WHERE name = ?1 AND until = ?2').bind(name, token).run();
 }

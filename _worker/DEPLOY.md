@@ -142,11 +142,14 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   (commercial terms; privacy.claude.com). In D1: the daily and project reports read no ordinary chat
   text; a chat summary expires with the earliest ordinary message it read (at most 7 days) unless someone
   taps «الاحتفاظ بالملخص» (then it is kept like a saved message, and the project cannot be deleted until it
-  is removed). The cron also deletes expired chat messages and summaries, daily reports after 90 days and
-  usage rows after 400 days.
+  is removed). When a saved message is un-saved, the project's stored report and the stored daily reports
+  are deleted (they may quote it) and are made again on request. The cron also deletes expired chat
+  messages and summaries, daily reports after 90 days and usage rows after 400 days.
 - **Spending safeguards** (`wrangler.jsonc` vars): `AI_MONTHLY_BUDGET_USD` (10 in production, 1 on
   staging) is checked before every call against `ws_ai_usage` (calls stop before the month's spend would
-  pass it); `AI_USER_DAILY_LIMIT` (40 calls per person per Baghdad day); short locks against double taps;
+  pass it; a call that timed out counts at its estimated cost); `AI_USER_DAILY_LIMIT` (40 calls per person
+  per Baghdad day); one call at a time per person (so a burst cannot overrun the limits); locks of 150 s
+  against double taps, released only by the request that took them;
   `AI_ENABLED` "0" switches the assistant off at once (alerts keep working). Out of credits, busy, refused
   or no key each show a clear Arabic message. Usage: `npx wrangler d1 execute albahrany-db --remote
   --command "SELECT month, kind, COUNT(*), SUM(cost_micros)/1e6 usd FROM ws_ai_usage GROUP BY 1, 2"`.

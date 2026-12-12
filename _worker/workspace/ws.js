@@ -2613,6 +2613,7 @@
       clear(type);
       add(type, list.filter(function (t) { return t.key !== 'profile' || !rec || rec.type === 'profile'; }).map(function (t) { return h('option', { value: t.key }, t.label); }));
       if (list.some(function (t) { return t.key === keep; })) type.value = keep;
+      else if (type.value === 'profile' && type.options.length > 1) type.selectedIndex = 1; // never start on the company profile by accident
       projBox.hidden = scope.value !== 'project';
     }
     scope.addEventListener('change', fill);

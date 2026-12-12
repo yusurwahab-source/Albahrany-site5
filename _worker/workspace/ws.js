@@ -17,6 +17,29 @@
   'use strict';
   var API = '/api/workspace/';
   var app = document.getElementById('app');
+  // If start-up fails (a script error, or the first request never answers), say so in Arabic with a
+  // way out, instead of leaving «جارٍ التحميل…» or an empty page. Cleared once the first screen is drawn.
+  var booted = false;
+  function bootFail() {
+    if (booted) return;
+    booted = true;
+    var app = document.getElementById('app');
+    if (!app) return;
+    app.textContent = '';
+    var p = document.createElement('p'); p.className = 'banner';
+    p.textContent = 'تعذّر تشغيل مساحة العمل على هذا الجهاز. أعد تحميل الصفحة، وإن تكرر ذلك فحدّث المتصفح أو جرّب متصفحاً آخر، أو سجّل الخروج ثم ادخل من جديد.';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'إعادة تحميل الصفحة';
+    b.addEventListener('click', function () { location.reload(); });
+    var a = document.createElement('a'); a.className = 'btn light'; a.href = '/cdn-cgi/access/logout'; a.textContent = 'تسجيل الخروج';
+    var d = document.createElement('div'); d.className = 'retry'; d.appendChild(b); d.appendChild(a);
+    app.appendChild(p); app.appendChild(d);
+  }
+  // both do nothing once the first screen is drawn (bootFail returns when booted)
+  window.addEventListener('error', function () { bootFail(); });
+  window.addEventListener('unhandledrejection', function () { bootFail(); });
+  var bootTimer = setTimeout(bootFail, 25000);
+  function bootDone() { booted = true; clearTimeout(bootTimer); }
+
   var ME = { email: '', admin: false, limits: { singleMax: 20 * 1048576, maxFileBytes: 2 * 1073741824 } };
   var view = { folderId: null };
   /** The assistant's identity (owner decision 2026-12-12): always shown as an AI assistant. */
@@ -2320,9 +2343,10 @@
     document.getElementById('trashLink').hidden = !d.admin;
     document.getElementById('exportLink').hidden = !d.admin;
     document.getElementById('pushLink').addEventListener('click', function () { document.querySelectorAll('details.menu').forEach(function (m) { m.open = false; }); pushSheet(); });
+    bootDone();
     window.addEventListener('hashchange', route);
     route();
     // Home, Tasks and Conversations load the overview themselves; elsewhere fetch it once for the badge
     if (!/^(|tasks|chats)$/.test(location.hash.replace(/^#\/?/, ''))) overview().catch(function () { /* badge stays hidden */ });
-  }, failView);
+  }, function (e) { bootDone(); failView(e); });
 })();

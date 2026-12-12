@@ -140,6 +140,27 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   id they have seen (sent by the chat tab while it is visible, at most every 5 s); unread = live
   messages above it that someone else sent. No message content; deleted with the project.
   Agenda and Memory appear in the navigation when Phases 3 and 4 ship.
+- **Files: move, copy, index card (Workspace V2 Phase 2, brief D2 and D2b; migration
+  `0008_workspace_files_v2.sql`)**:
+  - «تحديد ملفات» (or a long press on a phone) selects files; the bar moves, copies, classifies or
+    deletes them. A folder's menu has «نقل المجلد». The destination picker lists every project and
+    folder, with search.
+  - Moves change D1 rows only (`POST files/move`, up to 50 per request, all or nothing;
+    `POST folders/:id/move`, one lock in `ws_locks`, never into itself, never to the top level, depth
+    limit kept). R2 objects, file ids and upload details stay. Copies stream R2 → R2, one file per
+    request (`POST files/:id/copy`); an unfinished copy is recorded in `ws_copies` and removed by the
+    daily tidy-up. Name clashes are never overwritten: the page asks «الاحتفاظ بالاثنين» (numbered
+    name) or «تخطي». Unique indexes on live file names per folder and folder names per parent back
+    this up (production and staging had no duplicates on 2026-12-12).
+  - **Index card**: `category` (11 fixed keys, `src/lib/file-index.js`; suggested from the file name
+    by simple rules, no AI), optional `description` (300 characters, searchable) and `ai_ok`,
+    «ملف معتمد — متاح لست مها», off by default and for every file that existed before. Set at
+    upload (one optional card per batch, while it uploads), in «بطاقة الملف», or for many files at
+    once (`PATCH files/:id`, `POST files/index`). Approval changes are audited (`ws:ai-on` /
+    `ws:ai-off`). A copy keeps the card but starts unapproved; a move keeps everything.
+  - Files screen: «أحدث الملفات», each category, «غير المصنّفة», «المتاحة لست مها».
+  - Export (`workspace-export.mjs`): the manifest carries the card; a re-run into a folder whose
+    files were moved or renamed since stops and asks for a new folder (no stale copies).
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo
@@ -163,13 +184,15 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   well under one US cent. Change it with the `AI_MODEL` var (for example `claude-sonnet-5-5`).
 - **Features**: (1) shared daily report, made by the cron trigger at 03:00 UTC = 06:00 Baghdad, stored in
   `ws_ai_reports` and reused by everyone (no new call while the records are unchanged; anyone can make
-  today's report if the schedule has not); (2) project report (checklist, saved messages, file names;
+  today's report if the schedule has not); (2) project report (checklist, saved messages, approved files;
   cached until the records change); (3) chat summary; (4) alerts by database rules only (no activity for
   7 days, items open 14+ days, items or saved messages marked as waiting / missing, no checklist, no
   files; never "overdue", because there are no deadlines); (5) questions («اسأل المساعد»), answers not stored.
 - **What is sent to Anthropic**: project and folder names, checklist text, saved (important) messages,
-  file names and dates, chat counts, and for chat summaries and project questions the chat messages
-  still kept. Never file contents, never e-mail addresses (only the part before "@"). All typed text is
+  the name, category, description, date and uploader of files marked «ملف معتمد — متاح لست مها»
+  (`ai_ok = 1`, filtered in SQL; other files never, not even their names; Phase 2), chat counts, and
+  for chat summaries and project questions the chat messages still kept. Withdrawing approval deletes
+  the project's cached reports and any daily report naming the file. Never file contents, never e-mail addresses (only the part before "@"). All typed text is
   wrapped as data with angle brackets replaced, and the rules tell the model it is never an instruction.
   The model has no tools: it cannot change anything.
 - **Retention**: Anthropic deletes API inputs and outputs within 30 days and does not train on them

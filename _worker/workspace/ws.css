@@ -395,3 +395,40 @@ body.in-chat .uploads { inset-block-end: 0; }
 
 /* the page heading receives focus after a section change, for screen readers; it is not a control */
 [tabindex="-1"]:focus { outline: none; }
+
+/* ---------------------------------------------------------------- V2 Phase 2: file card, selection, move and copy */
+.touch-hint { display: none; margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+@media (pointer: coarse) { .touch-hint { display: block; } }
+.list li.selectable { -webkit-touch-callout: none; }
+.list li.selectable .main { -webkit-user-select: none; user-select: none; }
+.list li.picked { background: var(--ice-50); }
+.list li.selectable .tick + .main { cursor: pointer; padding-inline-start: 4px; }
+.ai-mark { display: inline-flex; align-items: center; vertical-align: middle; margin-inline-start: 6px; color: var(--navy-700); }
+.ai-mark svg { width: 16px; height: 16px; }
+.sel-bar { position: sticky; inset-block-end: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom)); z-index: 5; margin-block-start: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1); padding: 8px; display: grid; gap: 6px; }
+.sel-top { display: flex; align-items: center; gap: 8px; padding-inline: 4px; font-weight: 600; color: var(--ink); }
+.sel-top span { flex: 1; }
+.sel-top .link { min-height: var(--tap); }
+.sel-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sel-acts .btn { min-height: var(--tap); padding-inline: 4px; font-size: 14px; }
+.sel-acts .btn:disabled { opacity: .5; cursor: default; }
+dialog.sheet input[type=search] { width: 100%; min-height: var(--tap); border: 1px solid var(--field-line); border-radius: var(--r); padding: 8px 12px; font: inherit; background: var(--surface); color: var(--ink); }
+.pick-list { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.pick-list li + li { border-block-start: 1px solid var(--line); }
+dialog.sheet label.pick-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 12px; font-weight: 400; cursor: pointer; }
+.pick-row input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--navy-700); }
+.pick-row .txt { display: grid; min-width: 0; }
+.pick-row .name { font-weight: 600; overflow-wrap: anywhere; }
+.pick-row .meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.pick-row:has(input:checked) { background: var(--ice-50); }
+.name-list { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+dialog.sheet label.check-row { display: flex; align-items: center; gap: 12px; min-height: var(--tap); cursor: pointer; }
+.check-row input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--navy-700); }
+.field-hint { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
+.up-card { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; border-block-end: 1px dashed var(--line); }
+.up-card-txt { flex: 1; min-width: 12em; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.by-index .section-title { align-items: center; }
+.view-pick { min-height: var(--tap); max-width: 60%; border: 1px solid var(--field-line); border-radius: var(--r); padding: 6px 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--ink); }
+
+@media (min-width: 768px) { .sel-bar { inset-block-end: 12px; } }

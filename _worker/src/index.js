@@ -17,6 +17,7 @@ import { handleAdminApi } from './api/admin.js';
 import { handleWorkspaceApi } from './api/workspace.js';
 import { runScheduled } from './api/workspace-ai.js';
 import { runReminders } from './api/workspace-agenda.js';
+import { runScheduledSync } from './api/workspace-memory.js';
 
 const DAILY_CRON = '0 3 * * *';
 import { renderList, findPost, renderPost, relatedForService, sitemap, htmlHeaders } from './blog/render.js';
@@ -39,9 +40,19 @@ export default {
   // report; every five minutes, agenda reminders to phones that turned notifications on
   async scheduled(controller, env, ctx) {
     if (controller.cron === DAILY_CRON) ctx.waitUntil(runScheduled(env).catch((e) => console.error('scheduled', e && e.stack)));
-    else ctx.waitUntil(runReminders(env, new Date(controller.scheduledTime || Date.now()).toISOString()).catch((e) => console.error('reminders', e && e.stack)));
+    else ctx.waitUntil(fiveMinutes(env, new Date(controller.scheduledTime || Date.now()).toISOString()));
   },
 };
+
+// Every five minutes: agenda reminders, then the memory mirror to GitHub (about 8 subrequests). The
+// mirror waits for the next run when reminders went out, so the two stay inside the Free plan's
+// subrequest limit.
+async function fiveMinutes(env, t) {
+  let sent = null;
+  try { sent = await runReminders(env, t); } catch (e) { console.error('reminders', e && e.stack); }
+  if (sent && sent.reminders) return;
+  try { await runScheduledSync(env); } catch (e) { console.error('memory sync', e && e.stack); }
+}
 
 async function route(request, env, ctx) {
   const url = new URL(request.url);
@@ -66,7 +77,7 @@ async function route(request, env, ctx) {
   if (path.startsWith('/api/workspace/')) {
     const user = await verifyWorkspace(request, env);
     if (!user) return json({ ok: false, error: 'unauthorized' }, 401);
-    return handleWorkspaceApi(request, env, user, path.slice('/api/workspace/'.length));
+    return handleWorkspaceApi(request, env, user, path.slice('/api/workspace/'.length), ctx);
   }
   if (path.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
 

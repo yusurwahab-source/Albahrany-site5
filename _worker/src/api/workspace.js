@@ -11,6 +11,7 @@ import { handleAi } from './workspace-ai.js';
 import { handleOverview } from './workspace-overview.js';
 import { handleFiles, applyIndex, readIndex, forgetStmt } from './workspace-files.js';
 import { handleAgenda, agendaMeta } from './workspace-agenda.js';
+import { handleMemory, memoryMeta } from './workspace-memory.js';
 import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
@@ -56,11 +57,11 @@ export function cleanName(v) {
   return n;
 }
 
-export async function handleWorkspaceApi(request, env, user, path) {
+export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta() });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta(), memory: memoryMeta(env, user) });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -108,6 +109,8 @@ export async function handleWorkspaceApi(request, env, user, path) {
   if (ai) return ai;
   const agenda = await handleAgenda(request, env, user, path);
   if (agenda) return agenda;
+  const memory = await handleMemory(request, env, user, path, ctx);
+  if (memory) return memory;
   return bad('not_found', 404);
 }
 
@@ -206,7 +209,12 @@ async function deleteFolder(env, id, user) {
   // the delete below (SQLite may give a new project the same id later, which would inherit them)
   const events = await env.DB.prepare("SELECT COUNT(*) n FROM ws_events WHERE project_id = ?1 AND status = 'active'").bind(id).first();
   if (events.n) return bad('has_events', 409);
+  // corporate memory records keep the project too (V2 Phase 4): records mirrored to GitHub are never
+  // deleted, so a project with memory stays
+  const mem = await env.DB.prepare('SELECT COUNT(*) n FROM mem_records WHERE project_id = ?1').bind(id).first();
+  if (mem.n) return bad('has_memory', 409);
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM mem_projects WHERE project_id = ?1').bind(id),
     env.DB.prepare('UPDATE ws_events SET project_id = NULL WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_chat WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_ai_reports WHERE project_id = ?1').bind(id),
@@ -518,7 +526,7 @@ async function listTrash(env) {
 
 /** Everything except the file contents, for backup and for moving to another system later. */
 async function exportManifest(env, user) {
-  const [all, files, items, saved, events] = await Promise.all([
+  const [all, files, items, saved, events, memRecords, memVersions, memProjects] = await Promise.all([
     allFolders(env),
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
@@ -528,6 +536,10 @@ async function exportManifest(env, user) {
     env.DB.prepare("SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.important_by, c.important_at, c.audio_key, c.audio_type, c.audio_size, c.audio_ms, v.text AS transcript, v.uncertain AS transcript_uncertain FROM ws_chat c LEFT JOIN ws_voice_transcripts v ON v.message_id = c.id AND v.status = 'done' WHERE c.expires_at IS NULL ORDER BY c.project_id, c.id").all(),
     // the agenda, cancelled events included (V2 Phase 3); phone notification addresses are not exported
     env.DB.prepare('SELECT * FROM ws_events ORDER BY span_start, id').all(),
+    // corporate memory, every record and version, mirrored or not (V2 Phase 4)
+    env.DB.prepare('SELECT * FROM mem_records ORDER BY id').all(),
+    env.DB.prepare('SELECT * FROM mem_versions ORDER BY record_id, version').all(),
+    env.DB.prepare('SELECT * FROM mem_projects ORDER BY project_id').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {
@@ -539,6 +551,7 @@ async function exportManifest(env, user) {
     checklists: items.results,
     important_messages: saved.results,
     agenda: events.results,
+    memory: { records: memRecords.results, versions: memVersions.results, projects: memProjects.results },
   };
   return new Response(JSON.stringify(manifest, null, 1), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="workspace-${nowIso().slice(0, 10)}.json"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },

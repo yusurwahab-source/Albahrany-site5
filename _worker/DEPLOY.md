@@ -15,11 +15,14 @@ created 2026-11-27). They are not part of this website: never bind, change or de
 | R2, public blog images | `albahrany-website-media` | `albahrany-website-media-staging` |
 | R2, private attachments | `albahrany-private-files` | `albahrany-private-files-staging` |
 | Access app | `/admin`, `/api/admin` on both hostnames | `/admin`, `/api/admin` on the workers.dev host |
+| R2, staff workspace files | `albahrany-workspace-files` | `albahrany-workspace-files-staging` |
+| Access app, workspace | `/workspace`, `/api/workspace` on both hostnames | same paths on the workers.dev host |
 | Turnstile | widget `albahrany-website` (site key in `assets/form-config.js`) | not used (server skips it outside production) |
 
 Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
 `HASH_SALT`, `TURNSTILE_SECRET` (production only), `ACCESS_TEAM_DOMAIN` (`<team>.cloudflareaccess.com`),
-`ACCESS_AUD` (the Access application's AUD tag), `ADMIN_EMAILS` (comma-separated).
+`ACCESS_AUD` (the Access application's AUD tag), `ADMIN_EMAILS` (comma-separated),
+`WORKSPACE_AUD` (AUD tag of the workspace's Access application; set 2026-12-12 in both environments).
 
 ## Live state (went live 2026-12-05)
 
@@ -65,6 +68,32 @@ adds a line ending, which breaks the Access check (`ACCESS_TEAM_DOMAIN` must mat
 Seeding the 12 article drafts (idempotent, drafts only):
 `npm run seed:sql > /tmp/seed.sql && npx wrangler d1 execute albahrany-db --remote --file /tmp/seed.sql`
 
+## Staff workspace (`/workspace/`, added 2026-12-12)
+
+Temporary internal file space for the staff until the company's own system replaces it: project folders,
+files of any type (up to 2 GB each; above 20 MB they are sent in 20 MB parts, so a dropped connection
+only repeats one part) and one checklist per project. Arabic, mobile first. Code: `_worker/workspace/`
+(UI, packed into the Worker by `scripts/build-admin.mjs`), `_worker/src/api/workspace.js` (API),
+migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.mjs`.
+
+- **Sign-in**: Access apps "Albahrany workspace (production)" and "(staging)", login method **One-time PIN
+  only** (a code sent by email), session 7 days, reusable policy **"Albahrany workspace (staff)"**. The
+  Worker verifies the token against `WORKSPACE_AUD`; a valid token for this app is the permission, so the
+  policy is the one list of who may enter. Administrator (trash, permanent delete, project delete,
+  export) = also in `ADMIN_EMAILS`.
+- **Add or remove an employee**: Zero Trust → Access controls → Policies → "Albahrany workspace (staff)"
+  → Edit → Include → Emails: add or remove the address → Save. To cut off someone at once, also revoke
+  their session (Zero Trust → My Team → Users → the user → Revoke session).
+- **Login methods of other apps**: One-time PIN was added to the Zero Trust organisation on 2026-12-12 for
+  the workspace only. Every other Access app in the account (both Albahrany admin apps, App Launcher, the
+  media platform apps, GIN CASH `admin`) was pinned to its existing "Cloudflare" login, so their sign-in
+  is unchanged. A new Access app must choose its login method explicitly.
+- **Deleting**: employees move files to the trash; only the administrator restores or deletes them for good
+  (menu → سلة المحذوفات). Folders can be deleted only when empty; projects only by the administrator.
+- **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
+  `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
+  that file (test keys, valid only locally).
+
 ## Caching
 
 - Static pages: `max-age=300` (browser). Blog pages: re-checked on every visit (`max-age=0`), rendered
@@ -85,6 +114,12 @@ Seeding the 12 article drafts (idempotent, drafts only):
 - **R2**: deploys never delete objects. Attachments are deleted only with their request, never
   automatically. To copy the bucket, use `npx wrangler r2 object get albahrany-private-files/<key>` per
   key (the keys are in the `files` table) or an S3-compatible tool with an R2 API token.
+- **Staff workspace**: `npm run export:workspace -- --out <folder outside the repo>` downloads every file
+  under its real name into `files/<project>/<folder>/…` (trash in `trash/`), plus `checklists.md`,
+  `checklists.csv` (opens in Excel) and `manifest.json` (all folders, files with their R2 keys, and
+  checklists). Re-running skips files already downloaded. The administrator can also download the
+  manifest from the workspace menu (تصدير البيانات). The files are plain objects in the private bucket
+  `albahrany-workspace-files`, so any S3-compatible tool (rclone) with an R2 API token can copy them too.
 - **Code**: the repository; every production version is listed by `npx wrangler deployments list`.
 
 ## DNS (zone `albahranygroup.com` on Cloudflare, Free plan)

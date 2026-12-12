@@ -20,7 +20,9 @@ Sections 1–9 are kept as the history of how it was set up.
 Open items for the owner:
 - No DMARC record yet (suggested separately; not created during the move).
 - Access offers only the account's existing login method (no One-time PIN), to avoid changing the
-  login options of other projects in the same Zero Trust organisation.
+  login options of other projects in the same Zero Trust organisation. *(Update 2026-12-12: One-time PIN
+  was added for the staff workspace only; every other app was pinned to its existing login. See
+  `_worker/DEPLOY.md`, "Staff workspace".)*
 - A native Sorani review of `_build/i18n/ku.json`.
 
 ## 1. Status at a glance (as written before the deploy)

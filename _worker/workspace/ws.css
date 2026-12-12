@@ -8,7 +8,7 @@
   --ink: #0E1B27; --text: #33414E; --muted: #56636F; --line: #DDE4E9; --line-2: #C2CDD6; --field-line: #7F8C98;
   --surface: #FFFFFF; --bg-2: #F3F6F8; --bg-3: #E7ECF0; --on-solid: #FFFFFF;
   --hvac: #0A6A8A; --ok: #12704A; --ok-tint: #E4F2EB; --error: #B42318; --error-tint: #FFF5F4; --focus: #1D5FD1;
-  --warn-bg: #FFF6E0; --warn-ink: #8A5A00;
+  --warn-bg: #FFF6E0; --warn-ink: #8A5A00; --star: #C98A0B; --star-tint: #FFF8E6;
   --r: 10px; --tap: 48px; --pad: 16px;
   font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
   -webkit-text-size-adjust: 100%;
@@ -70,8 +70,8 @@ main { max-width: 960px; margin: 0 auto; padding: var(--pad) var(--pad) 120px; o
 .back { margin-inline-start: -10px; color: var(--navy-700); }
 
 /* tabs */
-.tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-3); border-radius: var(--r); padding: 4px; margin-block-end: 16px; }
-.tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 8px; text-decoration: none; color: var(--text); font-weight: 600; }
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--bg-3); border-radius: var(--r); padding: 4px; margin-block-end: 16px; }
+.tabs a { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 4px; font-size: 15px; text-align: center; line-height: 1.25; border-radius: 8px; text-decoration: none; color: var(--text); font-weight: 600; }
 .tabs a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 31, 49, .15); }
 .count { display: inline-block; min-width: 22px; padding: 0 7px; border-radius: 11px; background: var(--navy-800); color: var(--on-solid); font-size: 13px; line-height: 22px; text-align: center; }
 .count.zero { background: var(--line-2); color: var(--ink); }
@@ -142,6 +142,47 @@ dialog.sheet textarea { min-height: 110px; resize: vertical; }
 .toast { position: fixed; inset-inline: 16px; inset-block-start: 68px; margin: 0 auto; max-width: 480px; z-index: 30; background: var(--navy-900); color: var(--on-solid); border-radius: var(--r); padding: 12px 16px; box-shadow: 0 6px 20px rgba(10, 31, 49, .3); text-align: center; }
 .toast.err { background: var(--error); }
 .banner { background: var(--warn-bg); color: var(--warn-ink); border-radius: var(--r); padding: 12px 14px; margin-block-end: 14px; }
+
+/* chat */
+/* the chat fills the screen under the header (57px), so the message box always sits at the bottom */
+main.chat-mode { padding-block-end: 0; display: flex; flex-direction: column; min-height: calc(100vh - 57px); min-height: calc(100dvh - 57px); }
+.chat { flex: 1; display: flex; flex-direction: column; }
+.chat .msgs { flex: 1; }
+.chat-head { display: grid; gap: 8px; margin-block-end: 8px; }
+.chat-note { margin: 0; font-size: 14px; color: var(--muted); background: var(--ice-50); border-radius: var(--r); padding: 8px 12px; }
+.saved-btn { justify-self: start; min-height: 44px; }
+.star-ic { color: var(--star); width: 20px; height: 20px; }
+.older { display: block; margin: 4px auto; }
+.msgs { display: flex; flex-direction: column; gap: 6px; padding-block: 4px 12px; }
+.msgs .empty { padding: 40px 0; }
+.day { align-self: center; margin: 10px 0 4px; padding: 2px 12px; border-radius: 12px; background: var(--bg-3); color: var(--muted); font-size: 13px; }
+.msg { display: flex; align-items: flex-end; gap: 2px; max-width: 88%; align-self: flex-start; }
+.msg.mine { align-self: flex-end; flex-direction: row-reverse; }
+.bubble { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; border-start-start-radius: 4px; padding: 6px 12px 4px; text-align: start; color: inherit; font: inherit; }
+.mine .bubble { background: var(--ice-200); border-color: var(--ice-200); border-start-start-radius: 16px; border-start-end-radius: 4px; }
+.important .bubble { border-color: var(--star); background: var(--star-tint); box-shadow: 0 0 0 1px var(--star); }
+.from { display: block; font-size: 13px; font-weight: 600; color: var(--hvac); }
+.bubble .text { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.when { display: block; font-size: 13px; color: var(--muted); text-align: end; margin-block-start: 2px; }
+.when.err { color: var(--error); }
+.saved-tag { color: var(--star); font-weight: 600; margin-inline-end: 8px; }
+.pending .bubble { opacity: .75; }
+.bubble.retry { cursor: pointer; border-color: var(--error); opacity: 1; }
+.star { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--line-2); cursor: pointer; touch-action: manipulation; }
+.star .ic { width: 22px; height: 22px; }
+.star.on { color: var(--star); }
+.star:active { background: var(--bg-3); }
+.chat-status { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r); background: var(--warn-bg); color: var(--warn-ink); font-size: 14px; }
+.composer { position: sticky; inset-block-end: 0; z-index: 5; display: flex; align-items: flex-end; gap: 8px; margin-inline: calc(-1 * var(--pad)); padding: 8px var(--pad) calc(8px + env(safe-area-inset-bottom)); background: var(--bg-2); border-block-start: 1px solid var(--line); }
+.composer textarea { flex: 1; min-width: 0; min-height: var(--tap); max-height: 150px; resize: none; overflow-y: auto; border: 1px solid var(--field-line); border-radius: 22px; padding: 11px 16px; font-size: 16px; line-height: 1.4; background: var(--surface); }
+.composer .send { width: var(--tap); padding: 0; border-radius: 50%; flex: none; }
+.new-pill { position: absolute; inset-block-end: calc(100% + 8px); inset-inline: 0; width: max-content; margin-inline: auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--navy-800); color: var(--on-solid); font-weight: 600; box-shadow: 0 4px 12px rgba(10, 31, 49, .25); cursor: pointer; }
+dialog.sheet { overflow-y: auto; }
+.saved-list ul { display: grid; gap: 10px; }
+.saved-list li { background: var(--star-tint); border: 1px solid var(--star); border-radius: var(--r); padding: 10px 12px; }
+.saved-list .text { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.saved-meta { margin: 0; font-size: 13px; color: var(--muted); }
+ul.plain { list-style: none; margin: 0; padding: 0; }
 
 @media (min-width: 768px) {
   .top-in { min-height: 64px; }

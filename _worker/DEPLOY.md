@@ -90,6 +90,15 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   is unchanged. A new Access app must choose its login method explicitly.
 - **Deleting**: employees move files to the trash; only the administrator restores or deletes them for good
   (menu → سلة المحذوفات). Folders can be deleted only when empty; projects only by the administrator.
+- **Project chat** (tab المحادثة, added 2026-12-12, migration `0003_workspace_chat.sql`, code
+  `src/api/workspace-chat.js`): text-only group chat per project. The page asks the Worker for changes
+  only (`?after=<cursor>`), every 3 s while someone is active, 8 s after a quiet minute, 20 s after five,
+  and not at all while the chat tab is closed or the phone/tab is in the background. Ordinary messages
+  expire **7 days** after sending (`CHAT_RETENTION_DAYS`): they are hidden at once and deleted from D1
+  during the next message sent; no scheduled job. A message marked important (star) has no expiry and
+  is kept until someone unmarks it; unmarking gives it a fresh 7 days. A project that still has saved
+  messages cannot be deleted. Saved messages are in the export (`important-messages.md` / `.csv`, and
+  `important_messages` in the manifest); ordinary ones are not, by design.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
   that file (test keys, valid only locally).
@@ -116,8 +125,8 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   key (the keys are in the `files` table) or an S3-compatible tool with an R2 API token.
 - **Staff workspace**: `npm run export:workspace -- --out <folder outside the repo>` downloads every file
   under its real name into `files/<project>/<folder>/…` (trash in `trash/`), plus `checklists.md`,
-  `checklists.csv` (opens in Excel) and `manifest.json` (all folders, files with their R2 keys, and
-  checklists). Re-running skips files already downloaded. The administrator can also download the
+  `checklists.csv` (opens in Excel), `important-messages.md` / `.csv` (chat messages marked important)
+  and `manifest.json` (all folders, files with their R2 keys, checklists and saved messages). Re-running skips files already downloaded. The administrator can also download the
   manifest from the workspace menu (تصدير البيانات). The files are plain objects in the private bucket
   `albahrany-workspace-files`, so any S3-compatible tool (rclone) with an R2 API token can copy them too.
 - **Code**: the repository; every production version is listed by `npx wrangler deployments list`.

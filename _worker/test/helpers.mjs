@@ -38,6 +38,7 @@ export async function startWorker({ port: fixedPort } = {}) {
     'ACCESS_AUD=' + AUD,
     'WORKSPACE_AUD=' + WS_AUD,
     'ADMIN_EMAILS=' + ADMIN + ', second@example.com',
+    'WORKSPACE_ADMIN_EMAILS=' + ADMIN + ', wsadmin@example.com',
     'HASH_SALT=test-salt',
     "ACCESS_TEST_JWKS='" + JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] }) + "'",
   ].join('\n') + '\n');

@@ -479,7 +479,7 @@ async function ask(env, user, b, t) {
     agendaRows(env, { from: period.from, to: period.to, projectId: pid }),
     // deadlines (and quotations, deliveries, payments) whose date passed in the last two weeks are always
     // part of the agenda block, also for a question about the coming days
-    period.from > nowMs - PASSED_DAYS * DAY ? agendaRows(env, { from: nowMs - PASSED_DAYS * DAY, to: Math.min(period.from, nowMs), projectId: pid }) : [],
+    period.from > nowMs - PASSED_DAYS * DAY ? agendaRows(env, { from: nowMs - PASSED_DAYS * DAY, to: Math.min(period.from, nowMs), projectId: pid, categories: DEADLINE_CATS }) : [],
     loadRecords(env, t, pid, visible),
   ]);
   const seen = new Set(inPeriod.map((e) => e.id));

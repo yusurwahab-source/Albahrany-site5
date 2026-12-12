@@ -5,9 +5,11 @@
 //   - Only saved messages, never ordinary ones; a voice message only through its transcript.
 //   - Each message (and transcript) is considered once (ws_ai_processed, by content hash).
 //   - Un-saving a message deletes its pending suggestions (workspace-chat.js).
-//   - A memory draft is a draft: certainty «غير مؤكد», source ai:<id>; an approver still approves it.
+//   - Accepting opens the normal form, pre-filled (a memory draft starts as «غير مؤكد»); the person may
+//     change anything before saving, and a memory record still goes through approval like any other.
+//   - One run at a time (lock); a reply that is not complete JSON marks nothing, so nothing is lost.
 import { json, nowIso, sha256Hex } from '../lib/util.js';
-import { askClaude, AiError } from '../lib/ai.js';
+import { askClaude, AiError, takeLock, releaseLock } from '../lib/ai.js';
 import { EVENT_CATEGORIES } from '../lib/agenda.js';
 import { PROJECT_TYPES } from '../lib/memory.js';
 
@@ -45,11 +47,11 @@ At most ${MAX_ITEMS} of each. Empty lists are fine and often right.`;
 
 /** The candidate messages: saved, recent, not considered in this form before, with a date or decision. */
 async function candidates(env, t) {
-  const rows = (await env.DB.prepare(`SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.audio_key IS NOT NULL AS voice, v.status AS tr_status, v.text AS tr_text,
+  const rows = (await env.DB.prepare(`SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.audio_key IS NOT NULL AS voice, v.status AS tr_status, v.text AS tr_text, v.uncertain AS tr_uncertain,
         p.content_hash, f.name AS project
       FROM ws_chat c LEFT JOIN ws_voice_transcripts v ON v.message_id = c.id LEFT JOIN ws_ai_processed p ON p.message_id = c.id
       LEFT JOIN ws_folders f ON f.id = c.project_id
-      WHERE c.expires_at IS NULL AND c.important_at > ?1 ORDER BY c.important_at LIMIT 200`).bind(new Date(Date.parse(t) - LOOK_BACK_DAYS * DAY).toISOString()).all()).results;
+      WHERE c.expires_at IS NULL AND c.important_at > ?1 ORDER BY c.important_at DESC LIMIT 200`).bind(new Date(Date.parse(t) - LOOK_BACK_DAYS * DAY).toISOString()).all()).results;
   const out = [];
   for (const m of rows) {
     const text = m.voice ? (m.tr_status === 'done' && m.tr_text ? m.tr_text : null) : m.text;
@@ -85,6 +87,12 @@ export function checkItem(kind, it, byId) {
 
 /** One run: consider new saved messages; one call only if some mention a date or a decision. */
 export async function runSuggestions(env, t = nowIso(), actor = 'schedule') {
+  const tok = await takeLock(env, 'suggest', 300);
+  if (!tok) throw new AiError('suggest_busy', 409);
+  try { return await runLocked(env, t, actor); } finally { await releaseLock(env, 'suggest', tok); }
+}
+
+async function runLocked(env, t, actor) {
   const list = await candidates(env, t);
   if (!list.length) return { considered: 0, sent: 0, created: 0 };
   const hits = list.filter((m) => DATE_RE.test(m.body) || DECISION_RE.test(m.body));
@@ -92,12 +100,14 @@ export async function runSuggestions(env, t = nowIso(), actor = 'schedule') {
   if (hits.length) {
     const content = '<messages>\n' + hits.map((m) => {
       const d = bd(m.created_at);
-      return `<message id="${m.id}" project="${safe(m.project, 120)}" sent="${d.toISOString().slice(0, 10)} (${WEEKDAYS[d.getUTCDay()]}) ${d.toISOString().slice(11, 16)} Baghdad" from="${safe(person(m.author), 40)}"${m.voice ? ' kind="voice transcript, may contain errors"' : ''}>${safe(m.body, 1500)}</message>`;
+      return `<message id="${m.id}" project="${safe(m.project, 120)}" sent="${d.toISOString().slice(0, 10)} (${WEEKDAYS[d.getUTCDay()]}) ${d.toISOString().slice(11, 16)} Baghdad" from="${safe(person(m.author), 40)}"${m.voice ? ' kind="voice transcript, may contain errors"' + (m.tr_uncertain ? ' uncertain="yes"' : '') : ''}>${safe(m.body, 1500)}</message>`;
     }).join('\n') + '\n</messages>';
     // a failed call throws before anything is marked: the messages are considered again next time
     const r = await askClaude(env, { kind: 'suggest', actor, system: SYSTEM, content, maxTokens: 2000 });
     let out = null;
     try { const a = r.text.indexOf('{'), b = r.text.lastIndexOf('}'); out = JSON.parse(r.text.slice(a, b + 1)); } catch (e) { out = null; }
+    // cut off or not JSON: mark nothing, so the same messages are considered again next time
+    if (r.truncated || !out || typeof out !== 'object') throw new AiError('bad_reply', 502);
     const byId = new Map(hits.map((m) => [m.id, m]));
     const stmts = [];
     const now = nowIso();
@@ -128,6 +138,11 @@ export async function acceptSuggestion(env, id, kind, actor, t = nowIso()) {
   const r = await env.DB.prepare("UPDATE ws_ai_suggestions SET status = 'accepted', decided_by = ?3, decided_at = ?4 WHERE id = ?1 AND kind = ?2 AND status = 'pending'")
     .bind(id, kind, actor, t).run();
   return r.meta.changes === 1;
+}
+
+/** Undoes acceptSuggestion when saving the event or record failed afterwards. */
+export async function reopenSuggestion(env, id) {
+  await env.DB.prepare("UPDATE ws_ai_suggestions SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = ?1 AND status = 'accepted'").bind(id).run();
 }
 
 // ------------------------------------------------------------------ routes (ai/suggestions...)

@@ -124,22 +124,31 @@ export function periodOf(question, t) {
   const q = normalise(question);
   const today = bdMidnight(bdDay(Date.parse(t)));
   const span = (a, b, label) => ({ from: today + a * DAY, to: today + b * DAY, label });
-  if (/(الاسبوع|اسبوع) (القادم|الجاي|المقبل|الياي)/.test(q)) return span(7, 14, 'الأسبوع القادم');
-  if (/(الشهر|شهر) (القادم|الجاي|المقبل)/.test(q)) return span(30, 61, 'الشهر القادم');
-  if (/(باجر|بكره|بكرا|غدا|الغد)/.test(q)) return span(1, 2, 'غدًا');
-  if (/(البارحه|امس|الامس|البارح)/.test(q)) return span(-1, 0, 'أمس');
-  if (/(اليوم|هسه|الان)/.test(q) && !/(الاسبوع|الشهر)/.test(q)) return span(0, 1, 'اليوم');
-  if (/(الاسبوع|اسبوع)/.test(q)) return span(0, 7, 'الأيام السبعة القادمة');
-  if (/(الشهر|شهر)/.test(q)) return span(0, 30, 'الثلاثون يومًا القادمة');
+  // whole words only (with an optional و/ب/ل/ف before), so «بغداد» is not «غدا» and «الخامس» not «امس»
+  const has = (alt) => new RegExp('(?<!\\p{L})[وبلف]?(?:' + alt + ')(?!\\p{L})', 'u').test(q);
+  const WEEK = 'الاسبوع|اسبوع', MONTH = 'الشهر|شهر', NEXT = ' (?:القادم|الجاي|المقبل|الياي)';
+  if (has('(?:' + WEEK + ')' + NEXT)) return span(7, 14, 'الأسبوع القادم');
+  if (has('(?:' + MONTH + ')' + NEXT)) {
+    const [y, m] = bdDay(Date.parse(t)).split('-').map(Number);
+    const first = (yy, mm) => bdMidnight(new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 10));
+    return { from: first(y, m + 1), to: first(y, m + 2), label: 'الشهر القادم' };
+  }
+  if (has('باجر|بكره|بكرا|غدا|الغد')) return span(1, 2, 'غدًا');
+  if (has('البارحه|امس|الامس|البارح')) return span(-1, 0, 'أمس');
+  if (has('اليوم|هسه|الان') && !has(WEEK + '|' + MONTH)) return span(0, 1, 'اليوم');
+  if (has(WEEK)) return span(0, 7, 'الأيام السبعة القادمة');
+  if (has(MONTH)) return span(0, 30, 'الثلاثون يومًا القادمة');
   return span(-7, 14, 'من أسبوع مضى إلى أسبوعين قادمين');
 }
 
 /** Active agenda events in [from, to), the project asked about (and company-wide ones) or all. */
-export async function agendaRows(env, { from, to, projectId, limit = MAX_EVENTS }) {
+export async function agendaRows(env, { from, to, projectId, limit = MAX_EVENTS, categories = null }) {
   return (await env.DB.prepare(`SELECT e.id, e.title, e.category, e.project_id, e.all_day, e.start_at, e.end_at, e.start_date, e.end_date, e.location, e.span_start, e.span_end, f.name AS project
       FROM ws_events e LEFT JOIN ws_folders f ON f.id = e.project_id
       WHERE e.status = 'active' AND e.span_end > ?1 AND e.span_start < ?2 AND (?3 IS NULL OR e.project_id = ?3 OR e.project_id IS NULL)
-      ORDER BY e.span_start LIMIT ?4`).bind(new Date(from).toISOString(), new Date(to).toISOString(), projectId == null ? null : projectId, limit).all()).results;
+        AND (?5 IS NULL OR e.category IN (SELECT value FROM json_each(?5)))
+      ORDER BY e.span_start LIMIT ?4`).bind(new Date(from).toISOString(), new Date(to).toISOString(), projectId == null ? null : projectId, limit,
+      categories ? JSON.stringify([...categories]) : null).all()).results;
 }
 
 /** One event as a line of text for the model (Baghdad time). */

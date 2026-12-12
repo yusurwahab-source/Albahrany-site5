@@ -5,7 +5,7 @@
 // may save straight as approved. An approved version keeps answering until a newer one is approved.
 // AI never approves. Approved records with storage 'github' are mirrored to GitHub after a content
 // scan (lib/memory-sync.js); storage 'workspace' records stay in D1 and can be deleted for real.
-import { acceptSuggestion } from './workspace-suggest.js';
+import { acceptSuggestion, reopenSuggestion } from './workspace-suggest.js';
 import { json, nowIso } from '../lib/util.js';
 import { COMPANY_TYPES, PROJECT_TYPES, CERTAINTY, typeOk, areaFor, ulid, UID_RE, checkContent, searchText, terms, scan, pathFor } from '../lib/memory.js';
 import { runMemorySync, syncPending } from '../lib/memory-sync.js';
@@ -195,7 +195,8 @@ async function create(env, user, approver, b, later) {
     if (found.length && b.confirm_scan !== true) return scanBlock(found);
   }
   // from one of Maha's suggestions: only a pending memory suggestion, which is then marked accepted
-  if (source.startsWith('ai:') && !(await acceptSuggestion(env, +source.slice(3), 'memory', user.email))) return bad('source');
+  const sid = source.startsWith('ai:') ? +source.slice(3) : 0;
+  if (sid && !(await acceptSuggestion(env, sid, 'memory', user.email))) return bad('suggestion_used', 409);
   if (scope === 'project') puid = await projectUid(env, pid);
   const t = nowIso(), uid = ulid();
   const status = b.draft === true ? 'draft' : 'pending';
@@ -205,6 +206,7 @@ async function create(env, user, approver, b, later) {
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`)
       .bind(uid, scope, pid, puid, areaFor(scope, b.type), b.type, storage, supersedes, source, user.email, t).first();
   } catch (e) {
+    if (sid) await reopenSuggestion(env, sid);
     if (b.type === 'profile' && /UNIQUE/i.test(String(e && e.message))) return json({ ok: false, error: 'profile_exists' }, 409); // created at the same moment
     throw e;
   }

@@ -46,6 +46,10 @@
   var MAHA = { name: 'ست مها', title: 'سكرتيرة مجموعة البحراني الذكية', note: 'مساعدة ذكاء اصطناعي' };
 
   var ERR = {
+    // Maha's suggestions (V2 Phase 5)
+    suggestion_used: 'هذا الاقتراح حُفظ أو تُجوهل من قبل.',
+    bad_reply: 'لم تكتمل إجابة ست مها. حاول مرة أخرى لاحقًا.',
+    suggest_busy: 'تجري مراجعة الرسائل المحفوظة الآن. حاول بعد دقائق.',
     // corporate memory (V2 Phase 4)
     mem_fields: 'اكتب العنوان والنص.',
     scope: 'اختر النطاق: الشركة أو مشروع.',
@@ -1925,6 +1929,9 @@
           s.quote ? h('span', { class: 'meta items' }, h('bdi', null, '«' + s.quote + '»')) : null),
         h('div', { class: 'sugg-actions' },
           h('button', { class: 'btn small', type: 'button', onclick: function () {
+            // when the form closes, show the list again (a saved suggestion leaves it), unless the page changed
+            var here = location.hash;
+            dlg.addEventListener('close', function () { setTimeout(function () { if (location.hash === here && !dlg.open) reload(); }, 400); }, { once: true });
             if (isEvent) eventForm(null, null, projects, { title: p.title, category: p.category, project_id: p.project_id ? String(p.project_id) : '', all_day: !p.time, date: p.date, until: '', start: p.time || '10:00', end: '', endDays: 0, local: false, remind: p.time ? '30' : '', location: '', description: '', suggestion_id: s.id });
             else memForm(null, { projects: projects, preset: { scope: 'project', project_id: p.project_id, title: p.title, type: p.type, body: p.body, certainty: 'uncertain', source_ref: 'ai:' + s.id } });
           } }, isEvent ? 'مراجعة وإضافة' : 'مراجعة وحفظ'),

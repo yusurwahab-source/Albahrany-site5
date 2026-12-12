@@ -22,6 +22,15 @@ test('the period a question names, in Baghdad days', () => {
   assert.deepEqual([day(p.from), day(p.to)], ['2026-12-20', '2026-12-27']);
   p = periodOf('ما المواعيد المهمة هذا الأسبوع؟', t);
   assert.deepEqual([day(p.from), day(p.to)], ['2026-12-13', '2026-12-20']);
+  p = periodOf('الشهر القادم', t);
+  assert.deepEqual([day(p.from), day(p.to)], ['2027-01-01', '2027-02-01'], 'the next calendar month');
+  // words that only contain a period word are not periods
+  for (const q of ['ما وضع مشروع بغداد؟', 'هل انتهى الطابق الخامس؟', 'متى الانتهاء؟', 'التقارير اليومية', 'منذ اشهر']) {
+    p = periodOf(q, t);
+    assert.deepEqual([day(p.from), day(p.to)], ['2026-12-06', '2026-12-27'], q);
+  }
+  p = periodOf('وباجر شنو عدنا؟', t);
+  assert.deepEqual([day(p.from), day(p.to)], ['2026-12-14', '2026-12-15'], 'with و before it');
   p = periodOf('أين وصل المشروع؟', t);
   assert.deepEqual([day(p.from), day(p.to)], ['2026-12-06', '2026-12-27'], 'default: a week back, two weeks ahead');
 });

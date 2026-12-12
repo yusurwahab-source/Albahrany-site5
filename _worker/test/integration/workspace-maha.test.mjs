@@ -54,6 +54,9 @@ test('setup: projects, memory records (one superseded), files (one approved for 
   newUid = r2.body.uid;
   policyUid = (await rec({ scope: 'company', type: 'policy', title: 'سياسة فترة الضمان على منظومات التبريد', body: 'سنتان من الاستلام الابتدائي.' })).body.uid;
   await rec({ scope: 'project', project_id: Q, type: 'price', title: 'سعر مضخات برج الرافدين', body: 'عرض آخر لا يخص مستشفى النور.' });
+  // not approved: a pending record and a draft (proposed by staff), and a pending new version of the current spec
+  await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات مقترحة PENDING1', body: 'مضخات مقترحة.', certainty: 'uncertain', storage: 'workspace' } });
+  await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات مسودة DRAFT1', body: 'مضخات مسودة.', certainty: 'uncertain', storage: 'workspace', draft: true } });
   assert.equal(rows(`SELECT status FROM mem_records WHERE uid = '${oldUid}'`)[0].status, 'superseded');
   // files: rows only (Maha sees cards, never contents)
   const sub = (await ws('folders', { method: 'POST', body: { name: 'العروض', parent_id: P } })).body.id;
@@ -61,6 +64,8 @@ test('setup: projects, memory records (one superseded), files (one approved for 
     (${sub}, 'عرض سعر المضخات النهائي.pdf', 100, 'application/pdf', 'test/a', '${iso(-2)}', '${STAFF}', 'quotation', 'عرض المورد مع ضمان سنتين', 1, '${STAFF}', '${iso(-2)}'),
     (${sub}, 'عرض سعر المضخات السري.pdf', 100, 'application/pdf', 'test/b', '${iso(-2)}', '${STAFF}', 'quotation', 'غير معتمد', 0, NULL, NULL)`);
   [okFile, hiddenFile] = rows("SELECT id FROM ws_files ORDER BY id").map((x) => x.id);
+  w.sql(`INSERT INTO ws_files (folder_id, name, size, type, r2_key, created_at, created_by, category, ai_ok, ai_ok_by, ai_ok_at, deleted_at, deleted_by)
+    VALUES (${sub}, 'عرض سعر المضخات المحذوف.pdf', 100, 'application/pdf', 'test/c', '${iso(-2)}', '${STAFF}', 'quotation', 1, '${STAFF}', '${iso(-2)}', '${iso(-1)}', '${STAFF}')`);
   // agenda: a deadline whose date passed three days ago, and a meeting tomorrow
   w.sql(`INSERT INTO ws_events (title, category, project_id, all_day, start_date, end_date, span_start, span_end, status, source, created_at, created_by, updated_at, updated_by)
     VALUES ('تسليم مخططات المضخات', 'deadline', ${P}, 1, '${iso(-3).slice(0, 10)}', '${iso(-2).slice(0, 10)}', '${iso(-3.2)}', '${iso(-2.2)}', 'active', 'manual', '${iso(-9)}', '${STAFF}', '${iso(-9)}', '${STAFF}'),
@@ -81,6 +86,8 @@ test('a project question sends the matching memory (current and superseded, mark
   assert.ok(!u.includes('سعر مضخات برج الرافدين'), 'another project\'s records stay out of a project question');
   assert.ok(u.includes('عرض سعر المضخات النهائي.pdf') && u.includes(`<file id="${okFile}"`), 'an approved file card');
   assert.ok(!u.includes('السري'), 'a file not approved for Maha never reaches the prompt');
+  assert.ok(!u.includes('المحذوف'), 'nor a deleted one');
+  assert.ok(!u.includes('PENDING1') && !u.includes('DRAFT1') && !u.includes('مضخات مقترحة'), 'unapproved records never reach the prompt');
   assert.ok(u.includes('اجتماع مع الاستشاري') && u.includes('its date has passed'), 'the agenda, with a passed deadline marked');
   assert.ok(u.includes('تقرر اعتماد المورد الجديد') && !u.includes('5521'), 'saved messages yes, ordinary chat no');
   // references: only what was sent; anything else is removed from the answer
@@ -166,10 +173,12 @@ test('accepting: the event or record is saved by a person and marked as coming f
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(rows(`SELECT source FROM ws_events WHERE id = ${r.body.event.id}`)[0].source, 'ai:' + evSugg.id);
   assert.equal(rows(`SELECT status FROM ws_ai_suggestions WHERE id = ${evSugg.id}`)[0].status, 'accepted');
+  const twice = await ws('agenda', { method: 'POST', body: { title: p.title, category: p.category, project_id: P, all_day: false, start_at: start, suggestion_id: evSugg.id } });
+  assert.equal(twice.body.error, 'suggestion_used', 'saving the same suggestion twice makes no second event');
   // a memory draft keeps the source ai:<id>; a made-up suggestion id is refused
-  assert.equal((await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'decision', title: 'x مسودة', body: 'نص', certainty: 'uncertain', storage: 'workspace', source_ref: 'ai:999999' } })).body.error, 'source');
+  assert.equal((await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'decision', title: 'x مسودة', body: 'نص', certainty: 'uncertain', storage: 'workspace', source_ref: 'ai:999999' } })).body.error, 'suggestion_used');
   assert.equal((await ws('ai/suggestions/' + memSugg.id + '/dismiss', { method: 'POST', body: {} })).status, 200);
-  assert.equal((await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'decision', title: 'مسودة', body: 'نص', certainty: 'uncertain', storage: 'workspace', source_ref: 'ai:' + memSugg.id } })).body.error, 'source', 'a dismissed suggestion cannot be accepted');
+  assert.equal((await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'decision', title: 'مسودة', body: 'نص', certainty: 'uncertain', storage: 'workspace', source_ref: 'ai:' + memSugg.id } })).body.error, 'suggestion_used', 'a dismissed suggestion cannot be accepted');
   assert.equal((await ws('ai/suggestions')).body.suggestions.length, 0);
 });
 
@@ -183,4 +192,32 @@ test('un-saving a message deletes its pending suggestions; a new star makes it a
   assert.equal(rows(`SELECT COUNT(*) n FROM ws_ai_processed WHERE message_id = ${m.id}`)[0].n, 0);
   await ws('chat/' + m.id, { method: 'PATCH', body: { important: true } });
   assert.equal((await ws('ai/suggestions/run', { method: 'POST', body: {}, tok: ownerTok() })).body.considered, 1);
+});
+
+test('a cut-off or non-JSON reply marks nothing: the messages are considered again', async () => {
+  const m = (await ws('projects/' + Q + '/chat', { method: 'POST', body: { text: 'تقرر تأجيل التسليم إلى يوم الأحد' } })).body.item;
+  await ws('chat/' + m.id, { method: 'PATCH', body: { important: true } });
+  reply = 'عذرًا، {"events": [';
+  const bad = await ws('ai/suggestions/run', { method: 'POST', body: {}, tok: ownerTok() });
+  assert.equal(bad.body.error, 'bad_reply');
+  assert.equal(rows(`SELECT COUNT(*) n FROM ws_ai_processed WHERE message_id = ${m.id}`)[0].n, 0);
+  reply = () => JSON.stringify({ events: [], memory: [] });
+  assert.equal((await ws('ai/suggestions/run', { method: 'POST', body: {}, tok: ownerTok() })).body.considered, 1);
+});
+
+test('a starred voice message goes only through its finished transcript, marked when uncertain; an ordinary voice message never', async () => {
+  const fake = (important) => {
+    w.sql(`INSERT INTO ws_chat (project_id, rev, author, text, audio_key, audio_ms, audio_type, created_at, expires_at, important_at)
+      VALUES (${Q}, (SELECT COALESCE(MAX(rev), 0) + 1 FROM ws_chat), '${STAFF}', '', 'chat-voice/x${important}', 4000, 'audio/webm', '${iso(-0.1)}', ${important ? 'NULL' : `'${iso(6)}'`}, ${important ? `'${iso(-0.05)}'` : 'NULL'})`);
+    return rows('SELECT MAX(id) id FROM ws_chat')[0].id;
+  };
+  const starred = fake(1), ordinary = fake(0);
+  w.sql(`INSERT INTO ws_voice_transcripts (message_id, project_id, status, text, language, uncertain, created_at, updated_at) VALUES
+    (${starred}, ${Q}, 'done', 'تقرر الاجتماع يوم الخميس VOICE1', 'ar', 1, '${iso(0)}', '${iso(0)}'),
+    (${ordinary}, ${Q}, 'done', 'تقرر شيء ORDINARYVOICE', 'ar', 0, '${iso(0)}', '${iso(0)}')`);
+  reply = () => JSON.stringify({ events: [], memory: [] });
+  await ws('ai/suggestions/run', { method: 'POST', body: {}, tok: ownerTok() });
+  const u = prompt();
+  assert.ok(u.includes('VOICE1') && u.includes('uncertain="yes"'));
+  assert.ok(!u.includes('ORDINARYVOICE'));
 });

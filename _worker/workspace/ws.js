@@ -298,15 +298,19 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'files' || sec === 'tasks' || sec === 'agenda' || sec === 'memory';
+    var inMore = sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
-  /** The unread badge on Conversations (and on «المزيد» never: it is not in it). */
+  /** The unread badge on Conversations (the rail) and, on phones, on «المزيد», which holds Conversations. */
+  var unreadNow = 0;
   function setUnread(n) {
-    var b = document.getElementById('chatsBadge');
-    b.hidden = !n;
-    b.textContent = n > 99 ? '+' + NUM.format(99) : NUM.format(n || 0);
-    document.getElementById('chatsSr').textContent = n ? '، ' + unreadText(n) : '';
+    unreadNow = n || 0;
+    ['chats', 'more'].forEach(function (k) {
+      var b = document.getElementById(k + 'Badge');
+      b.hidden = !n;
+      b.textContent = n > 99 ? '+' + NUM.format(99) : NUM.format(n || 0);
+      document.getElementById(k + 'Sr').textContent = n ? '، ' + unreadText(n) : '';
+    });
   }
   /** «رسالة غير مقروءة واحدة» / «رسالتان …» / «3 رسائل …» / «11 رسالة …» */
   function unreadText(n) {
@@ -321,9 +325,9 @@
   var navMore = document.getElementById('navMore');
   navMore.addEventListener('click', function () {
     sheet({ title: 'المزيد', body: [h('nav', { class: 'more-list', 'aria-label': 'أقسام أخرى' },
+      h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null),
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
-      h('a', { href: '#/agenda', onclick: function () { dlg.close('link'); } }, icon('calendar'), 'الأجندة'),
       h('a', { href: '#/memory', onclick: function () { dlg.close('link'); } }, icon('book'), 'ذاكرة الشركة'),
       h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,

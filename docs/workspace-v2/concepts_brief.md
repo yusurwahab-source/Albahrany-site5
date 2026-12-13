@@ -1,6 +1,6 @@
 # Workspace V2 and Corporate Memory: concepts brief (Phase 0)
 
-Status: **approved by the owner on 2026-12-12 (revision 2 plus the decisions in section 5).** This repository is public: this brief holds no secrets, client data or prices.
+Status: **approved by the owner on 2026-12-12 (revision 2 plus the decisions in section 5).** Implemented and concluded on 2026-12-13 (PRs #25–#33); pilot operation since then, with two acceptance checks pending (`_worker/DEPLOY.md`, "Workspace V2 status"). This repository is public: this brief holds no secrets, client data or prices.
 
 ## 1. Intent
 

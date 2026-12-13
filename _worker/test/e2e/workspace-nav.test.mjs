@@ -50,6 +50,8 @@ test('phone: bottom bar has five items, no sideways scroll on any section', asyn
   }
   await go(page, '/');
   assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('data-sec'), 'home');
+  // the bar: Home, Projects, Agenda, Maha, «المزيد» (Conversations is in «المزيد»)
+  assert.deepEqual(await page.locator('#nav > a:visible').evaluateAll((l) => l.map((a) => a.getAttribute('data-sec'))), ['home', 'projects', 'agenda', 'ai']);
   await page.screenshot({ path: SHOTS + 'home-390.png' });
   // «المزيد» opens Files and Tasks (and, for the administrator, trash and export)
   await page.click('#navMore');
@@ -92,6 +94,13 @@ test('unread badge appears, and clears after the chat is opened', async () => {
   await go(page, '/');
   assert.equal((await page.locator('#chatsBadge').textContent()).trim(), '٢');
   assert.match(await page.locator('#chatsSr').textContent(), /رسالتان غير مقروءتين/);
+  // on a phone the count shows on «المزيد», and beside Conversations inside it
+  assert.equal((await page.locator('#moreBadge').textContent()).trim(), '٢');
+  assert.ok(await page.locator('#moreBadge').isVisible());
+  await page.click('#navMore');
+  assert.equal((await page.locator('.more-list a[href="#/chats"] .badge').textContent()).trim(), '٢');
+  await page.screenshot({ path: SHOTS + 'more-unread-390.png' });
+  await page.locator('#dlg').getByRole('button', { name: 'إغلاق' }).click();
   assert.ok(await page.locator('.stat.hot').isVisible());
   await page.locator('a[href="#/f/' + pid + '/chat"]').first().click();
   await page.locator('.composer').waitFor();
@@ -104,6 +113,8 @@ test('unread badge appears, and clears after the chat is opened', async () => {
   await page.waitForTimeout(1500); // the read marker is sent shortly after the messages show
   await go(page, '/chats');
   assert.ok(await page.locator('#chatsBadge').isHidden());
+  assert.ok(await page.locator('#moreBadge').isHidden());
+  assert.equal(await page.locator('#navMore').getAttribute('aria-current'), 'page', 'Conversations is in «المزيد»');
   assert.equal(await page.locator('.chats .badge').count(), 0);
   // the other person's own messages never count as unread for them
   const staff = await open(STAFF, { width: 390, height: 844 });

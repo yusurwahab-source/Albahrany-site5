@@ -133,8 +133,9 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   alerts count, unread conversations, open tasks, projects), Projects (`#/projects`), Files (`#/files`:
   search and the 20 newest files), Tasks (`#/tasks`: open checklist items of every project, tick to
   finish), Conversations (`#/chats`: latest message and unread count per project) and «ست مها» (`#/ai`).
-  Phones: a bottom bar (Home, Projects, Conversations, Maha, «المزيد» for Files, Tasks, trash, export,
-  logout), hidden inside a project chat; 768–1023 px: an icon rail; 1024 px and up: a rail with labels.
+  Phones: a bottom bar (Home, Projects, Agenda, Maha, «المزيد» for Conversations, Files, Tasks, Memory,
+  phone notifications, trash, export, logout; as the brief has it, owner decision 2026-12-13), hidden
+  inside a project chat; «المزيد» carries the unread count while Conversations is inside it; 768–1023 px: an icon rail; 1024 px and up: a rail with labels.
   Data: `GET /api/workspace/overview` (one call, read-only) and `GET files/recent`. Unread counts come
   from `ws_chat_reads` (migration `0007_workspace_reads.sql`): per person and project, the last message
   id they have seen (sent by the chat tab while it is visible, at most every 5 s); unread = live

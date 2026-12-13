@@ -276,7 +276,7 @@ const TASKS = {
 (decisions and instructions in saved messages, typed or voice, newest first; keep proposals and opinions apart from decisions)
 ## مشاريع تحتاج متابعة
 (no activity for 7 days or more, items open for 14 days or more, agenda deadlines whose date passed, items waiting for information, projects without a checklist; give the reason from the records)
-## اقتراحات المساعد
+## اقتراحات ست مها
 (at most five follow-up actions, each line starting with «اقتراح:»)
 Keep the whole report under 450 words.`,
   project: `Task: write a short report on the single project in <workspace_data>. Use exactly these headings in this order; under an empty one write «لا شيء مسجّل».
@@ -540,8 +540,12 @@ async function keepSummary(env, user, id, t) {
   return json({ ok: true, summary: pub(r) });
 }
 async function deleteSummary(env, user, id) {
-  const r = await env.DB.prepare("DELETE FROM ws_ai_reports WHERE id = ?1 AND kind = 'chat' RETURNING project_id").bind(id).first();
-  if (!r) return bad('not_found', 404);
+  // a kept summary is kept like a saved message: only the person who kept it, or an administrator, deletes it
+  const r = await env.DB.prepare("DELETE FROM ws_ai_reports WHERE id = ?1 AND kind = 'chat' AND (kept_at IS NULL OR kept_by = ?2 OR ?3) RETURNING project_id").bind(id, user.email, user.admin ? 1 : 0).first();
+  if (!r) {
+    const kept = await env.DB.prepare("SELECT 1 x FROM ws_ai_reports WHERE id = ?1 AND kind = 'chat'").bind(id).first();
+    return kept ? bad('kept_by_other', 403) : bad('not_found', 404);
+  }
   await audit(env, user.email, 'ai-delete', 'project:' + r.project_id, 'chat summary ' + id);
   return json({ ok: true });
 }

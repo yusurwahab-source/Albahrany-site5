@@ -47,13 +47,15 @@ let P, Q, oldUid, newUid, policyUid, okFile, hiddenFile, savedId;
 test('setup: projects, memory records (one superseded), files (one approved for Maha), agenda', async () => {
   P = (await ws('folders', { method: 'POST', body: { name: 'مستشفى النور', parent_id: null } })).body.id;
   Q = (await ws('folders', { method: 'POST', body: { name: 'برج الرافدين', parent_id: null } })).body.id;
-  const rec = (b) => ws('memory', { method: 'POST', tok: ownerTok(), body: { storage: 'workspace', certainty: 'confirmed', approve: true, ...b } });
+  const rec = (b) => ws('memory', { method: 'POST', tok: ownerTok(), body: { storage: 'github', certainty: 'confirmed', approve: true, confirm_scan: true, ...b } });
   oldUid = (await rec({ scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات المياه المبردة', body: 'مضختان عاملتان وواحدة احتياط.' })).body.uid;
   const r2 = await rec({ scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات المياه المبردة المعدلة', body: 'ثلاث مضخات عاملة وواحدة احتياط بمحركات IE3.', supersedes: oldUid });
   assert.equal(r2.status, 201, JSON.stringify(r2.body));
   newUid = r2.body.uid;
   policyUid = (await rec({ scope: 'company', type: 'policy', title: 'سياسة فترة الضمان على منظومات التبريد', body: 'سنتان من الاستلام الابتدائي.' })).body.uid;
   await rec({ scope: 'project', project_id: Q, type: 'price', title: 'سعر مضخات برج الرافدين', body: 'عرض آخر لا يخص مستشفى النور.' });
+  // approved but «في مساحة العمل فقط»: never sent to Maha
+  await rec({ scope: 'project', project_id: P, type: 'specification', storage: 'workspace', title: 'مواصفة مضخات خاصة WSONLY1', body: 'سجل خاص بالمضخات.' });
   // not approved: a pending record and a draft (proposed by staff), and a pending new version of the current spec
   await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات مقترحة PENDING1', body: 'مضخات مقترحة.', certainty: 'uncertain', storage: 'workspace' } });
   await ws('memory', { method: 'POST', body: { scope: 'project', project_id: P, type: 'specification', title: 'مواصفة مضخات مسودة DRAFT1', body: 'مضخات مسودة.', certainty: 'uncertain', storage: 'workspace', draft: true } });
@@ -87,6 +89,7 @@ test('a project question sends the matching memory (current and superseded, mark
   assert.ok(u.includes('عرض سعر المضخات النهائي.pdf') && u.includes(`<file id="${okFile}"`), 'an approved file card');
   assert.ok(!u.includes('السري'), 'a file not approved for Maha never reaches the prompt');
   assert.ok(!u.includes('المحذوف'), 'nor a deleted one');
+  assert.ok(!u.includes('WSONLY1'), 'a workspace-only record never reaches the prompt');
   assert.ok(!u.includes('PENDING1') && !u.includes('DRAFT1') && !u.includes('مضخات مقترحة'), 'unapproved records never reach the prompt');
   assert.ok(u.includes('اجتماع مع الاستشاري') && u.includes('its date has passed'), 'the agenda, with a passed deadline marked');
   assert.ok(u.includes('تقرر اعتماد المورد الجديد') && !u.includes('5521'), 'saved messages yes, ordinary chat no');

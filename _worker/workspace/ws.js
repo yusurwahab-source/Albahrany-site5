@@ -50,6 +50,7 @@
     suggestion_used: 'هذا الاقتراح حُفظ أو تُجوهل من قبل.',
     bad_reply: 'لم تكتمل إجابة ست مها. حاول مرة أخرى لاحقًا.',
     suggest_busy: 'تجري مراجعة الرسائل المحفوظة الآن. حاول بعد دقائق.',
+    kept_by_other: 'احتفظ زميل بهذا الملخص. يحذفه هو أو مدير مساحة العمل.',
     // corporate memory (V2 Phase 4)
     mem_fields: 'اكتب العنوان والنص.',
     scope: 'اختر النطاق: الشركة أو مشروع.',
@@ -2356,6 +2357,14 @@
     var today = a.today.filter(function (e) { return !a.reminders.some(function (r) { return r.id === e.id; }); });
     out.push(today.length ? h('ul', { class: 'list ag-list' }, today.map(eventRow))
       : h('p', { class: 'empty-inline' }, a.reminders.length ? 'لا مواعيد أخرى اليوم.' : 'لا مواعيد اليوم.', ' ', h('a', { href: '#/agenda' }, 'افتح الأجندة')));
+    // the next seven days, grouped by day (brief D1)
+    var week = (a.week || []).filter(function (e) { return !a.reminders.some(function (r) { return r.id === e.id; }); });
+    if (week.length) {
+      out.push(sectionTitle('الأيام السبعة القادمة', week.length, { href: '#/agenda', label: 'الأجندة' }));
+      var days = [];
+      week.forEach(function (e) { var d = e.all_day ? e.start_date : bgdDate(e.start_at); if (!days.length || days[days.length - 1].d !== d) days.push({ d: d, list: [] }); days[days.length - 1].list.push(e); });
+      days.forEach(function (g) { out.push(h('p', { class: 'ag-day home-day' }, h('a', { href: '#/agenda/day/' + g.d }, dLabel(g.d)))); out.push(h('ul', { class: 'list ag-list' }, g.list.map(eventRow))); });
+    }
     return out;
   }
 
@@ -2676,6 +2685,9 @@
         tags: opts.from.tags || '', certainty: opts.from.certainty, storage: rec.storage, direct: approver }
       : { scope: p.scope || (MEM.scope && MEM.scope !== 'company' ? 'project' : 'company'), project_id: p.project_id ? String(p.project_id) : (MEM.scope && MEM.scope !== 'company' ? MEM.scope : ''),
         type: p.type || '', title: p.title || '', body: p.body || '', tags: '', certainty: p.certainty || 'confirmed', storage: 'github', direct: approver });
+    // a draft from one of Maha's suggestions (brief D4): stays «غير مؤكد», and an approver approves it in a separate step
+    var fromAi = !rec && /^ai:/.test(p.source_ref || '');
+    if (fromAi) { v.certainty = 'uncertain'; v.direct = false; }
     var scope = h('select', { name: 'scope', disabled: rec ? true : null }, h('option', { value: 'company', selected: v.scope === 'company' ? true : null }, 'معرفة عامة للشركة'),
       h('option', { value: 'project', selected: v.scope === 'project' ? true : null }, 'خاصة بمشروع'));
     var proj = h('select', { name: 'project', disabled: rec ? true : null }, (opts.projects || []).map(function (x) { return h('option', { value: String(x.id), selected: v.project_id === String(x.id) ? true : null }, x.name); }));
@@ -2685,10 +2697,10 @@
     var body = h('textarea', { name: 'body', maxlength: '8000', rows: '7', required: true });
     body.value = v.body;
     var tags = h('input', { type: 'text', name: 'tags', maxlength: '200', autocomplete: 'off', value: v.tags, placeholder: 'مثال: تبريد، صيانة' });
-    var cert = h('select', { name: 'certainty' }, meta.certainty.map(function (c) { return h('option', { value: c.key, selected: v.certainty === c.key ? true : null }, c.label); }));
+    var cert = h('select', { name: 'certainty', disabled: fromAi ? true : null }, meta.certainty.map(function (c) { return h('option', { value: c.key, selected: v.certainty === c.key ? true : null }, c.label); }));
     var gh = h('input', { type: 'radio', name: 'storage', value: 'github', checked: v.storage !== 'workspace' ? true : null, disabled: rec ? true : null });
     var ws = h('input', { type: 'radio', name: 'storage', value: 'workspace', checked: v.storage === 'workspace' ? true : null, disabled: rec ? true : null });
-    var direct = approver ? h('input', { type: 'checkbox', name: 'direct', checked: v.direct ? true : null }) : null;
+    var direct = approver && !fromAi ? h('input', { type: 'checkbox', name: 'direct', checked: v.direct ? true : null }) : null;
     function fill() {
       var list = scope.value === 'project' ? meta.project_types : meta.company_types;
       var keep = type.value || v.type;

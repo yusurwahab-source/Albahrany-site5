@@ -51,7 +51,7 @@ before(async () => {
   w = await startWorker({ extraEnv: ['MEMORY_APPROVER_EMAILS=' + ADMIN, 'ANTHROPIC_API_KEY=test-key-not-real', 'AI_TEST_BASE_URL=http://127.0.0.1:' + mock.address().port] });
   browser = await chromium.launch();
   pid = (await call('folders', 'POST', { name: 'مشروع مستشفى النور', parent_id: null })).id;
-  uid = (await call('memory', 'POST', { scope: 'project', project_id: pid, type: 'specification', title: 'مواصفة مضخات المياه المبردة', body: 'ثلاث مضخات عاملة وواحدة احتياط.', certainty: 'decision', storage: 'workspace', approve: true })).uid;
+  uid = (await call('memory', 'POST', { scope: 'project', project_id: pid, type: 'specification', title: 'مواصفة مضخات المياه المبردة', body: 'ثلاث مضخات عاملة وواحدة احتياط.', certainty: 'decision', storage: 'github', approve: true, confirm_scan: true })).uid;
   w.sql(`INSERT INTO ws_files (folder_id, name, size, type, r2_key, created_at, created_by, category, ai_ok, ai_ok_by, ai_ok_at)
     VALUES (${pid}, 'عرض سعر المضخات.pdf', 100, 'application/pdf', 'test/e2e-a', '${new Date().toISOString()}', '${STAFF}', 'quotation', 1, '${STAFF}', '${new Date().toISOString()}')`);
   fileId = JSON.parse(w.sql('SELECT id FROM ws_files'))[0].results[0].id;

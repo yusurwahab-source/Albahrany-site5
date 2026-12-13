@@ -99,6 +99,13 @@ export function todayStmt(env, t, limit = 10) {
     ORDER BY e.all_day DESC, e.span_start, e.id LIMIT ${limit}`).bind(from, baghdadMidnight(addDays(day, 1)), minus(from, LONGEST_EVENT_MS));
 }
 
+/** Home (brief D1): events that start in the next seven Baghdad days after today. */
+export function weekStmt(env, t, limit = 10) {
+  const day = baghdadToday(t);
+  return env.DB.prepare(`SELECT ${EVENT_COLS} ${FROM} WHERE e.status = 'active' AND e.span_start >= ?1 AND e.span_start < ?2
+    ORDER BY e.span_start, e.id LIMIT ${limit}`).bind(baghdadMidnight(addDays(day, 1)), baghdadMidnight(addDays(day, 8)));
+}
+
 async function reminders(env, user, t, endpoint) {
   const due = await dueStmt(env, t).all();
   if (endpoint === null) return json({ ok: true, reminders: due.results });

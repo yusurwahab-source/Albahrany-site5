@@ -160,7 +160,10 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     `ws:ai-off`). A copy keeps the card but starts unapproved; a move keeps everything.
   - Files screen: «أحدث الملفات», each category, «غير المصنّفة», «المتاحة لست مها».
   - Export (`workspace-export.mjs`): the manifest carries the card; a re-run into a folder whose
-    files were moved or renamed since stops and asks for a new folder (no stale copies).
+    files were moved or renamed since stops and asks for a new folder (no stale copies). Since Phase 6
+    it also writes `agenda.md` / `.csv` (cancelled events included, Baghdad time) and `memory.md` /
+    `.csv` (every record with its current version, workspace-only records included), and the manifest
+    (format 2) carries `events`, `memory_records` and `memory_versions`.
 - **Agenda (Workspace V2 Phase 3, brief D3; migration `0009_workspace_agenda.sql`)**: «الأجندة»
   (`#/agenda`; upcoming, day, week, month; filter by type and project). Every member adds, edits,
   cancels and restores events; nothing is deleted, every change is audited (`ws:event-*`), and an edit
@@ -170,11 +173,12 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   with an exclusive end. A project with active events cannot be deleted (cancelled ones lose the link
   when it is). The JSON export includes the agenda.
   - **Reminders**: Home lists open reminders (from `remind_minutes` before the start until the event
-    ends; all-day events from 00:00 the day before) and today's events, and a bar shows each new
+    ends; all-day events from 00:00 the day before), today's events and the next seven days (Phase 6,
+    brief D1), and a bar shows each new
     reminder once per browser. A reminder stays open until the event ends, at most a day after it starts.
   - **Phone notifications (optional, owner decision 2)**: «المزيد» (phones) or the top menu → «تنبيهات الهاتف». Web Push with
     VAPID and the service worker `/workspace/sw.js`; pushes carry no data (no encryption needed): the
-    service worker fetches `agenda/reminders?push=1` over the person's own session (an expired session
+    service worker posts `agenda/reminders` with its endpoint over the person's own session (an expired session
     shows a general notice). Only the push services of Chrome/Android, Firefox, Safari/iPhone and Edge
     are accepted. iPhone needs iOS 16.4+ and the workspace added to the home screen
     (`manifest.webmanifest`, fetched with the sign-in cookie). The cron `*/5 * * * *` claims due
@@ -196,7 +200,10 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     `WORKSPACE_ADMIN_EMAILS`; empty means nobody can approve). Similar records are offered before saving
     («new», «new version of…», «supersede…»). A starred chat message can be saved to memory with its source.
     A project with memory records cannot be deleted.
-  - **Storage:** `github` (default) or `workspace` (D1 only, deletable for real by an approver). A record
+  - **Storage:** `github` (default) or `workspace` (D1 only, never sent to Maha, deletable for real by an
+    approver: its versions go, its titles are blanked in the activity log, and a record it had replaced
+    becomes current again; gone from Time Travel after 7 days). Other people's drafts are not shown in a
+    record's history. A record
     that has started mirroring cannot go back to `workspace`; it can only be retired, and its file says so.
   - **Content scan** (title, tags, body): e-mail addresses, phone numbers, password/key/token patterns.
     A match blocks approval with `github` storage until the approver edits or confirms (audited
@@ -249,8 +256,8 @@ Phase 1 renamed the interface; Phase 5 (2026-12-13) gave her prompts this person
 Arabic, dates in Baghdad time, memory status and certainty kept, superseded knowledge marked as
 replaced, «لا توجد معلومة معتمدة» when nothing approved answers, never a claim to have read a file.
 
-An Arabic administrative assistant inside the workspace: menu entry «المساعد الذكي» (`#/ai`) and a fourth
-tab «المساعد» in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,
+An Arabic administrative assistant inside the workspace: section «ست مها» (`#/ai`) and a tab «ست مها»
+in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,
 records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, limits), migration
 `0004_workspace_ai.sql`, UI in `workspace/ws.js` (section "assistant (AI)"), tests
 `test/integration/workspace-ai.test.mjs` and `test/unit/ai.test.mjs`.
@@ -277,8 +284,8 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   database. A question about one project sees that project's records and the company's. Answers cite
   `[سجل:uid]` and `[ملف:id]`; the server keeps only references it actually sent and removes any other,
   and the page turns them into links to the record and to the original file (preview, never a copy).
-  Workspace-only memory records («في مساحة العمل فقط») are sent to Maha like the others: they stay out of
-  GitHub, not out of the assistant.
+  Workspace-only memory records («في مساحة العمل فقط», for personal or deletable knowledge) are never sent
+  to Maha: they never leave D1 (filtered in SQL, `storage = 'github'`).
 - **Suggestions (Phase 5, `src/api/workspace-suggest.js`, migration 0011)**: once a day, after the daily
   report, saved (★) messages of the last 30 days that contain a date or a decision (simple patterns, no
   AI) go in one call (at most 30 messages, 2,000 output tokens) that proposes agenda events and project
@@ -289,14 +296,18 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   suggestions show on Maha's page and the project's Maha tab: «مراجعة وإضافة» opens the normal agenda or
   memory form pre-filled, and nothing is saved until the person saves it (a memory draft then still needs
   an approver, like any record). Saved items carry the source `ai:<id>`. «تجاهل» dismisses. Un-saving the
-  message deletes its pending suggestions. Staging has no cron: an administrator can run it with
+  message deletes every suggestion made from it (pending, accepted or dismissed: they restate it); a
+  record or event a person already saved from one stays, and a memory record shows «المصدر لم يعد
+  محفوظًا». A memory draft from a suggestion is always «غير مؤكد» and cannot be approved in the same
+  step (the server refuses direct approval for source `ai:`). Staging has no cron: an administrator can run it with
   `POST /api/workspace/ai/suggestions/run`.
 - **What is sent to Anthropic**: project and folder names, checklist text, saved (important) messages,
   the name, category, description, date and uploader of files marked «ملف معتمد — متاح لست مها»
   (`ai_ok = 1`, filtered in SQL; other files never, not even their names; Phase 2), approved memory
-  records that match a question, agenda events, chat counts, and for chat summaries only the chat
-  messages still kept. Withdrawing approval deletes
-  the project's cached reports and any daily report naming the file. Never file contents, never e-mail addresses (only the part before "@"). All typed text is
+  records (GitHub storage only) that match a question, agenda events, chat counts, and for chat summaries only the chat
+  messages still kept. Withdrawing approval (or deleting
+  an approved file) deletes every report made since the file was approved that could mention it
+  (project reports and daily reports, in all projects; kept chat summaries stay). Never file contents, never e-mail addresses (only the part before "@"). All typed text is
   wrapped as data with angle brackets replaced, and the rules tell the model it is never an instruction.
   The model has no tools: it cannot change anything.
 - **Retention** (re-checked 2026-12-13): Anthropic deletes API inputs and outputs within 30 days and
@@ -308,7 +319,7 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   in the workspace; questions no longer send ordinary chat at all. In D1: the daily and project reports read no ordinary chat
   text; a chat summary expires with the earliest ordinary message it read (at most 7 days) unless someone
   taps «الاحتفاظ بالملخص» (then it is kept like a saved message, and the project cannot be deleted until it
-  is removed). When a saved message is un-saved, the project's stored report and the stored daily reports
+  is removed; only the person who kept it, or an administrator, can delete it). When a saved message is un-saved, the project's stored report and the stored daily reports
   are deleted (they may quote it) and are made again on request. The cron also deletes expired chat
   messages and summaries, daily reports after 90 days and usage rows after 400 days.
 - **Spending safeguards** (`wrangler.jsonc` vars): `AI_MONTHLY_BUDGET_USD` (10 in production, 1 on
@@ -349,6 +360,10 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   makes Whisper invent text); a result in another language, with low confidence or a known phantom phrase
   is stored as uncertain, and reports quote it only with «تفريغ غير مؤكد». The transcript lives in
   `ws_voice_transcripts`: deleted when the message is un-starred, and with the message (foreign key).
+  **Accuracy on Iraqi speech is unverified**: a repeatable evaluation (30 fixed sentences in dialect, with
+  English terms, quantities, equipment and USD prices; `test/stt-eval/`, `scripts/stt-eval.mjs`) was
+  checked end to end on 2026-12-13 with synthetic English clips only. Run it on real staff recordings
+  (`test/stt-eval/README.md`) before relying on transcripts.
   Transcripts are in the export (after the recording link in `important-messages.md` / `.csv`, and in
   the manifest) and in every D1 backup.
   A failure is retried after 10 minutes, at most 3 times. Cost: $0.000513 per audio minute (about

@@ -3,7 +3,11 @@
 //   <out>/trash/...                             files in the workspace trash (same layout)
 //   <out>/checklists.md, <out>/checklists.csv   every project's checklist
 //   <out>/important-messages.md, .csv            chat messages marked important (ordinary ones are temporary)
-//   <out>/manifest.json                         folders, files (with their R2 keys) and checklists
+//   <out>/agenda.md, <out>/agenda.csv            the company agenda, cancelled events included (Baghdad time)
+//   <out>/memory.md, <out>/memory.csv            corporate memory: every record with its current version
+//                                                (all of them, «في مساحة العمل فقط» records included)
+//   <out>/manifest.json                         folders, files (with their R2 keys), checklists, events,
+//                                                memory records and every version
 // Needs a Wrangler login with access to the account (`npx wrangler login`). Nothing is changed online.
 //
 //   node _worker/scripts/workspace-export.mjs --out D:/backup/workspace-2026-12-12
@@ -43,6 +47,11 @@ const folders = query('SELECT id, parent_id, name, created_at, created_by FROM w
 const files = query('SELECT * FROM ws_files ORDER BY id');
 const items = query('SELECT * FROM ws_checklist ORDER BY project_id, done, id');
 const saved = query("SELECT c.id, c.project_id, c.author, c.text, c.created_at, c.important_by, c.important_at, c.audio_key, c.audio_type, c.audio_size, c.audio_ms, v.text AS transcript, v.uncertain AS transcript_uncertain FROM ws_chat c LEFT JOIN ws_voice_transcripts v ON v.message_id = c.id AND v.status = 'done' WHERE c.expires_at IS NULL ORDER BY c.project_id, c.id");
+
+const events = query('SELECT * FROM ws_events ORDER BY span_start, id');
+// sync_blob / synced_blob are the mirror's own copies of the text: not needed in a backup
+const records = query('SELECT id, uid, scope, project_id, project_uid, area, type, storage, status, current_version, supersedes, superseded_by, obsolete_at, obsolete_by, source_ref, original_author, created_at, updated_at, sync_state, synced_at FROM mem_records ORDER BY id');
+const versions = query('SELECT * FROM mem_versions ORDER BY record_id, version');
 
 const byId = new Map(folders.map((f) => [f.id, f]));
 const pathOf = (id) => { const p = []; for (let f = byId.get(id), n = 0; f && n < 50; f = byId.get(f.parent_id), n++) p.unshift(f.name); return p; };
@@ -130,12 +139,46 @@ for (const p of projects) {
 }
 writeFileSync(join(out, 'important-messages.md'), smd);
 writeFileSync(join(out, 'important-messages.csv'), '\ufeff' + scsv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
+// agenda, in Baghdad time (UTC+3, no daylight saving)
+const bgd = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '');
+const lastDay = (e) => new Date(Date.parse(e.end_date) - 864e5).toISOString().slice(0, 10); // end_date is exclusive
+const when = (e) => (e.all_day ? e.start_date + (e.end_date && lastDay(e) !== e.start_date ? ' → ' + lastDay(e) : '') + ' (طوال اليوم)' : bgd(e.start_at) + (e.end_at ? ' → ' + bgd(e.end_at).slice(11) : ''));
+const projName = (id) => (id == null ? 'الشركة' : (byId.get(id) || { name: '#' + id }).name);
+let amd = '# الأجندة — Company agenda\n\nExported ' + new Date().toISOString() + ' (times in Baghdad time)\n\n';
+amd += events.length ? events.map((e) => '- ' + when(e) + ' — **' + e.title + '** (' + e.category + ', ' + projName(e.project_id) + ')' + (e.location ? ' · ' + e.location : '')
+  + (e.status === 'cancelled' ? ' — ملغى' : '') + (e.description ? '\n  ' + e.description.replace(/\n/g, '\n  ') : '')).join('\n') + '\n' : '_(empty)_\n';
+const acsv = [['when_baghdad', 'title', 'category', 'project', 'location', 'description', 'status', 'source', 'created_by', 'created_at', 'updated_by', 'updated_at']];
+for (const e of events) acsv.push([when(e), e.title, e.category, projName(e.project_id), e.location || '', e.description || '', e.status, e.source, e.created_by, e.created_at, e.updated_by, e.updated_at]);
+writeFileSync(join(out, 'agenda.md'), amd);
+writeFileSync(join(out, 'agenda.csv'), '\ufeff' + acsv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
+
+// corporate memory: each record with its current version (or its latest one when none is approved yet)
+const versionsOf = new Map();
+for (const v of versions) { if (!versionsOf.has(v.record_id)) versionsOf.set(v.record_id, []); versionsOf.get(v.record_id).push(v); }
+let mmd = '# ذاكرة الشركة — Corporate memory\n\nExported ' + new Date().toISOString() + '\n';
+const mcsv = [['uid', 'scope', 'project', 'type', 'status', 'storage', 'version', 'version_status', 'title', 'body', 'tags', 'certainty', 'author', 'approved_by', 'approved_at', 'supersedes', 'superseded_by']];
+for (const r of records) {
+  const vs = versionsOf.get(r.id) || [];
+  const v = vs.find((x) => x.version === r.current_version) || vs[vs.length - 1];
+  if (!v) continue;
+  mmd += '\n## ' + v.title + '\n\n- uid: ' + r.uid + ' · ' + (r.scope === 'company' ? 'الشركة' : projName(r.project_id)) + ' · ' + r.type + ' · ' + r.status
+    + ' · ' + (r.storage === 'workspace' ? 'في مساحة العمل فقط' : 'GitHub') + ' · الإصدار ' + v.version + ' (' + v.status + ') · ' + v.certainty
+    + (r.superseded_by ? ' · استُبدل بـ ' + r.superseded_by : '') + '\n\n' + v.body + '\n';
+  mcsv.push([r.uid, r.scope, r.scope === 'company' ? '' : projName(r.project_id), r.type, r.status, r.storage, v.version, v.status, v.title, v.body, v.tags || '', v.certainty,
+    v.author, v.decided_by || '', v.decided_at || '', r.supersedes || '', r.superseded_by || '']);
+}
+writeFileSync(join(out, 'memory.md'), mmd);
+writeFileSync(join(out, 'memory.csv'), '\ufeff' + mcsv.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
+
 writeFileSync(join(out, 'manifest.json'), JSON.stringify({
-  format: 'albahrany-workspace-export/1', exported_at: new Date().toISOString(), database: DB, bucket: BUCKET,
+  format: 'albahrany-workspace-export/2', exported_at: new Date().toISOString(), database: DB, bucket: BUCKET,
   folders: folders.map((f) => ({ ...f, path: pathOf(f.id) })),
   files: files.map((f) => ({ ...f, path: pathOf(f.folder_id) })),
   checklists: items,
   important_messages: saved,
+  events,
+  memory_records: records,
+  memory_versions: versions,
 }, null, 1));
-console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items, ' + saved.length + ' important messages (' + voices + ' voice) -> ' + out);
+console.log('\ndone: ' + n + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, ' + items.length + ' checklist items, ' + saved.length + ' important messages (' + voices + ' voice), ' + events.length + ' events, ' + records.length + ' memory records -> ' + out);
 if (failed.length) { console.error(failed.length + ' file(s) failed; run the same command again to retry only those.'); process.exitCode = 1; }

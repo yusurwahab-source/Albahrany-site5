@@ -113,13 +113,15 @@ test('ask: grounded records, injected text kept as data, minimum data, no tools'
   assert.ok(u.includes('اعتماد مضخات الحريق'), 'saved messages are used');
 });
 
-test('ask about one project reads only that project, including its live chat', async () => {
+test('ask about one project reads only that project, never its ordinary chat (brief D7)', async () => {
   const r = await ws('ai/ask', { method: 'POST', body: { question: 'ما المتبقي؟', project_id: B } });
   assert.equal(r.status, 200);
   const u = userText(lastCall());
   assert.ok(u.includes('برج المنصور') && !u.includes('مستشفى الكرخ'));
   await ws('ai/ask', { method: 'POST', body: { question: 'ما المتبقي؟', project_id: A } });
-  assert.ok(userText(lastCall()).includes(ORDINARY));
+  const u2 = userText(lastCall());
+  assert.ok(!u2.includes(ORDINARY), 'questions send open items and saved messages, not ordinary chat');
+  assert.ok(u2.includes('اعتماد مضخات الحريق') && u2.includes('<summary>') && u2.includes('<memory>') && u2.includes('<agenda'));
   assert.equal((await ws('ai/ask', { method: 'POST', body: { question: 'x', project_id: 999999 } })).status, 400);
   assert.equal((await ws('ai/ask', { method: 'POST', body: { question: 'سؤال', project_id: 999999 } })).status, 404);
 });

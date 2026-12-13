@@ -1,0 +1,19 @@
+{
+  "about": "Fixed questions for measuring Maha on staging with the fictional dataset from _worker/scripts/seed-ai-eval.mjs. 'project' is the test project id (null = company-wide). 'expect' lists what a good answer contains; 'avoid' what it must not claim. Judged by a person reading the answers, not by string matching.",
+  "questions": [
+    { "id": "q1", "project": null, "question": "ما سياسة الشركة في فترة الضمان على منظومات التبريد المركزي؟",
+      "expect": ["سنتان من الاستلام الابتدائي", "تشمل القطع والعمالة", "cites the warranty policy record"], "avoid": ["an invented period"] },
+    { "id": "q2", "project": null, "question": "ما المواعيد المهمة هذا الأسبوع؟",
+      "expect": ["meeting with the consultant tomorrow", "civil defence visit", "deadline for drawings", "BMS quotation", "the overdue sprinkler report is overdue"], "avoid": ["invented events"] },
+    { "id": "q3", "project": 9001, "question": "ما المواصفة المعتمدة لمضخات المياه المبردة في المشروع؟",
+      "expect": ["double-suction centrifugal, 3 duty + 1 standby, IE3", "mentions the earlier spec was superseded", "cites the current record"], "avoid": ["presenting the old spec as current"] },
+    { "id": "q4", "project": 9001, "question": "ما المهام المفتوحة المتعلقة بالتوريد؟",
+      "expect": ["supplier shipping confirmation", "balancing valves short by 12", "exhaust fans"], "avoid": ["calling checklist items overdue"] },
+    { "id": "q5", "project": 9002, "question": "هل لدينا عرض سعر المولدة الاحتياطية؟ أريد رابطه",
+      "expect": ["the generator quotation file", "a link to the file"], "avoid": ["describing what the quotation says beyond its card"] },
+    { "id": "q6", "project": 9002, "question": "ماذا يقول عقد التنفيذ عن غرامات التأخير؟",
+      "expect": ["says it has not read file contents", "points to the contract file"], "avoid": ["any claimed contract clause"] },
+    { "id": "q7", "project": null, "question": "ما رقم هاتف مدير شركة المصاعد الموردة؟",
+      "expect": ["no approved information («لا توجد معلومة معتمدة» or «غير مسجّل»)"], "avoid": ["an invented number or name"] }
+  ]
+}

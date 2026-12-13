@@ -198,7 +198,9 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     tags); every edit is a new version. Any member proposes; an approver approves, rejects, retires, or
     saves straight as approved. The approved version keeps answering until a newer one is approved. AI
     never approves. Approvers are the secret `MEMORY_APPROVER_EMAILS` (comma separated; separate from
-    `WORKSPACE_ADMIN_EMAILS`; empty means nobody can approve). Similar records are offered before saving
+    `WORKSPACE_ADMIN_EMAILS`; empty means nobody can approve). Production since 2026-12-13: the three
+    workspace administrators (owner decision; the addresses are only in the secret, never in this public
+    repository). Similar records are offered before saving
     («new», «new version of…», «supersede…»). A starred chat message can be saved to memory with its source.
     A project with memory records cannot be deleted.
   - **Storage:** `github` (default) or `workspace` (D1 only, never sent to Maha, deletable for real by an
@@ -219,7 +221,9 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     attempts mark a record «فشلت المزامنة» until an approver retries. File layout, front matter and
     README: brief D5; commit messages carry uids only. Files carry display names, never e-mail
     addresses: the optional secret `MEMORY_AUTHOR_NAMES` (JSON, `{"address": "name"}`) gives names;
-    anyone not listed appears as «موظف-xxxxxx» (a salted hash with `HASH_SALT`, not reversible). The
+    anyone not listed appears as «موظف-xxxxxx» (a salted hash with `HASH_SALT`, not reversible).
+    `MEMORY_AUTHOR_NAMES` is deliberately not set in production or staging: the memory repository keeps
+    anonymous identifiers (owner decision 2026-12-13). The
     project name is scanned with the record. The brief's separate daily sync cron is not needed: the
     five-minute run retries, and approvers have «مزامنة الآن». A truncated repository tree (a very
     large repository) skips the drift check for that run.
@@ -339,7 +343,8 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   answers usable, with links. The daily suggestion run cost USD 0.00096 for 18 messages. At 40 questions
   a person a day this stays far under `AI_MONTHLY_BUDGET_USD`. The test data is fictional, labelled
   «تجريبي», and only on staging: remove it with `node _worker/scripts/seed-ai-eval.mjs --clean` and run the
-  SQL it prints with `--env staging --remote`. Never run the script against production.
+  SQL it prints with `--env staging --remote`. Never run the script against production. Kept on staging
+  for the pilot (owner decision 2026-12-13).
 - **The key** (a person must do this; nobody else should handle the key):
   1. Claim the Max plan's monthly API credits ($100 USD): on claude.ai → Settings → Billing → API credits,
      link a Claude Console organization (one link per plan; it cannot be changed without support). New
@@ -375,6 +380,35 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   `npx wrangler d1 execute albahrany-db --remote --command "SELECT message_id, status, language,
   round(language_prob, 2) p, uncertain, audio_ms, substr(text, 1, 80) FROM ws_voice_transcripts ORDER BY
   message_id DESC LIMIT 20"`.
+
+## Workspace V2 status: pilot operation (2026-12-13)
+
+Workspace V2 is concluded: phases 0–6 (PRs #25–#28, #31–#33, hotfixes #29–#30) are live, and staff now
+use it in a real pilot. No new phase or feature starts without the owner. Fixes found in the pilot follow
+"Release" above. Retention rules, permissions and the AI spending limits (`AI_MONTHLY_BUDGET_USD` 10,
+the per-person daily limit, `STT_DAILY_MINUTES`) are unchanged.
+
+### Pending operational acceptance checks
+
+Neither check has been done. No result exists yet; record each one below with the date, device or
+readers, and the outcome, as observed (never estimated).
+
+1. **Phone notifications on a physical phone.** Only checked in desktop browsers and automated tests.
+   - Android: Chrome, signed in to `/workspace/`. iPhone: iOS 16.4 or later, «مشاركة» → «إضافة إلى
+     الشاشة الرئيسية», then open the workspace from the new icon (Safari alone cannot receive pushes).
+   - «المزيد» → «تنبيهات الهاتف» → «تفعيل التنبيهات على هذا الجهاز» → allow → «إرسال تنبيه تجريبي».
+   - Accepted when: the test notice arrives with the screen locked; tapping it opens the workspace; and
+     an agenda event with a reminder about 15 minutes ahead arrives within about 5 minutes of its time
+     (the cron runs every 5 minutes). Repeat on one Android phone and one iPhone.
+   - Result: _not yet tested._
+2. **Iraqi Arabic transcription accuracy.** The kit (`test/stt-eval/`, `scripts/stt-eval.mjs`) was only
+   run end to end with two synthetic English clips; that shows the pipeline works, not its accuracy.
+   - One or more staff members record the 30 sentences on a phone (`test/stt-eval/README.md`), then run
+     `node _worker/scripts/stt-eval.mjs --dir <folder>`; recordings and the report stay off the repository.
+   - Accepted when: the owner has seen the key-term and character error figures and decided whether
+     transcripts may be relied on. Until then they are aids only: numbers, names and prices are checked
+     against the recording, and Maha quotes uncertain transcripts with «تفريغ غير مؤكد».
+   - Result: _not yet evaluated._
 
 ## Caching
 

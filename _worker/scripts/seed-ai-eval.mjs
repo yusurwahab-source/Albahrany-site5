@@ -154,7 +154,7 @@ for (const [pid, cat, title, n, hour] of EVENTS) {
     created_at: iso(NOW - 10 * D), created_by: who(evId), updated_at: iso(NOW - 10 * D), updated_by: who(evId) });
 }
 
-// ------------------------------------------------------------------ corporate memory (storage = workspace: never mirrored)
+// ------------------------------------------------------------------ corporate memory (storage github, so Maha may use it, but sync_state 'none': never mirrored)
 let uidN = 0;
 const uid = () => '01TEST' + String(++uidN).padStart(20, '0');
 let recId = 9001; // mem_records ids
@@ -188,7 +188,7 @@ for (const [i, [scope, pid, type, area, title, tags, certainty, body]] of MEM.en
   const id = recId++, u = uid(), c = iso(NOW - (30 - i) * D);
   uids.push(u);
   if (pid && !projUid[pid]) { projUid[pid] = uid(); ins('mem_projects', { project_id: pid, uid: projUid[pid] }); }
-  ins('mem_records', { id, uid: u, scope, project_id: pid, project_uid: pid ? projUid[pid] : null, area, type, storage: 'workspace', status: 'active', current_version: 1,
+  ins('mem_records', { id, uid: u, scope, project_id: pid, project_uid: pid ? projUid[pid] : null, area, type, storage: 'github', status: 'active', current_version: 1,
     supersedes: null, superseded_by: null, source_ref: 'manual', original_author: who(i), search_text: searchText({ title, tags, body }), created_at: c, updated_at: c, sync_state: 'none' });
   ins('mem_versions', { record_id: id, version: 1, title, body, tags, certainty, type, status: 'approved', author: who(i), created_at: c, decided_by: who(i + 1), decided_at: c });
 }
@@ -196,7 +196,7 @@ for (const [i, [scope, pid, type, area, title, tags, certainty, body]] of MEM.en
 {
   const id = recId++, u = uid(), c = iso(NOW - 45 * D);
   const title = 'مواصفة مضخات المياه المبردة (النسخة الأولى)', tags = 'مضخات', body = 'المضخات: نوع طرد مركزي أحادي، مضختان عاملتان وواحدة احتياط.';
-  ins('mem_records', { id, uid: u, scope: 'project', project_id: 9001, project_uid: projUid[9001], area: 'project', type: 'specification', storage: 'workspace', status: 'superseded', current_version: 1,
+  ins('mem_records', { id, uid: u, scope: 'project', project_id: 9001, project_uid: projUid[9001], area: 'project', type: 'specification', storage: 'github', status: 'superseded', current_version: 1,
     supersedes: null, superseded_by: uids[6], source_ref: 'manual', original_author: who(0), search_text: searchText({ title, tags, body }), created_at: c, updated_at: c, sync_state: 'none' });
   ins('mem_versions', { record_id: id, version: 1, title, body, tags, certainty: 'decision', type: 'specification', status: 'approved', author: who(0), created_at: c, decided_by: who(1), decided_at: c });
   out.push(`UPDATE mem_records SET supersedes = ${q(u)} WHERE uid = ${q(uids[6])};`);

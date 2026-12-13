@@ -68,6 +68,7 @@ export async function searchMemory(env, terms, projectId) {
       FROM mem_records r JOIN mem_versions v ON v.record_id = r.id AND v.version = r.current_version
       LEFT JOIN ws_folders f ON f.id = r.project_id
       WHERE r.current_version IS NOT NULL AND r.status IN ('active', 'superseded')
+        AND r.storage = 'github' -- «في مساحة العمل فقط» is for personal or deletable knowledge: it never leaves D1, not even to Maha
         AND (?1 IS NULL OR r.scope = 'company' OR r.project_id = ?1) AND (${likes})
       LIMIT 80`).bind(projectId == null ? null : projectId, ...terms.map(likeArg)).all()).results;
   const scored = [];

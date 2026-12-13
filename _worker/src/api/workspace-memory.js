@@ -38,10 +38,11 @@ export async function handleMemory(request, env, user, path, ctx) {
   if (path === 'memory/sync' && m === 'POST') {
     if (!approver) return bad('approver_only', 403);
     const res = await runMemorySync(env, { manual: true });
+    await audit(env, user.email, 'mem-sync', '', res.ok ? JSON.stringify({ pushed: res.pushed, drift: res.drift, blocked: res.blocked || 0 }) : 'error ' + res.error);
     return res.ok ? json({ ok: true, ...res }) : bad(res.error, res.error === 'sync_busy' ? 409 : 502);
   }
   if ((r = path.match(/^memory\/([0-9A-Z]{26})$/))) {
-    if (m === 'GET') return getRecord(env, r[1], approver);
+    if (m === 'GET') return getRecord(env, r[1], approver, user.email);
     if (m === 'PATCH') return setStorage(env, user, approver, r[1], await body(request));
     if (m === 'DELETE') return deleteRecord(env, user, approver, r[1]);
   }
@@ -113,10 +114,10 @@ async function similar(env, q) {
   return json({ ok: true, records: scored.map((x) => hideSync(x, false)) });
 }
 
-async function getRecord(env, uid, approver) {
+async function getRecord(env, uid, approver, email) {
   const rec = await env.DB.prepare('SELECT r.*, f.name AS project FROM mem_records r LEFT JOIN ws_folders f ON f.id = r.project_id WHERE r.uid = ?1').bind(uid).first();
   if (!rec) return bad('not_found', 404);
-  const versions = (await env.DB.prepare('SELECT version, title, body, tags, certainty, type, status, author, created_at, decided_by, decided_at, decision_note FROM mem_versions WHERE record_id = ?1 ORDER BY version DESC').bind(rec.id).all()).results;
+  const versions = (await env.DB.prepare("SELECT version, title, body, tags, certainty, type, status, author, created_at, decided_by, decided_at, decision_note FROM mem_versions WHERE record_id = ?1 AND (status != 'draft' OR author = ?2) ORDER BY version DESC").bind(rec.id, email).all()).results; // a draft is its author's until submitted
   const source = await sourceInfo(env, rec.source_ref);
   const out = { ...rec, search_text: undefined, id: undefined, scan_ok_by: undefined, path: rec.storage === 'github' ? pathFor(rec) : null };
   if (!approver) Object.assign(out, { sync_state: undefined, sync_error: undefined, sync_blob: undefined, synced_blob: undefined, sync_attempts: undefined });
@@ -139,7 +140,12 @@ async function sourceInfo(env, ref) {
     const e = await env.DB.prepare('SELECT id, title FROM ws_events WHERE id = ?1').bind(+m[1]).first();
     return { kind: 'event', kept: !!e, title: e ? e.title : null };
   }
-  if (/^ai:/.test(ref || '')) return { kind: 'ai', kept: true };
+  if ((m = /^ai:(\d+)$/.exec(ref || ''))) {
+    // from one of Maha's suggestions: kept while the saved message it came from is still saved
+    const s = await env.DB.prepare(`SELECT c.id FROM ws_ai_suggestions s JOIN ws_chat c ON c.id = s.message_id AND c.created_at = s.message_at AND c.expires_at IS NULL
+      WHERE s.id = ?1`).bind(+m[1]).first();
+    return { kind: 'ai', kept: !!s, message_id: s ? s.id : null };
+  }
   return { kind: 'manual', kept: true };
 }
 
@@ -189,13 +195,16 @@ async function create(env, user, approver, b, later) {
     const p = await env.DB.prepare("SELECT uid FROM mem_records WHERE type = 'profile'").first();
     if (p) return json({ ok: false, error: 'profile_exists', uid: p.uid }, 409);
   }
-  const direct = approver && b.approve === true;
+  // from one of Maha's suggestions (brief D4): a person submits it, it stays «غير مؤكد», and an approver
+  // approves it in a separate step: never approved in the same tap
+  const sid = source.startsWith('ai:') ? +source.slice(3) : 0;
+  if (sid) c.certainty = 'uncertain';
+  const direct = approver && b.approve === true && !sid;
   if (direct && storage === 'github') {
     const found = scan({ ...c, project_name: scope === 'project' ? (await env.DB.prepare('SELECT name FROM ws_folders WHERE id = ?1').bind(pid).first()).name : '' });
     if (found.length && b.confirm_scan !== true) return scanBlock(found);
   }
-  // from one of Maha's suggestions: only a pending memory suggestion, which is then marked accepted
-  const sid = source.startsWith('ai:') ? +source.slice(3) : 0;
+  // only a pending memory suggestion, which is then marked accepted
   if (sid && !(await acceptSuggestion(env, sid, 'memory', user.email))) return bad('suggestion_used', 409);
   if (scope === 'project') puid = await projectUid(env, pid);
   const t = nowIso(), uid = ulid();
@@ -376,6 +385,12 @@ async function deleteRecord(env, user, approver, uid) {
   if (!gone.meta.changes) return bad('mem_changed', 409);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM mem_versions WHERE record_id = ?1').bind(rec.id),
+    // deleted for real: the titles in the activity log go too (who did what, and when, stays)
+    env.DB.prepare("UPDATE audit_log SET detail = '' WHERE target = ?1").bind('mem:' + uid),
+    // the record it replaced is current again (otherwise it would point at a record that is gone)
+    env.DB.prepare(`UPDATE mem_records SET status = 'active', superseded_by = NULL, updated_at = ?3,
+        sync_state = CASE WHEN storage = 'github' AND synced_at IS NOT NULL THEN 'queued' ELSE sync_state END
+      WHERE uid = ?1 AND superseded_by = ?2 AND status = 'superseded'`).bind(rec.supersedes || '', uid, nowIso()),
     auditStmt(env, user.email, 'mem-delete', 'mem:' + uid),
   ]);
   return json({ ok: true });
@@ -384,5 +399,8 @@ async function deleteRecord(env, user, approver, uid) {
 /** Five-minute schedule: mirrors what approvals queued (and retries failures) when nothing else ran. */
 export async function runScheduledSync(env) {
   if (!(await syncPending(env))) return null;
-  return runMemorySync(env);
+  const res = await runMemorySync(env);
+  // logged when it did something (runs with nothing to do are not, so the log stays readable)
+  if (!res.ok || res.pushed || res.drift || res.blocked) await audit(env, 'schedule', 'mem-sync', '', res.ok ? JSON.stringify({ pushed: res.pushed, drift: res.drift, blocked: res.blocked || 0 }) : 'error ' + res.error);
+  return res;
 }

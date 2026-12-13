@@ -519,3 +519,4 @@ dialog.sheet label.check-row { display: flex; align-items: center; gap: 12px; mi
 .tabs .count-pill { min-width: 20px; padding: 0 6px; line-height: 20px; }
 .btn.danger-text { color: var(--error); }
 dialog.sheet label:has(textarea) + .field-hint { margin-block-start: 0; }
+.home-day { margin-block: 12px 6px; }

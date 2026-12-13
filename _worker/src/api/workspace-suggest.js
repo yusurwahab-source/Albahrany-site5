@@ -10,6 +10,7 @@
 //   - One run at a time (lock); a reply that is not complete JSON marks nothing, so nothing is lost.
 import { json, nowIso, sha256Hex } from '../lib/util.js';
 import { askClaude, AiError, takeLock, releaseLock } from '../lib/ai.js';
+import { audit } from './workspace.js';
 import { EVENT_CATEGORIES } from '../lib/agenda.js';
 import { PROJECT_TYPES } from '../lib/memory.js';
 
@@ -165,12 +166,18 @@ export async function handleSuggestions(request, env, user, path, t) {
   }
   if ((r = path.match(/^ai\/suggestions\/(\d+)\/dismiss$/)) && m === 'POST') {
     const res = await env.DB.prepare("UPDATE ws_ai_suggestions SET status = 'dismissed', decided_by = ?2, decided_at = ?3 WHERE id = ?1 AND status = 'pending'").bind(+r[1], user.email, t).run();
-    return res.meta.changes ? json({ ok: true }) : bad('not_found', 404);
+    if (!res.meta.changes) return bad('not_found', 404);
+    await audit(env, user.email, 'ai-suggestion-dismiss', 'suggestion:' + r[1]);
+    return json({ ok: true });
   }
   // the schedule runs this daily; administrators may run it now (staging has no schedule)
   if (path === 'ai/suggestions/run' && m === 'POST') {
     if (!user.admin) return bad('forbidden', 403);
-    try { return json({ ok: true, ...(await runSuggestions(env, t, user.email)) }); } catch (e) { if (e instanceof AiError) return bad(e.code, e.status); throw e; }
+    try {
+      const res = await runSuggestions(env, t, user.email);
+      await audit(env, user.email, 'ai-suggestions-run', '', `considered ${res.considered}, created ${res.created}`);
+      return json({ ok: true, ...res });
+    } catch (e) { if (e instanceof AiError) return bad(e.code, e.status); throw e; }
   }
   return bad('not_found', 404);
 }

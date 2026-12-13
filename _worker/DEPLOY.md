@@ -360,6 +360,10 @@ records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, l
   makes Whisper invent text); a result in another language, with low confidence or a known phantom phrase
   is stored as uncertain, and reports quote it only with «تفريغ غير مؤكد». The transcript lives in
   `ws_voice_transcripts`: deleted when the message is un-starred, and with the message (foreign key).
+  **Accuracy on Iraqi speech is unverified**: a repeatable evaluation (30 fixed sentences in dialect, with
+  English terms, quantities, equipment and USD prices; `test/stt-eval/`, `scripts/stt-eval.mjs`) was
+  checked end to end on 2026-12-13 with synthetic English clips only. Run it on real staff recordings
+  (`test/stt-eval/README.md`) before relying on transcripts.
   Transcripts are in the export (after the recording link in `important-messages.md` / `.csv`, and in
   the manifest) and in every D1 backup.
   A failure is retried after 10 minutes, at most 3 times. Cost: $0.000513 per audio minute (about

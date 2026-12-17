@@ -107,6 +107,9 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (chat) return chat;
   const ai = await handleAi(request, env, user, path);
   if (ai) return ai;
+  if ((r = path.match(/^contacts(?:\/(\d+))?$/))) {
+    return contacts(env, user, request, Number(r[1] || 0));
+  }
   const agenda = await handleAgenda(request, env, user, path);
   if (agenda) return agenda;
   const memory = await handleMemory(request, env, user, path, ctx);
@@ -596,4 +599,32 @@ async function deleteItem(env, id, user) {
   await env.DB.prepare('DELETE FROM ws_checklist WHERE id = ?1').bind(id).run();
   await audit(env, user.email, 'checklist-delete', 'project:' + it.project_id, it.text);
   return json({ ok: true });
+}
+
+async function contacts(env, user, request, id) {
+  const db = env.DB;
+  const method = request.method;
+  if (!id && method === 'GET') {
+    const { results } = await db.prepare('SELECT * FROM ws_contacts ORDER BY name COLLATE NOCASE,id').all();
+    return json({ ok: true, contacts: results.map(c => ({ ...c, projects: JSON.parse(c.projects) })) });
+  }
+  let stmt;
+  if (id && method === 'DELETE') {
+    stmt = db.prepare('DELETE FROM ws_contacts WHERE id=?').bind(id);
+  } else if (method === (id ? 'PATCH' : 'POST')) {
+    const b = await body(request);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return bad('invalid');
+    const fields = [b.name ?? '', b.phone ?? '', b.email ?? '', b.note ?? ''];
+    if (fields.some((v,i) => typeof v !== 'string' || v.length > [160,64,320,2000][i])) return bad('invalid');
+    const ids = b.projects ?? [];
+    if (!Array.isArray(ids) || !ids.every(Number.isSafeInteger)) return bad('invalid');
+    const projects = JSON.stringify([...new Set(ids)]);
+    if (ids.length && await db.prepare('SELECT 1 FROM json_each(?) j LEFT JOIN ws_folders f ON f.id=j.value WHERE f.id IS NULL OR f.parent_id IS NOT NULL LIMIT 1').bind(projects).first()) return bad('invalid');
+    const values = [...fields.map(v => v.trim()), projects];
+    stmt = id ? db.prepare('UPDATE ws_contacts SET name=?,phone=?,email=?,note=?,projects=? WHERE id=?').bind(...values,id)
+      : db.prepare('INSERT INTO ws_contacts(name,phone,email,note,projects) VALUES(?,?,?,?,?)').bind(...values);
+  } else return bad('method',405);
+  const [result] = await db.batch([stmt, auditStmt(env,user.email,'contact.'+method.toLowerCase(),String(id || 'new'))]);
+  if (!result.meta.changes) return bad('not_found',404);
+  return json({ ok:true, id:id || result.meta.last_row_id });
 }

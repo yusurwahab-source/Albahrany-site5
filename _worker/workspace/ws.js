@@ -264,6 +264,7 @@
     if (hash === 'tasks') { navState('tasks'); return showTasks(); }
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if (hash === 'ai') { navState('ai'); return showAi(); }
+    if (hash === 'contacts') { navState('contacts'); return showContacts(); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
     if (hash === 'memory' || hash === 'memory/retired') { navState('memory'); return showMemory(hash === 'memory' ? 'list' : 'retired'); }
     if (hash === 'memory/queue') { navState('memory'); return showMemoryQueue(); }
@@ -298,7 +299,7 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory';
+    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
   /** The unread badge on Conversations (the rail) and, on phones, on «المزيد», which holds Conversations. */
@@ -328,6 +329,7 @@
       h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null),
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
+      h('a', { href: '#/contacts', onclick: function () { dlg.close('link'); } }, icon('list'), 'جهات الاتصال'),
       h('a', { href: '#/memory', onclick: function () { dlg.close('link'); } }, icon('book'), 'ذاكرة الشركة'),
       h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,
@@ -2087,6 +2089,74 @@
     return null;
   }
   function onDay(e, d) { return e.span_start < midnightBgd(addD(d, 1)) && e.span_end > midnightBgd(d); }
+
+  function contactPhone(phone) {
+    var digits = phone.replace(/[٠-٩۰-۹]/g, function (n) { return n.charCodeAt(0) & 15; });
+    var raw = digits.replace(/[^0-9]/g, '');
+    var international = raw.replace(/^00/, '').replace(/^07(\d{9})$/, '9647$1');
+    var dial = (digits.trim().startsWith('+') ? '+' : '') + raw;
+    sheet({ title: phone, actions: [
+      raw && { label: 'اتصال GSM', href: 'tel:' + dial },
+      international && { label: 'واتساب', href: 'https://wa.me/' + international, target: '_blank' },
+      { label: 'نسخ الرقم', value: 'copy' }, { label: 'إغلاق', cls: 'light' }
+    ] }).then(async function (v) {
+      if (v !== 'copy') return;
+      try { await navigator.clipboard.writeText(phone); toast('تم نسخ الرقم'); }
+      catch (_) { sheet({ title: 'انسخ الرقم', body: h('input', { readonly:true, value:phone, dir:'ltr', onfocus:function () { this.select(); } }), actions:[{label:'إغلاق'}] }); }
+    });
+  }
+
+  function showContacts() {
+    loadingView(3);
+    Promise.all([api('GET','contacts'), projectList()]).then(live(function (data) {
+      var projects = data[1], list = h('div');
+      var search = h('input', { type:'search', placeholder:'بحث بالاسم أو الرقم أو الإيميل', oninput:draw });
+      var filter = h('select', { class:'view-pick', 'aria-label':'المشروع', onchange:draw },
+        h('option',{value:''},'كل المشاريع'), projects.map(function (p) { return h('option',{value:p.id},p.name); }));
+      function edit(c) {
+        var fields = {}, boxes = [];
+        function field(key,label,max,type) {
+          fields[key] = h(key === 'note' ? 'textarea' : 'input', { type:type, dir:type ? 'ltr' : 'auto', maxlength:max, value:c[key] || '' });
+          return h('label',null,label,fields[key]);
+        }
+        sheet({ title:c.id ? 'تعديل جهة الاتصال' : 'إضافة جهة اتصال', body:[
+          field('name','الاسم',160),field('phone','رقم الهاتف',64,'tel'),field('email','الإيميل',320,'email'),field('note','ملاحظة',2000),
+          projects.length ? h('fieldset',null,h('legend',null,'المشاريع'),projects.map(function (p) {
+            var box = h('input',{type:'checkbox',value:p.id,checked:c.projects.includes(p.id)});
+            boxes.push(box);
+            return h('label',null,box,' ',p.name);
+          })) : null
+        ], actions:[{label:'حفظ',value:'save',submit:true},{label:'إلغاء',cls:'light'},
+          c.id && {label:'حذف',value:'delete',cls:'danger'}] }).then(function (v) {
+          if (v === 'delete') return confirmSheet('حذف جهة الاتصال', 'حذف ' + (c.name || c.phone || 'هذه الجهة') + ' للجميع؟','حذف').then(function (yes) {
+            if (yes) return api('DELETE','contacts/'+c.id).then(route);
+          });
+          if (v !== 'save') return;
+          var body = {projects:boxes.filter(function (b) { return b.checked; }).map(function (b) { return Number(b.value); })};
+          Object.keys(fields).forEach(function (k) { body[k] = fields[k].value; });
+          return api(c.id ? 'PATCH':'POST', c.id ? 'contacts/'+c.id:'contacts',body).then(route);
+        }).catch(oops);
+      }
+      function draw() {
+        clear(list);
+        data[0].contacts.forEach(function (c) {
+          if (filter.value && !c.projects.includes(Number(filter.value))) return;
+          if (![c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())) return;
+          var names = projects.filter(function (p) { return c.projects.includes(p.id); }).map(function (p) { return p.name; });
+          add(list,h('article',{class:'contact-card'},
+            h('button',{class:'btn light small',onclick:function () { edit(c); }},'تعديل'),
+            h('strong',null,c.name || 'بدون اسم'),
+            c.phone && h('button',{class:'btn light',dir:'ltr',onclick:function () { contactPhone(c.phone); }},c.phone),
+            c.email && h('div',{dir:'auto'},c.email),
+            names.length ? h('small',null,names.join('، ')) : null,
+            c.note && h('p',{dir:'auto'},c.note)));
+        });
+        if (!list.children.length) add(list,h('p',{class:'empty'},'لا توجد جهات اتصال.'));
+      }
+      render([h('h1',null,'جهات الاتصال'),h('button',{class:'btn',onclick:function () { edit({projects:filter.value ? [Number(filter.value)] : []}); }},'+ إضافة جهة اتصال'),search,filter,list]);
+      draw();
+    }),live(failView));
+  }
 
   function showAgenda(mode, d) {
     mode = mode || 'upcoming';

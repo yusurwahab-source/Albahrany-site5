@@ -657,7 +657,7 @@
       rows.push(li);
     });
     return h('div', { class: 'files-pane' }, actions,
-      h('p', { class: 'drop-hint' }, 'على الحاسوب: يمكنك أيضًا سحب الملفات وإفلاتها هنا.'),
+      h('p', { class: 'drop-hint' }, 'على الحاسوب: يمكنك أيضًا سحب الملفات وإفلاتها هنا، أو لصقها (Ctrl+V).'),
       d.files.length > 1 && !sel.on ? h('p', { class: 'touch-hint' }, 'لتحديد عدة ملفات: اضغط مطوّلًا على أحدها.') : null,
       rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'المجلد فارغ. ابدأ برفع الملفات أو أنشئ مجلدًا.'),
       sel.on ? selBar(d) : null);
@@ -1795,6 +1795,16 @@
     e.preventDefault();
     var files = Array.prototype.slice.call(e.dataTransfer.files || []).filter(function (f) { return f.size || f.type; });
     if (files.length) enqueue(files, view.folderId);
+  });
+  // desktop: paste files or screenshots (Ctrl+V) into the open folder. Plain text pastes are left alone.
+  document.addEventListener('paste', function (e) {
+    if (!(view.folderId && view.tab === 'files') || document.querySelector('dialog[open]')) return;
+    var cd = e.clipboardData;
+    if (!cd) return;
+    var files = Array.prototype.slice.call(cd.files || []).filter(function (f) { return f.size; });
+    if (!files.length) return;
+    e.preventDefault();
+    enqueue(files, view.folderId);
   });
   function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
 

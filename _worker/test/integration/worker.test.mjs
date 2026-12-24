@@ -230,6 +230,16 @@ test('publishing makes the article public with canonical, hreflang and structure
   assert.ok(!html.includes('<!--head-->') && !html.includes('<!--main-->'));
   assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
 
+  // Google must never be told that an empty or draft-only archive is an alternate.
+  for (const suffix of ['', 'category/elevators/']) {
+    const archive = await (await fetch(w.base + '/blog/' + suffix)).text();
+    assert.match(archive, /hreflang="ar"/);
+    assert.doesNotMatch(archive, /<link rel="alternate" hreflang="(?:en|ku)"/);
+    assert.match(archive, /<html lang="ar" dir="rtl" data-alt="0">/);
+    const empty = await (await fetch(w.base + '/en/blog/' + suffix)).text();
+    assert.match(empty, /<meta name="robots" content="noindex">/);
+  }
+
   await adminJson('posts/' + postId + '/en/publish', 'POST', {});
   const en = await (await fetch(w.base + '/en/blog/test-article/')).text();
   assert.match(en, /<html lang="en" dir="ltr" data-alt="0">/);
@@ -244,6 +254,11 @@ test('lists, categories, sitemap and related articles include it', async () => {
   assert.ok(!list.includes('name="robots" content="noindex"'));
   const cat = await fetch(w.base + '/blog/category/elevators/');
   assert.equal(cat.status, 200);
+  const catHtml = await cat.text();
+  assert.match(catHtml, /rel="canonical" href="https:\/\/albahranygroup\.com\/blog\/category\/elevators\/"/);
+  assert.match(catHtml, /hreflang="en" href="https:\/\/albahranygroup\.com\/en\/blog\/category\/elevators\/"/);
+  assert.doesNotMatch(catHtml, /<link rel="alternate" hreflang="ku"/);
+  assert.doesNotMatch(catHtml, /href="\/ku\/blog\/category\/elevators\/"/);
   assert.equal((await fetch(w.base + '/blog/category/nope/')).status, 404);
   const ku = await (await fetch(w.base + '/ku/blog/')).text();
   assert.ok(ku.includes('name="robots" content="noindex"'), 'an empty language list is not indexed');
@@ -251,6 +266,10 @@ test('lists, categories, sitemap and related articles include it', async () => {
   assert.ok(sm.includes('<loc>https://albahranygroup.com/blog/test-article/</loc>'));
   assert.ok(sm.includes('<loc>https://albahranygroup.com/en/blog/test-article/</loc>'));
   assert.ok(sm.includes('<loc>https://albahranygroup.com/elevators-escalators.html</loc>'));
+  assert.ok(sm.includes('<loc>https://albahranygroup.com/blog/category/elevators/</loc>'));
+  assert.ok(sm.includes('<loc>https://albahranygroup.com/en/blog/category/elevators/</loc>'));
+  assert.ok(!sm.includes('https://albahranygroup.com/ku/blog/'), 'no empty archives or alternates in the sitemap');
+  assert.ok(!sm.includes('https://albahranygroup.com/blog/category/fire-protection/'), 'unused category excluded');
   const svc = await (await fetch(w.base + '/elevators-escalators.html')).text();
   assert.ok(svc.includes('href="/blog/test-article/"'), 'related article on the service page');
   const other = await (await fetch(w.base + '/fire-protection.html')).text();
@@ -261,10 +280,14 @@ test('scheduling and unpublishing', async () => {
   const future = new Date(Date.now() + 86400e3).toISOString();
   await adminJson('posts/' + postId + '/en/publish', 'POST', { at: future });
   assert.equal((await fetch(w.base + '/en/blog/test-article/')).status, 404);
+  const arCategory = await (await fetch(w.base + '/blog/category/elevators/')).text();
+  assert.doesNotMatch(arCategory, /<link rel="alternate" hreflang="en"/);
   const p = await adminJson('posts/' + postId, 'GET');
   assert.equal(p.body.post.translations.en.published_at, future);
   await adminJson('posts/' + postId + '/ar/unpublish', 'POST', {});
   assert.equal((await fetch(w.base + '/blog/test-article/')).status, 404);
+  const sm = await (await fetch(w.base + '/sitemap.xml')).text();
+  assert.ok(!sm.includes('/blog/category/elevators/'));
 });
 
 test('slugs are unique per language and deletion needs confirmation', async () => {

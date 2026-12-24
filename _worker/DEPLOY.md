@@ -58,9 +58,24 @@ Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
    `npx wrangler d1 migrations apply albahrany-db-staging --env staging --remote`.
 4. `npm run deploy:staging` and test the staging URL (form, dashboard, blog).
 5. Back up production first (see Backup), then
-   `npx wrangler d1 migrations apply albahrany-db --remote` (if there is a migration) and `npm run deploy`.
-6. Check the live site (home in 3 languages, `/sitemap.xml`, form, `/admin/`), then merge the branch into
-   `main` so the GitHub Pages fallback matches. Note the version id from the deploy output.
+   `npx wrangler d1 migrations apply albahrany-db --remote` if there is a migration. Ensure it is compatible
+   with the currently deployed Worker before applying it.
+6. With the owner's approval, merge the tested branch into `main`. Since 2026-12-24 the existing production
+   Worker is connected to `yusurwahab-source/Albahrany-site5` via Cloudflare Workers Builds: `main` only,
+   `npm run build`, then `npx wrangler deploy`, with preview builds disabled. The merge triggers production
+   deployment and keeps the GitHub Pages fallback in sync. Do not separately deploy production before the
+   merge; the manual `npm run deploy` path is for an approved recovery when the Git build is unavailable.
+7. Check the Cloudflare build/deployment result and note its version ID and commit SHA. Check the live site
+   (home in 3 languages, `/sitemap.xml`, form, `/admin/`), and roll back if a release regresses production.
+
+### Blog and Google indexing checks
+
+The Worker adds published articles and nonempty blog category archives to `/sitemap.xml` at request time.
+Check the Arabic archive and categories on the production hostname, not just the static sitemap file.
+Empty language archives/categories intentionally remain `noindex` and are excluded from sitemap and archive
+`hreflang` until they have equivalent published content. Do not publish placeholder translations or remove
+those protections to inflate indexed counts. In Search Console, submit the sitemap and request inspection
+of affected indexable URLs after verifying the live deployment; Google decides when to crawl/index.
 
 Setting a secret: run `npx wrangler secret put NAME [--env staging]` and paste the value at the prompt.
 When piping a value, use `printf '%s' "$VALUE" | npx wrangler secret put NAME` in bash: a PowerShell pipe

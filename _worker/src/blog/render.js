@@ -112,7 +112,14 @@ export async function renderList(env, lang, { categorySlug = null, pageNo = 1 } 
   }
   const where = 't.lang = ?2 AND ' + LIVE + (cat ? ' AND p.category_id = ?3' : '');
   const args = cat ? [now, lang, cat.id] : [now, lang];
-  const total = (await env.DB.prepare('SELECT COUNT(*) n FROM post_translations t JOIN posts p ON p.id = t.post_id WHERE ' + where).bind(...args).first()).n;
+  // Only language versions that contain published articles are equivalent, indexable lists.
+  // Use the same publication predicate for the list, its alternates and the sitemap.
+  const counts = (await env.DB.prepare(
+    'SELECT t.lang, COUNT(*) n FROM post_translations t JOIN posts p ON p.id = t.post_id WHERE ' +
+    LIVE + (cat ? ' AND p.category_id = ?2' : '') + ' GROUP BY t.lang'
+  ).bind(...(cat ? [now, cat.id] : [now])).all()).results;
+  const countByLang = Object.fromEntries(counts.map((r) => [r.lang, r.n]));
+  const total = countByLang[lang] || 0;
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   if (pageNo > pages) return null;
   const rows = (await env.DB.prepare(
@@ -133,8 +140,13 @@ export async function renderList(env, lang, { categorySlug = null, pageNo = 1 } 
 
   const alternates = {}, altLinks = {};
   for (const l of LANGS) {
-    altLinks[l] = cat ? categoryPath(l, cat.slug) : blogBase(l);
-    alternates[l] = abs(altLinks[l]);
+    const langBase = cat ? categoryPath(l, cat.slug) : blogBase(l);
+    const langCount = countByLang[l] || 0;
+    const hasPage = langCount > (pageNo - 1) * PER_PAGE;
+    // The language switch remains usable, but an empty category is not advertised
+    // as a translated category. A missing paginated version links to page 1 instead.
+    altLinks[l] = hasPage ? langBase + q : langCount ? langBase : blogBase(l);
+    if (hasPage) alternates[l] = abs(langBase + q);
   }
   const chips = used.length ? '<nav class="post-cats" aria-label="' + esc(t('categories', lang)) + '"><ul>' +
     '<li><a href="' + esc(blogBase(lang)) + '"' + (!cat ? ' aria-current="page"' : '') + '>' + esc(t('all', lang)) + '</a></li>' +
@@ -152,7 +164,9 @@ export async function renderList(env, lang, { categorySlug = null, pageNo = 1 } 
 
   const jsonld = [crumbsLd(items), { '@context': 'https://schema.org', '@type': 'Blog', '@id': abs(blogBase(lang)) + '#blog', name: t('blog_h1', lang),
     url: abs(blogBase(lang)), inLanguage: SCHEMA_LANG[lang], publisher: { '@id': ORG_ID } }];
-  return page({ lang, title, desc, url, alternates, noindex: total === 0, jsonld, main, altLinks });
+  // Like articles, an archive may be unavailable in another language. The generic
+  // static-page preference redirect cannot check that, so use the explicit menu.
+  return page({ lang, title, desc, url, alternates, noindex: total === 0, jsonld, main, altLinks, noLangRedirect: true });
 }
 
 // ------------------------------------------------------------------ one article
@@ -232,16 +246,26 @@ export async function relatedForService(env, lang, serviceKey) {
 export async function sitemap(env, staticUrls) {
   const now = new Date().toISOString();
   const rows = (await env.DB.prepare(
-    "SELECT t.post_id, t.lang, t.slug, t.updated_at, t.published_at FROM post_translations t WHERE t.status = 'published' AND t.published_at <= ?1 ORDER BY t.post_id"
+    'SELECT t.post_id, t.lang, t.slug, t.updated_at, t.published_at, c.slug category_slug ' +
+    'FROM post_translations t JOIN posts p ON p.id = t.post_id LEFT JOIN categories c ON c.id = p.category_id ' +
+    'WHERE ' + LIVE + ' ORDER BY t.post_id'
   ).bind(now).all()).results;
   const entries = staticUrls.map((u) => ({ loc: u.loc, lastmod: u.lastmod }));
-  const langsWithPosts = [...new Set(rows.map((r) => r.lang))];
-  if (langsWithPosts.length) {
-    const latest = rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), '').slice(0, 10);
-    const loc = {};
-    for (const l of langsWithPosts) loc[l] = abs(blogBase(l));
-    entries.push({ loc, lastmod: latest });
+  // Category archives are discovery pages, just like the main blog. Include only
+  // canonical, nonempty lists, with the same language variants as their HTML heads.
+  const archives = new Map();
+  const addArchive = (key, r, path) => {
+    if (!archives.has(key)) archives.set(key, { loc: {}, lastmod: '' });
+    const entry = archives.get(key);
+    entry.loc[r.lang] = abs(path);
+    const modified = (r.updated_at > r.published_at ? r.updated_at : r.published_at).slice(0, 10);
+    if (modified > entry.lastmod) entry.lastmod = modified;
+  };
+  for (const r of rows) {
+    addArchive('blog', r, blogBase(r.lang));
+    if (r.category_slug) addArchive('category:' + r.category_slug, r, categoryPath(r.lang, r.category_slug));
   }
+  entries.push(...archives.values());
   const byPost = {};
   for (const r of rows) (byPost[r.post_id] = byPost[r.post_id] || {})[r.lang] = r;
   for (const tr of Object.values(byPost)) {

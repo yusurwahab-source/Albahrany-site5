@@ -11,6 +11,7 @@
      #/f/<id>/chat   the project's chat
      #/f/<id>/ai     the project's assistant: report, chat summary, questions
      #/ai          Maha (the AI assistant): daily report, alerts, questions
+     #/brain       the company brain: conversation, work, settings (hq-brain.js)
      #/search/<q>  search results
      #/trash       deleted files (administrator) */
 (function () {
@@ -264,6 +265,7 @@
     if (hash === 'tasks') { navState('tasks'); return showTasks(); }
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if (hash === 'ai') { navState('ai'); return showAi(); }
+    if ((m = hash.match(/^brain(?:\/(work|settings|c\/[\w-]+))?$/))) { navState('brain'); return HQ.show(m[1] || ''); }
     if (hash === 'contacts') { navState('contacts'); return showContacts(); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
     if (hash === 'memory' || hash === 'memory/retired') { navState('memory'); return showMemory(hash === 'memory' ? 'list' : 'retired'); }
@@ -299,7 +301,7 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory';
+    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory' || (sec === 'ai' && HQ.on());
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
   /** The unread badge on Conversations (the rail) and, on phones, on «المزيد», which holds Conversations. */
@@ -326,6 +328,7 @@
   var navMore = document.getElementById('navMore');
   navMore.addEventListener('click', function () {
     sheet({ title: 'المزيد', body: [h('nav', { class: 'more-list', 'aria-label': 'أقسام أخرى' },
+      HQ.on() ? h('a', { href: '#/ai', onclick: function () { dlg.close('link'); } }, icon('spark'), MAHA.name) : null,
       h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null),
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
@@ -400,6 +403,7 @@
           h('a', { class: 'stat', href: '#/projects' }, h('b', null, NUM.format(d.projects.length)), h('span', null, 'المشاريع')),
           h('a', { class: 'stat', href: '#/tasks' }, h('b', null, NUM.format(d.tasks.length)), h('span', null, 'المهام المفتوحة')),
           h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, NUM.format(d.unread_total)), h('span', null, 'غير المقروءة'))),
+        HQ.homeCard(),
         homeAgenda(d.agenda),
         homeMemory(d.memory),
         mahaBox,
@@ -1411,6 +1415,7 @@
       var c = r.c, type = (r.mr.mimeType || r.type).split(';')[0];
       var blob = new Blob(r.chunks, { type: type });
       endRecording();
+      if (r.ms >= 800 && blob.size && c.onVoice) { c.onVoice(blob, r.ms); return; } // dictation to the company brain
       if (r.ms < 800 || !blob.size) { toast('التسجيل قصير جدًا. اضغط الميكروفون وتحدّث ثم أرسل.', true); return; }
       var p = { cid: newCid(), voice: true, blob: blob, audio_ms: r.ms, author: ME.email, created_at: new Date().toISOString(), pending: true };
       c.pending.push(p);
@@ -1436,7 +1441,7 @@
     clearInterval(r.timer);
     if (r.mr && r.mr.state !== 'inactive') { r.after = null; try { r.mr.stop(); } catch (e) { /* already stopped */ } }
     if (r.stream) stopTracks(r.stream);
-    if (chat === r.c) showRecordBar(r.c, false);
+    if (chat === r.c || r.c.onVoice) showRecordBar(r.c, false);
   }
   function stopTracks(stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
 
@@ -2889,6 +2894,13 @@
         m.attention ? (m.pending ? ' · ' : '') + NUM.format(m.attention) + ' تحتاج مراجعة في النسخ إلى GitHub' : ''), icon('chev'));
   }
 
+  // ---------------------------------------------------------------- the company brain (hq-brain.js)
+  var HQ = window.ABHQ({ h: h, add: add, clear: clear, icon: icon, api: api, API: API, ERR: ERR, errText: errText, toast: toast, sheet: sheet, dlg: dlg,
+    render: render, live: live, go: go, pageHead: pageHead, sectionTitle: sectionTitle, skeleton: skeleton, busyBtn: busyBtn, aiText: aiText, NUM: NUM,
+    ago: ago, date: date, clock: clock, fileIcon: fileIcon, size: size, newCid: newCid, nearBottom: nearBottom, toBottom: toBottom,
+    voiceType: voiceType, recordBar: recordBar, startRecording: startRecording,
+    chatMode: function (on) { app.classList.toggle('chat-mode', on); document.body.classList.toggle('in-chat', on); } });
+
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {
     ME = d;
@@ -2900,6 +2912,7 @@
     document.getElementById('exportLink').hidden = !d.admin;
     document.getElementById('pushLink').addEventListener('click', function () { document.querySelectorAll('details.menu').forEach(function (m) { m.open = false; }); pushSheet(); });
     bootDone();
+    HQ.start(function () { if (/^#?\/?$/.test(location.hash)) route(); });
     window.addEventListener('hashchange', route);
     route();
     // Home, Tasks and Conversations load the overview themselves; elsewhere fetch it once for the badge

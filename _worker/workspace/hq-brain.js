@@ -1,0 +1,452 @@
+/* The company brain (ALBAHRANY AI HQ) inside the workspace: one conversation, one page for its work and
+   one small settings panel. Loaded before ws.js, which passes its helpers in (ABHQ(kit)); the server
+   side is _worker/src/api/workspace-hq.js. Everything received is put on the page as text, never as HTML.
+   Screens: #/brain (the last conversation), #/brain/c/<id>, #/brain/work, #/brain/settings.
+   People the brain does not know, and sites where it is not connected, see none of this. */
+window.ABHQ = function (kit) {
+  'use strict';
+  var h = kit.h, add = kit.add, clear = kit.clear, icon = kit.icon, api = kit.api, ERR = kit.ERR, NUM = kit.NUM;
+  var NAME = 'عقل البحراني';
+  var MAX_FILE = 25 * 1048576, MAX_FILES = 10, LAST = 'ab-hq-conv', DRAFT = 'ab-hq-draft', NONE = 'ab-hq-none';
+  var EXAMPLES = ['شنو المهام اللي تشتغل عليها حاليًا؟', 'سجّل مشروعًا جديدًا فقط، بلا أي عمل عليه', 'راجع الملف المرفق وأعطني ملخصًا'];
+  var CHANNEL = { telegram_private: 'تيليجرام', telegram_group: 'مجموعة تيليجرام', email: 'البريد' };
+
+  Object.assign(ERR, {
+    hq_off: 'عقل البحراني غير موصول بمساحة العمل بعد.',
+    hq_no_access: 'حسابك غير مضاف إلى عقل البحراني. اطلب إضافته من المدير.',
+    hq_unavailable: 'تعذر الوصول إلى عقل البحراني الآن. حاول بعد قليل.',
+    hq_file_size: 'الملف أكبر من 25 ميغابايت. ارفعه إلى ملفات المشروع بدل إرفاقه هنا.',
+    forbidden: 'لا تملك صلاحية هذا الإجراء.',
+    already_decided: 'اتُّخذ القرار في هذا الطلب من قبل. حُدّثت القائمة.',
+    bad_request: 'القيمة غير صالحة.',
+    stt_off: 'تحويل الصوت إلى نص غير متاح الآن. اكتب رسالتك.',
+    stt_limit: 'بلغ تحويل الصوت إلى نص حد اليوم أو حد الميزانية. اكتب رسالتك.',
+    stt_failed: 'تعذر تحويل التسجيل إلى نص. أعد التسجيل أو اكتب رسالتك.',
+    stt_empty: 'لم يُسمع كلام واضح في التسجيل. أعد التسجيل قرب الميكروفون.',
+  });
+
+  // null = not known yet; otherwise what hq/me answered
+  var me = null;
+  var asking = null;
+  // the open conversation outlives its screen: an answer that arrives while the person is on another
+  // page is kept and shown when they come back
+  var conv = fresh(stored(LAST));
+  var ui = null; // the conversation screen on the page now, or null
+
+  function stored(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function store(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* private mode */ } }
+  function fresh(id) { return { id: id || null, items: [], files: [], loaded: !id, waiting: null }; }
+
+  // ---------------------------------------------------------------- who may see it
+  function on() { return !!(me && me.available); }
+  function check() {
+    if (me) return Promise.resolve(me);
+    if (!asking) {
+      asking = api('GET', 'hq/me').then(function (d) { me = d; asking = null; showNav(); return d; }, function (e) { asking = null; throw e; });
+    }
+    return asking;
+  }
+  function showNav() {
+    document.getElementById('navBrain').hidden = !on();
+    if (on()) document.getElementById('navMaha').removeAttribute('data-primary');
+  }
+  /** Asked once per page load; a "no" is remembered for this browser tab, so ordinary staff cost nothing. */
+  function start(redrawHome) {
+    try { if (sessionStorage.getItem(NONE)) { me = { available: false }; return; } } catch (e) { /* private mode */ }
+    check().then(function (d) {
+      if (d.available) redrawHome();
+      else try { sessionStorage.setItem(NONE, '1'); } catch (e) { /* private mode */ }
+    }, function () { /* not reachable now: the section stays hidden, the rest of the workspace is unaffected */ });
+  }
+
+  /** On Home: the way in, and how many things wait for this person. */
+  function homeCard() {
+    if (!on()) return null;
+    var meta = h('span', { class: 'meta' }, 'اكتب ما تحتاجه، وهو يتولى الباقي');
+    var card = h('a', { class: 'ai-entry', href: '#/brain' }, icon('brain', 'ai-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, NAME), meta), icon('chev'));
+    var box = h('div', null, card);
+    api('GET', 'hq/summary').then(function (d) {
+      if (d.approvals.length) add(box, h('a', { class: 'card mem-home', href: '#/brain/work' }, icon('list'), h('span', null, waitingText(d.approvals.length)), icon('chev')));
+    }, function () { /* the card alone is enough */ });
+    return box;
+  }
+  function waitingText(n) {
+    return n === 1 ? 'طلب واحد بانتظار موافقتك' : n === 2 ? 'طلبان بانتظار موافقتك' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' طلبات بانتظار موافقتك' : ' طلبًا بانتظار موافقتك');
+  }
+
+  // ---------------------------------------------------------------- screens
+  function show(sub) {
+    ui = null;
+    if (!me) kit.render(kit.skeleton(3));
+    check().then(kit.live(function () {
+      if (!on()) return kit.render([kit.pageHead(NAME), h('p', { class: 'banner' }, ERR.hq_no_access)]);
+      if (sub === 'work') return showWork();
+      if (sub === 'settings') return showSettings();
+      var id = sub.slice(0, 2) === 'c/' ? sub.slice(2) : null;
+      if (id && id !== conv.id) conv = fresh(id);
+      showChat();
+    }), kit.live(function (e) { failed(null, e); }));
+  }
+  function failed(tab, e) {
+    kit.render([tab ? top(tab) : kit.pageHead(NAME), h('p', { class: 'banner', role: 'alert' }, kit.errText(e)),
+      h('button', { class: 'btn', type: 'button', onclick: function () { show(tab && tab !== 'chat' ? tab : ''); } }, 'إعادة المحاولة')]);
+  }
+  function top(tab, buttons) {
+    function link(key, href, label) { return h('a', { href: href, 'aria-current': tab === key ? 'page' : null }, label); }
+    return [h('div', { class: 'head' }, h('a', { class: 'icon-btn back', href: '#/', 'aria-label': 'رجوع إلى الرئيسية' }, icon('back')), h('h1', null, NAME), buttons || null),
+      h('nav', { class: 'tabs tabs-3', 'aria-label': 'أقسام ' + NAME }, link('chat', '#/brain', 'المحادثة'), link('work', '#/brain/work', 'الأعمال'), link('settings', '#/brain/settings', 'الإعدادات'))];
+  }
+
+  // ---------------------------------------------------------------- conversation
+  function showChat() {
+    var u = ui = { onVoice: dictated, last: 0 };
+    u.list = h('div', { class: 'msgs', role: 'log', 'aria-label': 'المحادثة مع ' + NAME });
+    u.tray = h('ul', { class: 'hq-tray', 'aria-label': 'المرفقات' });
+    u.note = h('p', { class: 'chat-status', role: 'status', hidden: true });
+    var ta = u.input = h('textarea', { rows: '1', maxlength: '8000', placeholder: 'اكتب ما تحتاجه…', 'aria-label': 'رسالتك', dir: 'auto' });
+    ta.value = stored(DRAFT);
+    ta.addEventListener('input', function () { store(DRAFT, ta.value); u.syncButtons(); });
+    var desktop = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+    ta.addEventListener('keydown', function (e) {
+      if (desktop && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+    });
+    ta.addEventListener('paste', function (e) {
+      var files = e.clipboardData ? Array.prototype.slice.call(e.clipboardData.files || []) : [];
+      if (files.length) { e.preventDefault(); attach(files); }
+    });
+    var picker = h('input', { type: 'file', multiple: true, hidden: true, 'aria-label': 'اختيار ملفات', onchange: function () { attach(Array.prototype.slice.call(picker.files || [])); picker.value = ''; } });
+    var clip = h('button', { class: 'btn light round', type: 'button', 'aria-label': 'إرفاق ملف أو صورة', onclick: function () { picker.click(); } }, icon('clip'));
+    var send = h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send'));
+    var mic = h('button', { class: 'btn round mic', type: 'button', 'aria-label': 'تسجيل رسالة صوتية', onclick: function () { kit.startRecording(u); } }, icon('mic'));
+    var canVoice = !!kit.voiceType();
+    u.composerParts = [clip, ta, send, mic];
+    u.recBar = kit.recordBar(u);
+    u.syncButtons = function () {
+      var typed = !!ta.value.trim() || conv.files.length > 0;
+      clip.hidden = ta.hidden = false;
+      send.hidden = canVoice && !typed;
+      mic.hidden = !canVoice || typed;
+      send.disabled = mic.disabled = !!conv.waiting || !!u.dictating || conv.files.some(function (f) { return f.state === 'up'; });
+      ta.style.height = 'auto';
+      if (ta.scrollHeight) ta.style.height = Math.min(ta.scrollHeight + 2, 150) + 'px';
+    };
+    var form = h('form', { class: 'composer', onsubmit: function (e) { e.preventDefault(); submit(); } }, u.recBar, clip, picker, ta, send, mic);
+    var screen = h('div', { class: 'chat' }, u.list, u.note, h('div', { class: 'hq-dock' }, u.tray, form));
+    // on a computer, files can be dropped anywhere on the conversation
+    screen.addEventListener('dragover', function (e) { e.preventDefault(); });
+    screen.addEventListener('drop', function (e) { e.preventDefault(); attach(Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || [])); });
+
+    kit.render([top('chat', [
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'المحادثات السابقة', onclick: history }, icon('clock')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'محادثة جديدة', onclick: function () { if (!conv.waiting) open(null); } }, icon('plus'))]), screen]);
+    kit.chatMode(true);
+    drawTray();
+    draw();
+    kit.toBottom();
+    if (!conv.loaded && !conv.waiting) load(conv);
+  }
+  /** Is the conversation screen of c on the page now? */
+  function visible(c) { return ui && conv === c && ui.list.isConnected; }
+
+  function open(id) {
+    conv = fresh(id);
+    store(LAST, id);
+    if (/^#\/brain$/.test(location.hash)) show(''); else kit.go('#/brain');
+  }
+
+  function load(c) {
+    return api('GET', 'hq/conversations/' + encodeURIComponent(c.id) + '/messages').then(function (d) {
+      c.items = d.results; c.loaded = true;
+      if (visible(c)) { draw(); kit.toBottom(); }
+    }, function (e) {
+      if (e.code === 'not_found' || e.code === 'forbidden') { // a conversation that is gone or not theirs: begin a new one
+        store(LAST, '');
+        if (conv === c) { conv = fresh(null); if (ui && ui.list.isConnected) draw(); }
+        return;
+      }
+      if (visible(c)) add(clear(ui.list), [h('p', { class: 'banner' }, kit.errText(e)), h('button', { class: 'btn light', type: 'button', onclick: function () { add(clear(ui.list), h('p', { class: 'loading' }, 'جارٍ التحميل…')); load(c); } }, 'إعادة المحاولة')]);
+    });
+  }
+
+  function draw() {
+    if (!ui) return;
+    var c = conv;
+    clear(ui.list);
+    if (!c.loaded && !c.waiting) add(ui.list, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    else if (!c.items.length) add(ui.list, welcome());
+    c.items.forEach(function (m, i) { add(ui.list, bubble(m, i === c.items.length - 1)); });
+    if (c.waiting) add(ui.list, h('div', { class: 'msg hq-msg' }, h('div', { class: 'bubble' }, h('p', { class: 'hq-think', role: 'status' }, h('span', { class: 'hq-dots', 'aria-hidden': 'true' }), c.waiting.slow ? 'ما زال يعمل على طلبك. يمكنك مغادرة الصفحة والعودة لاحقًا.' : 'يعمل على طلبك…'))));
+    ui.syncButtons();
+  }
+  function welcome() {
+    return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')),
+      h('h2', null, 'كيف أساعدك' + (me.name ? '، ' : ''), me.name ? h('bdi', null, me.name) : null, '؟'),
+      h('p', null, 'اكتب طلبك كما تتكلم، أو سجّله بصوتك، أو أرفق ملفًا.'),
+      h('div', { class: 'chips' }, EXAMPLES.map(function (t) {
+        return h('button', { class: 'chip', type: 'button', onclick: function () { ui.input.value = t; store(DRAFT, t); ui.syncButtons(); ui.input.focus(); } }, t);
+      })));
+  }
+
+  function bubble(m, last) {
+    var mine = m.direction === 'in';
+    var parts = [];
+    if (mine) { if (m.text) parts.push(h('p', { class: 'text', dir: 'auto' }, m.text)); } else parts.push(kit.aiText(m.text));
+    if (m.attachments && m.attachments.length) parts.push(h('ul', { class: 'hq-files' }, m.attachments.map(function (f) { return h('li', null, icon(kit.fileIcon(f.name)), h('bdi', null, f.name)); })));
+    if (m.files && m.files.length) parts.push(h('ul', { class: 'hq-files' }, m.files.map(function (f) { return h('li', null, fileLink(f)); })));
+    if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title)); }))));
+    // only the newest question can still be answered; the answer is an ordinary message
+    if (last && !conv.waiting) (m.pending || []).forEach(function (p) {
+      parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, h('p', null, p.title),
+        (p.options || []).map(function (o) { return h('button', { class: 'btn light', type: 'button', onclick: function () { deliver(o, []); } }, o); })));
+    });
+    if (m.failed) parts.push(h('p', { class: 'when err' }, kit.errText(m.failed)), h('button', { class: 'btn light small', type: 'button', onclick: function () { retry(m); } }, 'إعادة الإرسال'));
+    else if (m.created_at) parts.push(h('span', { class: 'when' }, kit.clock(m.created_at)));
+    return h('div', { class: 'msg ' + (mine ? 'mine' : 'hq-msg') }, h('div', { class: 'bubble' }, parts));
+  }
+  function fileLink(f) {
+    return h('a', { href: kit.API + 'hq/files/' + f.versionId.split('/').map(encodeURIComponent).join('/'), download: f.name }, icon('download'), h('bdi', null, f.name));
+  }
+
+  // ---- sending
+  function submit() {
+    var text = ui.input.value.trim();
+    if (conv.waiting || ui.dictating) return;
+    if (conv.files.some(function (f) { return f.state === 'up'; })) return kit.toast('انتظر حتى يكتمل رفع المرفقات.', true);
+    var files = conv.files.filter(function (f) { return f.state === 'ok'; }).map(function (f) { return f.ref; });
+    if (!text && !files.length) return ui.input.focus();
+    ui.input.value = '';
+    store(DRAFT, '');
+    conv.files = [];
+    drawTray();
+    deliver(text, files);
+    ui.input.focus();
+  }
+  function deliver(text, files) {
+    if (conv.waiting) return;
+    // the same id goes with every retry, so a request whose answer was lost is never carried out twice
+    var m = { direction: 'in', text: text, attachments: files, created_at: new Date().toISOString(), cid: kit.newCid() };
+    conv.items.push(m);
+    post(conv, m);
+  }
+  function retry(m) {
+    if (conv.waiting) return;
+    delete m.failed;
+    post(conv, m);
+  }
+  function post(c, m) {
+    var w = c.waiting = { slow: false };
+    var again = false;
+    var timer = setTimeout(function () { w.slow = true; if (visible(c)) draw(); }, 15000);
+    draw();
+    kit.toBottom();
+    var body = { text: m.text, attachments: m.attachments, externalMessageId: m.cid };
+    if (c.id) body.conversationId = c.id;
+    api('POST', 'hq/chat', body).then(function (d) {
+      c.id = d.conversationId; c.loaded = true;
+      if (conv === c) store(LAST, c.id);
+      // an earlier try of this same message is still being worked on: ask again until its answer is ready
+      if (d.inProgress) { again = true; return; }
+      c.items.push({ id: d.messageId, direction: 'out', text: d.reply, sources: d.sources, files: d.files, pending: d.pending, created_at: new Date().toISOString() });
+    }, function (e) { m.failed = e; }).then(function () {
+      clearTimeout(timer);
+      if (again) { setTimeout(function () { post(c, m); }, 5000); return; }
+      c.waiting = null;
+      if (visible(c)) { draw(); kit.toBottom(); }
+      else if (!m.failed) kit.toast('وصل رد ' + NAME + '.');
+    });
+  }
+
+  // ---- attachments: sent as soon as they are chosen, so the message itself goes at once
+  function attach(files) {
+    files.forEach(function (file) {
+      if (conv.files.length >= MAX_FILES) return kit.toast('حتى ' + NUM.format(MAX_FILES) + ' ملفات في الرسالة الواحدة.', true);
+      if (!file.size) return kit.toast(ERR.empty, true);
+      if (file.size > MAX_FILE) return kit.toast(ERR.hq_file_size, true);
+      var f = { file: file, name: file.name || 'صورة.png', state: 'up' };
+      conv.files.push(f);
+      upload(f);
+    });
+    drawTray();
+  }
+  function upload(f) {
+    f.state = 'up';
+    api('POST', 'hq/attachments?name=' + encodeURIComponent(f.name), f.file).then(function (d) {
+      f.ref = { r2Key: d.r2Key, name: d.name, mime: d.mime }; f.state = 'ok'; f.file = null;
+    }, function (e) { f.state = 'err'; f.error = e; }).then(drawTray);
+  }
+  function drawTray() {
+    if (!ui) return;
+    clear(ui.tray);
+    ui.tray.hidden = !conv.files.length;
+    conv.files.forEach(function (f) {
+      add(ui.tray, h('li', { class: f.state === 'err' ? 'err' : null }, icon(kit.fileIcon(f.name)), h('bdi', null, f.name),
+        f.state === 'up' ? h('span', { class: 'st', role: 'status' }, 'جارٍ الرفع…') : null,
+        f.state === 'err' ? h('button', { class: 'link', type: 'button', title: kit.errText(f.error), onclick: function () { upload(f); drawTray(); } }, 'فشل الرفع، أعد المحاولة') : null,
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'إزالة ' + f.name, onclick: function () { conv.files = conv.files.filter(function (x) { return x !== f; }); drawTray(); } }, icon('close'))));
+    });
+    ui.syncButtons();
+  }
+
+  // ---- voice: the recording becomes text in the box, to be checked before it is sent
+  function dictated(blob, ms) {
+    var u = ui;
+    if (!u || u.onVoice !== dictated) return;
+    u.dictating = true;
+    u.note.textContent = 'جارٍ تحويل التسجيل إلى نص…';
+    u.note.hidden = false;
+    u.syncButtons();
+    api('POST', 'hq/voice?ms=' + ms, blob).then(function (d) {
+      var ta = u.input;
+      ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + d.text;
+      store(DRAFT, ta.value);
+      u.note.textContent = d.uncertain ? 'النص غير مؤكد. راجعه جيدًا قبل الإرسال.' : 'راجع النص ثم أرسله، خصوصًا الأسماء والأرقام.';
+      ta.focus();
+    }, function (e) { u.note.hidden = true; kit.toast(kit.errText(e), true); }).then(function () { u.dictating = false; u.syncButtons(); });
+  }
+
+  function history() {
+    var box = h('div', null, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    kit.sheet({ title: 'المحادثات السابقة', noFocus: true, body: [box], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
+    api('GET', 'hq/conversations').then(function (d) {
+      if (!d.results.length) return add(clear(box), h('p', { class: 'sheet-note' }, 'لا توجد محادثات سابقة.'));
+      add(clear(box), h('ul', { class: 'list' }, d.results.map(function (x) {
+        return h('li', null, h('button', { class: 'main', type: 'button', 'aria-current': x.id === conv.id ? 'true' : null, onclick: function () { kit.dlg.close('link'); if (x.id !== conv.id) open(x.id); } },
+          h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, x.title || 'محادثة')), h('span', { class: 'meta' }, (CHANNEL[x.channel] ? CHANNEL[x.channel] + ' · ' : '') + kit.ago(x.last_at || x.created_at)))));
+      })));
+    }, function (e) { add(clear(box), h('p', { class: 'err-msg' }, kit.errText(e))); });
+  }
+
+  // ---------------------------------------------------------------- work: approvals, long tasks, tasks, files
+  var JOB = { queued: 'في الانتظار', running: 'قيد التنفيذ', stopping: 'يتوقف…', done: 'اكتمل', failed: 'لم يكتمل بسبب خطأ', stopped: 'توقف', refused: 'لم يبدأ' };
+  var WHY = { budget: 'بلغ حد الميزانية', time: 'بلغ حد الوقت', cancelled: 'أُوقف بطلب', switched_off: 'الأعمال الثقيلة متوقفة من الإعدادات' };
+  var workTimer;
+  function showWork(quiet) {
+    if (!quiet) kit.render([top('work'), kit.skeleton(3)]);
+    api('GET', 'hq/summary').then(kit.live(drawWork), kit.live(function (e) { if (!quiet) failed('work', e); }));
+  }
+  function drawWork(d) {
+    var y = window.scrollY;
+    kit.render([top('work'),
+      d.paused ? h('p', { class: 'banner' }, 'الأعمال في الخلفية متوقفة مؤقتًا. ', h('a', { href: '#/brain/settings' }, 'الإعدادات')) : null,
+      kit.sectionTitle('بانتظار موافقتك', d.approvals.length),
+      d.approvals.length ? d.approvals.map(approval) : h('p', { class: 'empty-inline' }, 'لا شيء ينتظر موافقتك.'),
+      kit.sectionTitle('الأعمال الطويلة', d.jobs.length || null),
+      d.jobs.length ? h('ul', { class: 'list' }, d.jobs.map(job)) : h('p', { class: 'empty-inline' }, 'لا توجد أعمال طويلة الآن.'),
+      kit.sectionTitle('المهام المفتوحة', d.tasks.length),
+      d.tasks.length ? h('ul', { class: 'list' }, d.tasks.map(task)) : h('p', { class: 'empty-inline' }, 'لا مهام مفتوحة.'),
+      kit.sectionTitle('أحدث الملفات'),
+      d.files.length ? h('ul', { class: 'list' }, d.files.map(function (f) {
+        var a = fileLink(f);
+        a.className = 'main';
+        clear(a);
+        add(a, [icon(kit.fileIcon(f.name), 'file-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, f.name)), h('span', { class: 'meta' }, kit.size(f.bytes) + ' · ' + kit.ago(f.created_at))), icon('download')]);
+        return h('li', null, a);
+      })) : h('p', { class: 'empty-inline' }, 'لا ملفات بعد.')]);
+    window.scrollTo(0, y);
+    // while something is running the page keeps itself current, unless a dialog is open or it is in the background
+    clearTimeout(workTimer);
+    if (d.jobs.some(function (j) { return j.active; })) workTimer = setTimeout(kit.live(function tick() {
+      if (document.hidden || kit.dlg.open) { workTimer = setTimeout(kit.live(tick), 15000); return; }
+      showWork(true);
+    }), 15000);
+  }
+  function approval(a) {
+    function decide(decision, note) {
+      return api('POST', 'hq/approvals/' + encodeURIComponent(a.id), { decision: decision, note: note }).then(function () {
+        kit.toast(decision === 'approved' ? 'تمت الموافقة.' : 'رُفض الطلب.');
+        showWork(true);
+      }, function (e) { if (e.code === 'already_decided') showWork(true); throw e; });
+    }
+    var no = h('button', { class: 'btn block light', type: 'button', onclick: function () {
+      var note = h('textarea', { name: 'v', maxlength: '500', rows: '2' });
+      kit.sheet({ title: 'رفض الطلب', body: [h('label', null, 'السبب (اختياري)', note)], actions: [{ label: 'رفض', cls: 'danger', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: 'cancel' }] })
+        .then(function (v) { if (v === 'ok') return decide('rejected', note.value.trim()); }).catch(function (e) { kit.toast(kit.errText(e), true); });
+    } }, 'رفض');
+    return h('section', { class: 'card', 'aria-label': a.title },
+      h('b', null, h('bdi', null, a.title)),
+      a.detail ? h('p', { class: 'hq-detail', dir: 'auto' }, a.detail) : null,
+      h('p', { class: 'ai-meta' }, (a.kind === 'memory_record' ? 'معلومة لذاكرة العقل · ' : '') + (a.requested_by ? a.requested_by + ' · ' : '') + kit.ago(a.created_at)),
+      h('div', { class: 'hq-decide' }, kit.busyBtn('موافقة', '', 'جارٍ الحفظ…', function () { return decide('approved'); }), no));
+  }
+  function job(j) {
+    var bits = [JOB[j.status] || j.status, j.stop_reason && WHY[j.stop_reason], typeof j.usd === 'number' ? usd(j.usd) + (j.budget_usd ? ' من ' + usd(j.budget_usd) : '') : null].filter(Boolean);
+    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { jobSheet(j, bits.join(' · ')); } }, icon('clock', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, j.goal)), h('span', { class: 'meta' }, bits.join(' · ')))),
+      j.active && j.status !== 'stopping' ? h('button', { class: 'btn light small hq-stop', type: 'button', onclick: function (e) {
+        e.target.disabled = true;
+        api('POST', 'hq/jobs/' + encodeURIComponent(j.id) + '/cancel', {}).then(function () { showWork(true); }, function (er) { e.target.disabled = false; kit.toast(kit.errText(er), true); });
+      } }, 'إيقاف') : null);
+  }
+  /** What a long task has done so far, its result and the files it returned. */
+  function jobSheet(j, state) {
+    var box = h('div', null, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    kit.sheet({ title: j.goal, noFocus: true, body: [h('p', { class: 'sheet-note' }, state), box], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
+    api('GET', 'hq/jobs/' + encodeURIComponent(j.id)).then(function (d) {
+      var files = d.artifacts || [], steps = (d.progress || []).slice(-8);
+      add(clear(box), [d.summary ? kit.aiText(d.summary) : null,
+        files.length ? h('ul', { class: 'hq-files' }, files.map(function (f) { return h('li', null, fileLink({ versionId: 'job/' + f.id, name: f.name }), f.partial ? h('span', { class: 'tag warn' }, 'غير مكتمل') : null); })) : null,
+        steps.length ? h('ul', { class: 'hq-steps' }, steps.map(function (s) { return h('li', null, h('span', { class: 'meta' }, kit.clock(s.at)), ' ', h('bdi', null, s.text)); })) : null,
+        !d.summary && !files.length && !steps.length ? h('p', { class: 'sheet-note' }, 'لا تفاصيل بعد.') : null]);
+    }, function (e) { add(clear(box), h('p', { class: 'err-msg' }, kit.errText(e))); });
+  }
+  function task(t) {
+    var late = t.due_at && Date.parse(t.due_at) < Date.now();
+    var tick = h('input', { type: 'checkbox', 'aria-label': 'إنجاز: ' + t.title, onchange: function () {
+      tick.disabled = true;
+      api('POST', 'hq/tasks/' + encodeURIComponent(t.id) + '/updates', { text: 'أُنجزت من مساحة العمل', status: 'done' }).then(function () { kit.toast('أُنجزت المهمة.'); showWork(true); },
+        function (e) { tick.disabled = false; tick.checked = false; kit.toast(kit.errText(e), true); });
+    } });
+    return h('li', null, h('label', { class: 'tick' }, tick), h('div', { class: 'main hq-row' }, h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, t.title)),
+      t.due_at ? h('span', { class: 'meta' + (late ? ' hq-late' : '') }, (late ? 'فات موعدها: ' : 'الموعد: ') + kit.date(t.due_at)) : null)));
+  }
+
+  // ---------------------------------------------------------------- settings
+  var USD = new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 });
+  function usd(n) { return USD.format(n) + ' دولار'; }
+  function showSettings() {
+    kit.render([top('settings'), kit.skeleton(3)]);
+    api('GET', 'hq/settings').then(kit.live(drawSettings), kit.live(function (e) { failed('settings', e); }));
+  }
+  function drawSettings(d) {
+    var v = d.values, locked = !d.can_edit;
+    function save(key, value) {
+      return api('POST', 'hq/settings', { key: key, value: value }).then(function (n) { kit.toast('حُفظ.'); return n; });
+    }
+    function toggle(key, label, hint) {
+      var box = h('input', { type: 'checkbox', role: 'switch', checked: v[key], disabled: locked, onchange: function () {
+        box.disabled = true;
+        save(key, box.checked).catch(function (e) { box.checked = !box.checked; kit.toast(kit.errText(e), true); }).then(function () { box.disabled = false; });
+      } });
+      return h('label', { class: 'hq-switch' }, h('span', null, h('b', null, label), hint ? h('span', { class: 'meta' }, hint) : null), box);
+    }
+    var modes = h('fieldset', { class: 'hq-modes', disabled: locked }, h('legend', null, 'أسلوب العمل'), [['economy', 'اقتصادي', 'أقل كلفة'], ['balanced', 'متوازن', 'المناسب لأغلب الأعمال'], ['maximum', 'أعلى جودة', 'أدق وأعلى كلفة']].map(function (m) {
+      return h('label', null, h('input', { type: 'radio', name: 'mode', value: m[0], checked: v['quality.mode'] === m[0], onchange: function () {
+        save('quality.mode', m[0]).catch(function (e) { kit.toast(kit.errText(e), true); showSettings(); });
+      } }), h('span', null, h('b', null, m[1]), h('span', { class: 'meta' }, m[2])));
+    }));
+    var money = null;
+    if (d.costs) {
+      var budget = d.costs.budget_usd, spent = d.costs.month_usd;
+      var field = h('input', { type: 'number', name: 'budget', min: '0', max: '10000', step: '1', inputmode: 'decimal', value: String(budget), disabled: locked, dir: 'ltr' });
+      money = h('form', { class: 'card', onsubmit: function (e) {
+        e.preventDefault();
+        var n = Number(field.value);
+        if (field.value.trim() === '' || !(n >= 0 && n <= 10000)) return kit.toast(ERR.bad_request, true);
+        save('budget.monthly_usd', n).then(kit.live(drawSettings), function (er) { kit.toast(kit.errText(er), true); });
+      } }, h('h2', null, 'الكلفة'), h('p', { class: 'hq-cost' }, 'صرف هذا الشهر: ', h('b', null, usd(spent)), budget ? ' من ' + usd(budget) : null, d.costs.reserved_usd ? '، ومحجوز لأعمال جارية: ' + usd(d.costs.reserved_usd) : null),
+        budget ? h('progress', { max: String(budget), value: String(Math.min(spent, budget)), 'aria-label': 'المصروف من ميزانية الشهر' }) : h('p', { class: 'banner' }, 'لم تُحدد ميزانية بعد، لذلك لا يستخدم العقل أي نموذج مدفوع.'),
+        h('div', { class: 'hq-budget' }, h('label', null, 'الميزانية الشهرية بالدولار', field), locked ? null : h('button', { class: 'btn', type: 'submit' }, 'حفظ')));
+    }
+    kit.render([top('settings'),
+      locked ? h('p', { class: 'chat-note' }, 'يغيّر هذه الإعدادات صاحب الشركة فقط.') : null,
+      h('div', { class: 'card' }, modes), money,
+      h('div', { class: 'card' },
+        toggle('work.background_paused', 'إيقاف العمل في الخلفية', 'يتوقف كل عمل تلقائي، وتبقى المحادثة تعمل'),
+        toggle('feature.heavy_tasks', 'الأعمال الثقيلة', 'الدراسات الطويلة وإنشاء الملفات'),
+        toggle('feature.automations', 'الأتمتة', 'الأعمال المجدولة والمتكررة')),
+      h('details', { class: 'done-list' }, h('summary', null, 'إعدادات متقدمة'), h('div', { class: 'card' },
+        toggle('feature.internet_research', 'البحث في الإنترنت'), toggle('feature.auto_followups', 'متابعة المهام تلقائيًا'), toggle('feature.notifications', 'التنبيهات'),
+        h('p', { class: 'ai-meta' }, 'يختار العقل النموذج المناسب لكل طلب تلقائيًا. النماذج المتاحة: ', d.models.length ? h('bdi', { dir: 'ltr' }, d.models.map(function (m) { return m.id; }).join(', ')) : 'لا يوجد')))]);
+  }
+
+  return { on: on, start: start, show: show, homeCard: homeCard };
+};

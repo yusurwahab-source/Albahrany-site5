@@ -113,7 +113,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-012 Workspace V2: AI chat page with the orchestrator
-- Status: `[ ]`
+- Status: `[~]` Tested locally and integrated on the branch (PR 48: brain chat, attachments, dictation, work summary, approvals, simple settings inside the workspace); not yet seen on the website's staging Worker, on a phone or with a real model
 - Dependencies: T-011
 - Implementation: New page in the existing workspace app that talks to the HQ Worker (text, file upload, voice recording reuse); shows sources and files. Website repo change through its own rules (build check, PR, owner-approved deploy).
 - Acceptance criteria: Owner can chat with the brain from the workspace on phone and desktop.
@@ -129,7 +129,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-014 Workspace pages: tasks, decisions, approvals, activity timeline
-- Status: `[ ]`
+- Status: `[~]` Summary of work, approvals and long-task status delivered with T-012 (PR 48); decisions and activity timeline pages not started
 - Dependencies: T-012
 - Implementation: Lists and detail views over HQ data; approve / reject buttons; change priority; correct a memory record.
 - Acceptance criteria: Each page works with real data; approval changes state and is logged.
@@ -177,7 +177,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Depends on the execution-environment decision (asked).
 
 ## T-020 Import and test document skills (pdf, xlsx, docx, pptx, skill-creator)
-- Status: `[ ]`
+- Status: `[~]` Four document skills adapted and packed, dynamic loading tested (PR 46); none has run in the real sandbox, so none is integrated or approved `!` (budget, model key, letterhead)
 - Dependencies: T-019
 - Implementation: Pin commits, record licences in the registry, run each skill's test cases in our runtime; Al Bahrany letterhead and templates.
 - Acceptance criteria: Each skill passes its tests in our environment and is marked Approved in SKILLS_REGISTRY.md.

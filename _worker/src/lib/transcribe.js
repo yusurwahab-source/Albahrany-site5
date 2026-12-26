@@ -6,6 +6,9 @@
 // MAX_ATTEMPTS times. Un-marking deletes the transcript (workspace-chat.js); deleting the message
 // deletes it too (foreign key, migration 0006).
 //
+// Separately, transcribeRecording() turns a recording that a person dictates to the company brain into
+// text for them to check and send (workspace-hq.js). It is asked for each time and stores nothing.
+//
 // Engine: Cloudflare Workers AI, @cf/openai/whisper-large-v3-turbo, called through the Worker's AI
 // binding (no key, no other provider). The recording is streamed from the private R2 bucket straight
 // to the model, so the Worker does no decoding. Checked 2026-12-12: it decodes WebM/Opus (also the
@@ -151,4 +154,28 @@ export async function transcribePending(env, { projectIds = null, limit = 3 } = 
     console.error('stt batch', e && e.message ? String(e.message).slice(0, 120) : '');
   }
   return out;
+}
+
+/**
+ * One dictated recording -> { text, uncertain }, or { error, status }. Same daily minutes and monthly
+ * budget as the saved messages; neither the recording nor its text is stored or logged.
+ */
+export async function transcribeRecording(env, { bytes, type, ms, actor }) {
+  const cfg = sttConfig(env);
+  if (!cfg.available && !(env.ENVIRONMENT === 'test' && env.STT_TEST_URL)) return { error: 'stt_off', status: 503 };
+  const cost = Math.ceil((ms / 60000) * MICROS_PER_MINUTE);
+  if ((await minutesToday(env)) + ms / 60000 > cfg.dailyMinutes) return { error: 'stt_limit', status: 429 };
+  if ((await monthSpent(env)).micros + cost > cfg.budgetMicros) return { error: 'stt_limit', status: 429 };
+  let r;
+  try {
+    r = await runModel(env, { body: new Response(bytes).body }, type);
+  } catch (e) {
+    console.error('stt dictation', (e && e.code) || 'stt_error');
+    await logUsage(env, { kind: 'stt', actor, model: STT_MODEL, input: 0, cost: 0, outcome: (e && e.code) || 'stt_error' });
+    return { error: 'stt_failed', status: 502 };
+  }
+  await logUsage(env, { kind: 'stt', actor, model: STT_MODEL, input: ms, cost, outcome: 'ok' });
+  const text = String((r && r.text) || '').trim().slice(0, 4000);
+  if (!text || PHANTOM.test(text)) return { error: 'stt_empty', status: 422 };
+  return { text, uncertain: isUncertain(r) };
 }

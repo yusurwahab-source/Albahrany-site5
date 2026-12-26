@@ -1,0 +1,16 @@
+-- Document skills (T-020). The files are in _hq/skills/ and ship with the Worker; these rows decide
+-- whether a skill may be used. 'approved' comes only after a test in the real sandbox and the owner's yes.
+-- body = what the agent is told at the start of a job; {package} is replaced by the path of the package.
+INSERT INTO skills (name, class, status, description, source_repo, source_commit, license, environment, current_version, updated_at) VALUES
+  ('docx', 'adapted', 'experimental', 'Create, read or edit Word documents, including tracked changes and comments. For letters, reports, contracts, specifications and proposals, in Arabic (right to left) or English.', 'https://github.com/anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070', 'Apache-2.0', 'heavy', 1, '2026-12-26T00:00:00Z'),
+  ('xlsx', 'adapted', 'experimental', 'Read, analyse, create or edit Excel workbooks and CSV files, with live formulas checked for errors. For BOQs, price comparisons, cost sheets and financial models, in Arabic or English.', 'https://github.com/anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070', 'Apache-2.0', 'heavy', 1, '2026-12-26T00:00:00Z'),
+  ('pptx', 'adapted', 'experimental', 'Create, read or edit PowerPoint presentations, from scratch or from a template. For client presentations, company profiles and project reviews, in Arabic (right to left) or English.', 'https://github.com/anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070', 'Apache-2.0', 'heavy', 1, '2026-12-26T00:00:00Z'),
+  ('pdf', 'adapted', 'experimental', 'Read text and tables from PDF files, merge, split, stamp and protect them, fill PDF forms, and produce PDFs in Arabic or English. For supplier offers, catalogues, certificates and forms.', 'https://github.com/anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070', 'Apache-2.0', 'heavy', 1, '2026-12-26T00:00:00Z');
+INSERT INTO skill_versions (skill, version, body, created_at) VALUES
+  ('docx', 1, 'For .docx work use the docx skill. Set it up first: mkdir -p /tmp/skills && tar -xzf {package} -C /tmp/skills && sh /tmp/skills/docx/setup.sh. Then read /tmp/skills/docx/SKILL.md in full and follow it, including its checks of the finished file.', '2026-12-26T00:00:00Z'),
+  ('xlsx', 1, 'For .xlsx work use the xlsx skill. Set it up first: mkdir -p /tmp/skills && tar -xzf {package} -C /tmp/skills && sh /tmp/skills/xlsx/setup.sh. Then read /tmp/skills/xlsx/SKILL.md in full and follow it, including its checks of the finished file.', '2026-12-26T00:00:00Z'),
+  ('pptx', 1, 'For .pptx work use the pptx skill. Set it up first: mkdir -p /tmp/skills && tar -xzf {package} -C /tmp/skills && sh /tmp/skills/pptx/setup.sh. Then read /tmp/skills/pptx/SKILL.md in full and follow it, including its checks of the finished file.', '2026-12-26T00:00:00Z'),
+  ('pdf', 1, 'For .pdf work use the pdf skill. Set it up first: mkdir -p /tmp/skills && tar -xzf {package} -C /tmp/skills && sh /tmp/skills/pdf/setup.sh. Then read /tmp/skills/pdf/SKILL.md in full and follow it, including its checks of the finished file.', '2026-12-26T00:00:00Z');
+
+-- Which skills a job was given, as [{ "name", "version" }].
+ALTER TABLE exec_jobs ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';

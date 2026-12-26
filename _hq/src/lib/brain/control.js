@@ -70,7 +70,7 @@ export function findProject(foldedText, projects, focusId) {
   for (const p of projects) {
     const n = fold(p.name);
     if (n.length < 3) continue;
-    const m = foldedText.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:ل|ب|و)?(?:ال)?مشروع )?${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'));
+    const m = foldedText.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:ل|ب|و)?(?:ال)?مشروع |ل|ب|و)?${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'));
     if (m) return { project: p, rest: foldedText.replace(m[0], ' ') };
   }
   const t = foldedText.match(THIS_PROJECT);
@@ -114,10 +114,51 @@ export function parseControl(text, ctx) {
   return { commands: [...once.values()], modifiers: modifiers.map((c) => c.modifier), rest };
 }
 
+// --- how far a request goes (D-048) ------------------------------------------------------------
+const END = '(?=\\s*(?:$|[.,،:؛!؟?\\n]|و ?لا ))';
+const REGISTER_ONLY = new RegExp(`(?<!\\p{L})(?:سجل|احفظ|خزن)(?:ي|ه|ها|يه|يها)?(?: [^\\s.,،:]+){0,8}? (?:فقط|بس)${END}|register only`, 'u');
+const INFO_ONLY = new RegExp(`(?<!\\p{L})(?:(?:ال)?معلومات|(?:ال)?استخراج) (?:فقط|بس)${END}|(?<!\\p{L})(?:فقط|بس) (?:ال)?معلومات(?!\\p{L})|information only|extract only`, 'u');
+const PRELIMINARY = /(?<!\p{L})(?:ال)?(?:شرح|تصور|فكره|تخطيط|دراسه) (?:ال)?(?:مبدييه?|اوليه?)(?!\p{L})|(?<!\p{L})مبدييا(?!\p{L})|preliminary/u;
+const MAIL = /(?<!\p{L})(?:اكتب|جهز|حضر|صيغ|سوي|ارسل|دز|ابعث|رد|write|draft|send)\p{L}*(?: \S+){0,3}? (?:ال|ب|بال|عال|علي ال)?(?:ايميل|بريد|رساله|email|e-mail|letter)/u;
+/** What the words of a request allow: 'register' stores and stops, 'info' only reads, a mail is only ever a draft. */
+export function requestLimits(text) {
+  const f = fold(text);
+  return { registerOnly: REGISTER_ONLY.test(f), infoOnly: INFO_ONLY.test(f), preliminary: PRELIMINARY.test(f), mail: MAIL.test(f) };
+}
+/** What is left to store in "register only ...": the person's words without the instruction itself. */
+export function registerBody(text) {
+  const kept = clauses(text).filter((c) => !/^و? ?لا ت/.test(fold(c))).join('، ');
+  const f = fold(kept), lead = f.match(/^(?:و)?(?:سجل|احفظ|خزن)(?:ي|ه|ها|يه|يها)?(?= |$)(?: (?:لي|هذا|هاي|هذه|فقط|بس)(?= |$))*/u)?.[0].length || 0;
+  const tail = f.match(/(?:^| )(?:فقط|بس)?(?: ?و ?لا ت.*)?$/u);
+  return kept.slice(lead, Math.max(lead, tail ? tail.index : kept.length)).replace(/^[\s:：،]+/, '').trim();
+}
+
+const LATEST = /(?<!\p{L})(?:اخر|احدث|latest|last) (?:نسخه (?:من )?)?(?:ال)?(?:عرض(نا)?|عروض(نا)?|quotation|offer)(?!\p{L})/u;
+export const asksLatest = (text) => LATEST.test(fold(text));
+const PLAIN = new Set('شنو وين هو هي ماهو انطيني اعطيني اريد دز دزلي دزي لي جيب جيبلي شوفلي افتح اسعار سعر السعر من مال ل الي عن علي نسخه النسخه رجاء what is the our show me for of price please'.split(' '));
+/** "The latest offer for project X" when nothing else is asked: { kind, state, project, missing }. */
+export function parseLatest(text, projects, focusId) {
+  const p = findProject(fold(text), projects, focusId);
+  if (!LATEST.test(p.rest)) return null;
+  let kind = 'our_quotation', state = null;
+  for (const w of p.rest.replace(LATEST, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    if (/^(?:ال|لل|من)?(?:مورد|مجهز|موردين|مجهزين|supplier)$/.test(w)) kind = 'supplier_offer';
+    else if (/^(?:ال)?(?:مرسل|مرسله|انرسل|انرسلت|ارسلناه|ارسلناها|دزيناه|دزيناها|sent)$/.test(w)) state = 'sent';
+    else if (/^(?:ال)?(?:معتمد|معتمده|موافق|approved)$/.test(w)) state = 'approved';
+    else if (/^(?:ال)?(?:مسوده|draft)$/.test(w)) state = 'draft';
+    else if (!PLAIN.has(w) && !/^(?:ال|ل|لل)?مشروع$/.test(w)) return null;
+  }
+  return { kind, state, project: p.project || projects.find((x) => x.id === focusId) || null };
+}
+const SHARE = /^(?:و)?(?:شارك\p{L}*|خلي\p{L}*)(?: (?:ال)?(?:ملف|ملفات|صوره|صور))?(?: (?:ويا|مع|لل|ل))? ?(?:ال)?(?:شركه|كل|مشترك\p{L}*)$/u;
+export const asksShare = (text) => SHARE.test(fold(text).replace(/[.!،]+$/, '').trim());
+/** The sender says a file is for the company, not a personal one. */
+export const saysShared = (text) => /(?<!\p{L})(?:للشركه|ويا الشركه|مع الشركه|للكل|مشترك|شارك\p{L}*)(?!\p{L})/u.test(fold(text));
+
 const TYPES = { 'قرار': 'decision', decision: 'decision', 'معلومه': 'fact', 'حقيقه': 'fact', fact: 'fact', 'ملاحظه': 'note', note: 'note', 'راي': 'opinion', 'اقتراح': 'suggestion', 'درس': 'lesson', 'اجراء': 'procedure' };
 /** "Record a decision: ..." -> { type, body }, the body in the person's own words. */
 export function parseRecord(text) {
-  const m = fold(text).match(/^(?:و)?(?:سجلي?|احفظي?|تذكري?|save|remember|record)(?: (?:لي|هاي|هذا|هذه|هل|this|a|the))*(?: (?:ال)?(قرار|معلومه|ملاحظه|حقيقه|راي|اقتراح|درس|اجراء|decision|note|fact))?(\s*[:：]\s*| (?:انه|ان|that) |\s+)(?=\S)/u);
+  const m = fold(text).match(/^(?:و)?(?:سجلي?|احفظي?|تذكري?|save|remember|record)(?: (?:لي|هاي|هذا|هذه|هل|this|a|the))*(?: (?:ال)?(قرار|معلومه|ملاحظه|حقيقه|راي|اقتراح|درس|اجراء|decision|note|fact))?(?: (?:فقط|بس)(?=\s*[:：]))?(\s*[:：]\s*| (?:انه|ان|that) |\s+)(?=\S)/u);
   if (!m || (!m[1] && !m[2].trim())) return null;
   const body = text.slice(m[0].length).trim();
   return body ? { type: TYPES[m[1]] || 'note', body } : null;

@@ -8,12 +8,17 @@
 | Notices: reminders and follow-ups to Telegram and `GET /api/notices` | Same |
 | Morning brief and evening summary from tasks and approvals, no model call | Tested (unit) |
 | Optional email archive copy | Hook tested with a fake; no real mail sender exists |
-| Integrated, deployed, tried with a real bot | No |
+| Integrated and deployed on staging | Yes, without a token |
+| Tried with a real bot | No |
 
-## Blocked
-- A real bot: the owner creates it in Telegram, and the token is entered as a Cloudflare secret (never in chat or Git).
-- Each user's Telegram numeric id must be put in `users.telegram_id`. A person who writes to the bot before that is dropped and logged; the id is in the `access.denied` event.
-- The rest of T-017 (agenda, quotations, changes in documents) waits for those data sources.
+## Connecting the real bot
+Staging first: it holds no company documents. A token serves one webhook, so moving to production is a separate step after the checks.
+1. Secrets on the Worker: `TELEGRAM_BOT_TOKEN` (entered by the owner in the Cloudflare dashboard, never in chat or Git) and `TELEGRAM_WEBHOOK_SECRET` (random). Variable `HQ_PUBLIC_URL` = the Worker's address; an environment without it registers no webhook.
+2. The scheduler then learns the bot's name (`getMe`) and registers the webhook by itself, within a minute, and again only when one of the three values changes. State: table `channel_state`.
+3. Each person is bound by a personal link: `POST /api/telegram/link {userId}` (administrator) -> `{url, expiresAt}`. It works once, for 24 hours, in a private chat; a new link cancels the old one. Only the hash of the code is stored. Never fill `users.telegram_id` from an `access.denied` event: it shows that someone wrote, not who.
+4. Order agreed with the owner: her private chat, then the other two users, then the shared group.
+
+The rest of T-017 (agenda, quotations, changes in documents) waits for those data sources.
 
 ## Wiring needed (planning thread)
 ```js
@@ -27,7 +32,7 @@ streamRoutes.push(...makeRoutes(channels));
 1. Cron every minute (`"triggers": { "crons": ["* * * * *"] }`): it drives reminders, retries and briefs.
 2. Pass the Worker's `ctx` to route handlers as a fifth argument. Without it the webhook still works, but work stops if Telegram gives up waiting.
 3. Cloudflare Access must not cover `/telegram/webhook`; it checks its own secret.
-4. Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (random, `A-Z a-z 0-9 _ -`). Variable: `TELEGRAM_BOT_USERNAME`. Then the owner calls `POST /api/telegram/webhook` once.
+4. Secrets and variable: see "Connecting the real bot".
 5. No dependency was added.
 
 Until `handleMessage` is passed, incoming messages are stored and wait.
@@ -55,4 +60,4 @@ Until `handleMessage` is passed, incoming messages are stored and wait.
 - **Planning:** the webhook gives a brain call about 80 seconds, then the scheduler repeats it. If real answers take longer, move `processInbox` to a Cloudflare Queue consumer (15 minutes); that is a new resource.
 
 ## Resume point
-After the bot exists: staging secrets, register the webhook, then try text, voice, file, album, group connect and a reminder with a real phone. The Telegram limits here come from the Bot API page and one third-party article (rate limits), not from a live test.
+After the bot exists: open the owner's link, then try text, voice, file, album, group connect and a reminder with a real phone. The Telegram limits here come from the Bot API page and one third-party article (rate limits), not from a live test.

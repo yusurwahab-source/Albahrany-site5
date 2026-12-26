@@ -24,6 +24,7 @@ function fakeTelegram() {
       if (network) throw new TypeError('connect failed ' + url);
       return Response.json({ ok: false, ...e }, { status: e.error_code });
     }
+    if (method === 'getMe') return ok({ id: 555, is_bot: true, username: 'hq_test_bot' });
     if (method === 'getFile') return ok({ file_id: body.file_id, file_path: 'documents/' + body.file_id });
     return ok(method.startsWith('send') ? { message_id: tg.nextId++ } : true);
   };
@@ -369,12 +370,76 @@ test('email archive: off by default, and a failing or hanging one changes nothin
   assert.equal((await s.rows("SELECT * FROM telegram_inbox WHERE status = 'done'")).length, 3);
 });
 
-test('only an administrator can register the webhook', async () => {
+const linkFor = async (s, userId, by = s.users.owner) => {
+  const r = s.routes.find((x) => x.pattern.test('/api/telegram/link'));
+  return (await r.handler(new Request('https://hq.test/api/telegram/link', { method: 'POST', body: JSON.stringify({ userId }) }), s.env, by)).json();
+};
+const unlinkAll = (s) => s.db.prepare('UPDATE users SET telegram_id = NULL').run();
+
+test('a personal link binds one Telegram account to its user, once', async () => {
+  const s = await setup(); await unlinkAll(s);
+  await runChannels(s.env, s.deps);                         // learns the bot's name
+  const { url } = await linkFor(s, 'usr_partner');
+  const code = url.match(/^https:\/\/t\.me\/hq_test_bot\?start=([\w-]{20,64})$/)[1];
+  assert.equal(JSON.stringify(await s.rows('SELECT * FROM telegram_links')).includes(code), false);
+  await s.post(msg({ text: '/start ' + code }, 7001));
+  assert.equal((await s.row("SELECT telegram_id FROM users WHERE id = 'usr_partner'")).telegram_id, '7001');
+  assert.equal(s.tg.sent().length, 1); assert.equal(s.brain.length, 0);
+  await s.post(msg({ text: 'هلو' }, 7001));
+  assert.equal(s.brain[0].user.id, 'usr_partner');
+  await s.post(msg({ text: '/start ' + code }, 7002));      // the same link again, from someone else
+  await s.post(msg({ text: 'هلو' }, 7002));
+  assert.equal(s.brain.length, 1);
+  assert.equal((await s.rows("SELECT * FROM events WHERE type = 'channel.telegram_linked'")).length, 1);
+});
+
+test('a wrong, expired or group-posted link binds nobody', async () => {
+  const s = await setup(); await unlinkAll(s); await runChannels(s.env, s.deps);
+  const code = (await linkFor(s, 'usr_staff')).url.split('=')[1];
+  await s.post(msg({ text: '/start ' + 'x'.repeat(32) }, 7001));
+  await s.post(groupMsg({ text: '/start ' + code }, 7001));
+  await s.post(msg({ text: '/start ' + code, forward_origin: { type: 'user' } }, 7001));
+  await s.db.prepare("UPDATE telegram_links SET expires_at = '2020-01-01T00:00:00.000Z'").run();
+  await s.post(msg({ text: '/start ' + code }, 7001));
+  assert.equal((await s.rows('SELECT * FROM users WHERE telegram_id IS NOT NULL')).length, 0);
+  assert.equal(s.tg.sent().length, 0);
+});
+
+test('a new link replaces the old one, and a linked Telegram account cannot take a second user', async () => {
+  const s = await setup(); await runChannels(s.env, s.deps);
+  const old = (await linkFor(s, 'usr_partner')).url.split('=')[1];
+  const code = (await linkFor(s, 'usr_partner')).url.split('=')[1];
+  await s.post(msg({ text: '/start ' + old }, 7001));
+  assert.equal((await s.row("SELECT telegram_id FROM users WHERE id = 'usr_partner'")).telegram_id, '1002');
+  await s.post(msg({ text: '/start ' + code }, 1003));      // already Mahmoud's account
+  assert.equal((await s.row("SELECT telegram_id FROM users WHERE id = 'usr_partner'")).telegram_id, '1002');
+  await s.post(msg({ text: '/start ' + code }, 7001));      // the partner's new phone account
+  assert.equal((await s.row("SELECT telegram_id FROM users WHERE id = 'usr_partner'")).telegram_id, '7001');
+});
+
+test('only an administrator makes links, and only for active users', async () => {
+  const s = await setup(); await runChannels(s.env, s.deps);
+  await assert.rejects(() => linkFor(s, 'usr_staff', s.users.staff), /not allowed/);
+  await assert.rejects(() => linkFor(s, 'usr_ghost'), /unknown user/);
+});
+
+test('the webhook registers itself once when the secrets and the public address exist', async () => {
   const s = await setup();
-  const r = s.routes.find((x) => x.pattern.test('/api/telegram/webhook'));
-  const request = new Request('https://hq.test/api/telegram/webhook', { method: 'POST' });
-  await assert.rejects(() => r.handler(request, s.env, s.users.staff), /not allowed/);
-  assert.equal((await r.handler(request, s.env, s.users.owner)).status, 200);
-  const c = s.tg.calls.find((x) => x.method === 'setWebhook').body;
-  assert.equal(c.url, 'https://hq.test/telegram/webhook'); assert.equal(c.secret_token, SECRET); assert.deepEqual(c.allowed_updates, ['message']);
+  const sets = () => s.tg.calls.filter((c) => c.method === 'setWebhook');
+  await runChannels(s.env, s.deps); assert.equal(sets().length, 0);              // no public address: stay off
+  s.env.HQ_PUBLIC_URL = 'https://hq.test';
+  s.tg.fail.push({ method: 'setWebhook', error_code: 500, description: 'x' });
+  await runChannels(s.env, s.deps); await runChannels(s.env, s.deps); await runChannels(s.env, s.deps);
+  assert.equal(sets().length, 2);                                                // one failure, one success
+  assert.equal(sets()[1].body.url, 'https://hq.test/telegram/webhook'); assert.equal(sets()[1].body.secret_token, SECRET);
+  s.env.TELEGRAM_WEBHOOK_SECRET = 'changed'; await runChannels(s.env, s.deps);
+  assert.equal(sets().length, 3);
+  assert.equal(JSON.stringify(await s.rows('SELECT * FROM channel_state')).includes('TEST-TOKEN'), false);
+});
+
+test('the bot name is learned from Telegram, so mentions work without a setting', async () => {
+  const s = await setup(); delete s.env.TELEGRAM_BOT_USERNAME;
+  await runChannels(s.env, s.deps);
+  await s.post(groupMsg({ text: '/connect@hq_test_bot' })); await s.post(groupMsg({ text: '@hq_test_bot هلو' }));
+  assert.equal(s.brain[0].text, 'هلو');
 });

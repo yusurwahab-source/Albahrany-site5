@@ -3,9 +3,11 @@ import { collectNotices } from './notices.js';
 import { runBriefs } from './briefs.js';
 import { processInbox } from './inbox.js';
 import { flushOutbox } from './outbox.js';
+import { ensureWebhook } from './link.js';
 
 export async function runChannels(env, deps = {}, nowMs = Date.now()) {
   const steps = {
+    webhook: () => ensureWebhook(env, deps),
     notices: () => collectNotices(env, nowMs),
     briefs: () => runBriefs(env, nowMs),
     outbox: () => flushOutbox(env, deps, nowMs),              // before the inbox, whose replies can take minutes

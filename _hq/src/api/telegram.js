@@ -1,14 +1,11 @@
 // HTTP side of the channels: the Telegram webhook and the notices list.
 // Wiring (index.js): streamRoutes.push(...makeRoutes({ handleMessage, getFile, archive })).
-import { json, HttpError } from '../lib/util.js';
-import { requirePermission } from '../lib/permissions.js';
-import { logEvent, userActor } from '../lib/events.js';
+import { json } from '../lib/util.js';
 import { acceptUpdate, processInbox } from '../lib/channels/inbox.js';
 import { flushOutbox } from '../lib/channels/outbox.js';
 import { listNotices, markNoticeRead } from '../lib/channels/notices.js';
-import { telegram } from '../lib/channels/telegram-api.js';
+import { createLink } from '../lib/channels/link.js';
 
-const WEBHOOK = '/telegram/webhook';    // public: checked by its own secret
 // Workers stop background work 30 s after the response, so the request is held open while the brain
 // works. That gives about 80 s; after the lease the scheduler takes over.
 const HOLD_MS = 50e3;
@@ -42,13 +39,9 @@ export function makeRoutes(deps = {}) {
       }
       return json({ ok: true });
     } },
-    { method: 'POST', pattern: /^\/api\/telegram\/webhook$/, async handler(request, env, user) {
-      await requirePermission(env.HQ_DB, user, 'admin.users');
-      if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) throw new HttpError(409, 'not_configured', 'the Telegram secrets are not set');
-      const url = new URL(request.url).origin + WEBHOOK;
-      await telegram(env, deps.fetch).call('setWebhook', { url, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ['message'] });
-      await logEvent(env.HQ_DB, { actor: userActor(user), type: 'channel.webhook_set', data: { url } });
-      return json({ ok: true, url });
+    { method: 'POST', pattern: /^\/api\/telegram\/link$/, async handler(request, env, user) {
+      const body = await request.json().catch(() => ({}));
+      return json(await createLink(env, user, body.userId), 201);
     } },
     { method: 'GET', pattern: /^\/api\/notices$/, async handler(request, env, user) {
       return json({ results: await listNotices(env.HQ_DB, user, { unread: new URL(request.url).searchParams.get('unread') === '1' }) });

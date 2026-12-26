@@ -11,7 +11,7 @@ async function setup() {
   const db = makeDb(); const users = await seedUsers(db);
   const sent = [];
   const env = { HQ_DB: db, ENVIRONMENT: 'test', TELEGRAM_BOT_TOKEN: '555:T' };
-  const deps = { fetch: async (_u, i) => { sent.push(JSON.parse(i.body)); return Response.json({ ok: true, result: { message_id: sent.length } }); } };
+  const deps = { fetch: async (u, i) => { if (u.endsWith('/getMe')) return Response.json({ ok: true, result: { username: 'hq_test_bot' } }); sent.push(JSON.parse(i.body)); return Response.json({ ok: true, result: { message_id: sent.length } }); } };
   const routes = makeRoutes(deps);
   const call = async (method, path, user) => {
     for (const r of routes) {

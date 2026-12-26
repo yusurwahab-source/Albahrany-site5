@@ -6,6 +6,7 @@ import { userByTelegramId } from '../identity.js';
 import { requirePermission, scopeFor } from '../permissions.js';
 import { getSetting } from '../settings.js';
 import { telegram, botId, DOWNLOAD_LIMIT } from './telegram-api.js';
+import { botName, redeemLink } from './link.js';
 import { outboxStatements, flushOutbox, migrateGroup } from './outbox.js';
 
 const MAX_ATTEMPTS = 3;
@@ -17,6 +18,8 @@ const TEXTS = {
   failed: 'صار خلل وما كدرت أكمل هاي الرسالة. جرب دزها مرة ثانية.',
   connected: 'تم ربط المجموعة. اذكر اسم البوت أو رد على رسالته حتى يجاوب.',
   disconnected: 'تم فصل المجموعة. ما راح أجاوب هنا.',
+  linked: (name) => `هلا ${name}، تم ربط حسابك. اكتب أو سجّل أو دز ملف، والرد يوصلك هنا.`,
+  linkedNotice: (name) => `انربط حساب تيليجرام باسم ${name}. إذا مو صاحب الاسم هو اللي ربطه، بلغ حتى نفصله.`,
   tooBig: (names) => `الملف أكبر من حد تيليجرام (20 ميگابايت): ${names}. ارفعه من مساحة العمل.`,
   groupRequest: (title) => `البوت انضاف لمجموعة «${title}» وهو ساكت بيها. إذا تريد يشتغل هناك، اكتب بالمجموعة: ‎/connect`,
 };
@@ -61,6 +64,13 @@ async function storeFile(env, tg, user, f, nowMs) {
   return { r2Key: row.r2_key, name: f.name, mime: f.mime, kind: f.kind, bytes: row.bytes, sha256: row.sha256 };
 }
 
+async function tellAdmins(db, notice, exceptId = null) {
+  const admins = await db.prepare("SELECT u.id FROM users u JOIN permissions p ON p.role = u.role AND p.action = 'admin.users' WHERE u.active = 1").all();
+  for (const a of admins.results || []) {
+    if (a.id !== exceptId) await logEvent(db, { type: 'notice.pending', subjectKind: 'user', subjectId: a.id, data: { userId: a.id, ...notice } });
+  }
+}
+
 /** Records one update. Returns the chat id when there is something to process, else null. */
 export async function acceptUpdate(env, update, nowMs = Date.now()) {
   const db = env.HQ_DB;
@@ -81,6 +91,16 @@ export async function acceptUpdate(env, update, nowMs = Date.now()) {
   // Loop guard: nothing written by a bot (ours included) or on behalf of a channel is ever answered.
   if (!m.from || m.from.is_bot || m.sender_chat) { await store('dropped', { reason: 'not_a_person' }); return null; }
 
+  // A personal link: Telegram sends its code as "/start <code>". Only in a private chat, never forwarded.
+  const code = isPrivate && !m.forward_origin && String(m.text || '').match(/^\/start ([\w-]{20,64})$/)?.[1];
+  const linked = code && await redeemLink(db, code, String(m.from.id), nowMs);
+  if (linked) {
+    await store('done', { user: linked, reason: 'linked' });
+    await db.batch(outboxStatements(db, { key: `reply:${chatId}:${m.message_id}`, chatId, userId: linked.id, text: TEXTS.linked(linked.name), nowMs }));
+    await tellAdmins(db, { kind: 'telegram_linked', text: TEXTS.linkedNotice(linked.name) }, linked.id);
+    return chatId;
+  }
+
   const user = await userByTelegramId(db, m.from.id);
   if (!user) {
     const seen = await db.prepare("SELECT 1 FROM telegram_inbox WHERE sender_id = ? AND reason = 'unknown_sender' AND received_at > ? LIMIT 1").bind(String(m.from.id), nowIso(nowMs - HOUR)).first();
@@ -90,7 +110,7 @@ export async function acceptUpdate(env, update, nowMs = Date.now()) {
   }
 
   const raw = String(m.text ?? m.caption ?? '');
-  const named = mention(raw, env.TELEGRAM_BOT_USERNAME);
+  const named = mention(raw, isPrivate ? null : await botName(env));
   if (isPrivate) return (await store('received', { user })) ? chatId : null;
 
   // Groups. Silent until an administrator writes /connect there; then only when addressed.
@@ -112,10 +132,7 @@ export async function acceptUpdate(env, update, nowMs = Date.now()) {
     await store('dropped', { user, reason: 'group_not_connected' });
     const added = group ? null : await db.prepare('INSERT OR IGNORE INTO telegram_groups (chat_id, title, updated_at) VALUES (?,?,?)').bind(chatId, m.chat.title || '', nowIso(nowMs)).run();
     if (added?.meta.changes === 1) {
-      const admins = await db.prepare("SELECT u.id FROM users u JOIN permissions p ON p.role = u.role AND p.action = 'admin.users' WHERE u.active = 1").all();
-      for (const a of admins.results || []) {
-        await logEvent(db, { type: 'notice.pending', subjectKind: 'user', subjectId: a.id, data: { userId: a.id, kind: 'group_request', text: TEXTS.groupRequest(m.chat.title || chatId) } });
-      }
+      await tellAdmins(db, { kind: 'group_request', text: TEXTS.groupRequest(m.chat.title || chatId) });
     }
     return null;
   }
@@ -192,7 +209,8 @@ async function processRow(env, deps, row, leaseMs, nowMs) {
     const messages = rows.map((r) => JSON.parse(r.payload));
     const m = messages[0];
     const isPrivate = m.chat.type === 'private';
-    const text = messages.map((x) => mention(String(x.text ?? x.caption ?? ''), env.TELEGRAM_BOT_USERNAME).text).filter(Boolean).join('\n');
+    const name = await botName(env);
+    const text = messages.map((x) => mention(String(x.text ?? x.caption ?? ''), name).text).filter(Boolean).join('\n');
     if (isPrivate && /^\/start\b/.test(text)) { await finish('done', say(TEXTS.hello)); return; }
 
     const tg = telegram(env, deps.fetch);

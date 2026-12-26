@@ -2,6 +2,7 @@
 //   needs:  a switch in the plan that must be on (internet, deepResearch, sandbox)
 //   write:  changes something; waits for the person once outside content has been read in the turn
 //   always: true = always waits for the person
+//   description: text, or a function of ctx when it depends on what is available now
 //   prepare(ctx, args) -> args: checks and completes them before the person is asked
 //   run(ctx, args) -> { data, items?, done? }: data goes to the model, items are citable evidence,
 //   done is the plain statement of what was actually changed.
@@ -16,6 +17,7 @@ import { recordGap, contradiction } from './gaps.js';
 import { registerProject, focusProject, listProjects } from './store.js';
 import { QUALITY, FEATURES } from './control.js';
 
+const MAX_JOB_SKILLS = 3;   // the skills library refuses more
 const day = (iso) => String(iso || '').slice(0, 10);
 const bad = (m) => new HttpError(400, 'bad_request', m);
 const visible = (ctx, rows) => (ctx.group ? rows.filter((r) => r.visibility === 'shared') : rows);
@@ -204,17 +206,23 @@ export const TOOLS = {
     },
   },
   start_heavy_job: {
-    needs: 'sandbox', write: true, always: true, args: '{"goal": string, "files"?: [document id], "network"?: "none"|"open", "budget_usd"?: number}',
-    description: 'Hand long work (a full study, building files, code) to the isolated computer. State the goal completely: it sees nothing but the goal and the files listed. The user confirms the cost limit first.',
+    needs: 'sandbox', write: true, always: true, args: '{"goal": string, "files"?: [document id], "skills"?: [name], "network"?: "none"|"open", "budget_usd"?: number}',
+    description: (ctx) => 'Hand long work (a full study, building files, code) to the isolated computer. State the goal completely: it sees nothing but the goal, the files and the skills listed. The user confirms the cost limit first.'
+      + (ctx.heavySkills.length ? ` Name only the skills the work needs, at most ${MAX_JOB_SKILLS}: ${ctx.heavySkills.map((s) => `${s.name}: ${s.description}`).join(' | ')}` : ''),
     async prepare(ctx, a) {
       if (!String(a.goal || '').trim()) throw bad('goal is required');
       const files = a.files || [];
       if (!Array.isArray(files) || files.some((id) => ctx.evidence.get(id)?.kind !== 'document')) throw bad('files must be ids of documents found in this turn');
+      const skills = Array.isArray(a.skills ?? []) ? [...new Set(a.skills ?? [])] : null;
+      if (!skills) throw bad('skills must be a list of names');
+      const unknown = skills.filter((n) => !ctx.heavySkills.some((s) => s.name === n));
+      if (unknown.length) throw bad('these skills are not available: ' + unknown.join(', '));
+      if (skills.length > MAX_JOB_SKILLS) throw bad(`at most ${MAX_JOB_SKILLS} skills for one job`);
       const limit = await getSetting(ctx.db, 'budget.task_usd', { projectId: ctx.conv.project_id }, 2);
-      return { goal: String(a.goal), files, network: a.network === 'open' ? 'open' : 'none', budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
+      return { goal: String(a.goal), files, skills, network: a.network === 'open' ? 'open' : 'none', budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
         projectId: ctx.conv.project_id, taskRef: ctx.messageId, visibility: ctx.visibility };
     },
-    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''})`,
+    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''})`,
     async run(ctx, a) {
       const j = await ctx.jobs.startJob(ctx.env, ctx.user, { ...a, files: a.files.map((versionId) => ({ versionId })) });
       return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${a.goal}` };

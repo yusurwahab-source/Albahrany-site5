@@ -372,6 +372,62 @@ test('a heavy job starts only for a full study, only after a yes that shows its 
   assert.match((await handleMessage(env, u.owner, { text: 'شنو المهام اللي دا تشتغل عليها حالياً؟' }, { jobs })).reply, /دراسة السوق/);
 });
 
+const heavyJobs = () => { const started = []; return { started, startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, listJobs: async () => [] }; };
+const study = 'ادرس سوق المبردات بالكامل';
+const lineOf = (q) => q.system.split('\n').find((l) => l.startsWith('- start_heavy_job')) || '';
+
+test('a heavy job names library skills: listed for the model, shown before the yes, passed to the job', async () => {
+  const { u, env } = await setup();
+  const jobs = heavyJobs();
+  await handleMessage(env, u.owner, { text: 'انطيني فكرة سريعة' }, scripted((q) => { assert.doesNotMatch(q.system, /docx: /); return { reply: 'عن شنو؟', basis: 'chat' }; }));
+  const r = await handleMessage(env, u.owner, { text: study }, { jobs, ...scripted(
+    (q) => { for (const n of ['docx', 'pdf', 'pptx', 'xlsx']) assert.match(lineOf(q), new RegExp(`${n}: \\S`)); return { tool: 'start_heavy_job', args: { goal: 'دراسة', skills: ['docx', 'xlsx', 'docx'] } }; },
+    { reply: 'أحتاج موافقتك.', basis: 'chat' }) });
+  assert.equal(jobs.started.length, 0); assert.match(r.reply, /المهارات: docx، xlsx/);
+  await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' }, { jobs });
+  assert.deepEqual(jobs.started[0].skills, ['docx', 'xlsx']);
+});
+
+test('a heavy job without skills stays as before', async () => {
+  const { u, env } = await setup();
+  const jobs = heavyJobs();
+  const r = await handleMessage(env, u.owner, { text: study }, { jobs, ...scripted({ tool: 'start_heavy_job', args: { goal: 'دراسة' } }, { reply: 'أحتاج موافقتك.', basis: 'chat' }) });
+  assert.doesNotMatch(r.reply, /المهارات/);
+  await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' }, { jobs });
+  assert.deepEqual(jobs.started[0].skills, []);
+});
+
+test('unknown, malformed or too many skills are refused before the person is asked', async () => {
+  const { u, env } = await setup();
+  for (const skills of [['no-such-skill'], 'docx', [7], ['docx', 'pdf', 'pptx', 'xlsx']]) {
+    const r = await handleMessage(env, u.owner, { text: study }, { jobs: heavyJobs(), ...scripted({ tool: 'start_heavy_job', args: { goal: 'دراسة', skills } },
+      (q) => { assert.match(lastContent(q), /ERROR .*skill/); return { reply: 'ما بديت.', basis: 'chat' }; }) });
+    assert.equal(r.pending.length, 0, JSON.stringify(skills));
+  }
+});
+
+test('a skill switched off for the project, or not approved in production, is neither listed nor accepted', async () => {
+  const { db, u, env } = await setup();
+  const c = await handleMessage(env, u.owner, { text: 'سجل مشروع مجمع النخيل' });
+  const project = (await db.prepare("SELECT id FROM entities WHERE name = 'مجمع النخيل'").first()).id;
+  await setSetting(db, u.owner, 'feature.skill_docx', false, { projectId: project });
+  const tryDocx = (e, id) => handleMessage(e, u.owner, { conversationId: id, text: study }, { jobs: heavyJobs(), ...scripted(
+    (q) => { assert.doesNotMatch(lineOf(q), /docx: /); return { tool: 'start_heavy_job', args: { goal: 'دراسة', skills: ['docx'] } }; },
+    (q) => { assert.match(lastContent(q), /ERROR .*docx/); return { reply: 'ما بديت.', basis: 'chat' }; }) });
+  assert.equal((await tryDocx(env, c.conversationId)).pending.length, 0);
+  assert.equal((await tryDocx({ ...env, ENVIRONMENT: 'production' })).pending.length, 0);
+});
+
+test('a skill switched off between the question and the yes stops the job (real job library)', async () => {
+  const { db, u, env } = await setup();
+  const r = await handleMessage(env, u.owner, { text: study }, scripted({ tool: 'start_heavy_job', args: { goal: 'دراسة', skills: ['docx'] } }, { reply: 'أحتاج موافقتك.', basis: 'chat' }));
+  assert.equal(r.pending.length, 1);
+  await setSetting(db, u.owner, 'feature.skill_docx', false);
+  const yes = await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' });
+  assert.match(yes.reply, /ما كدرت أسوي.*switched off: docx/s);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM exec_jobs').first()).n, 0);
+});
+
 test('memory never stores a figure nobody gave', async () => {
   const { db, u, env } = await setup();
   await handleMessage(env, u.owner, { text: 'خزن السعر اللي حچينا عليه' }, scripted({ tool: 'save_memory', args: { type: 'fact', title: 'السعر', body: 'السعر 7300 دولار' } }, { reply: 'شكد السعر؟', basis: 'chat' }));

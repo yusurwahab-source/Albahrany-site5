@@ -42,3 +42,18 @@ Before building any capability, search for an existing trustworthy solution (Git
 | unpdf | 3.1.0 | MIT (bundles PDF.js, Apache-2.0) | github.com/unjs/unpdf | PDF text in the Worker | Tested in unit tests and local workerd |
 | fflate | 0.8.4 | MIT | github.com/101arrowz/fflate | unzip .docx and .xlsx | Tested in unit tests and local workerd |
 | @anthropic-ai/sdk | ^1.20.0 | MIT | github.com/anthropics/anthropic-sdk-typescript | model provider, Managed Agents | Fake API only, no real call |
+
+## Heavy-lane document skills (T-020, prepared 2026-12-26)
+Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629f83a2f87bcdef070`, Apache-2.0 (licence files checked again by the planning thread at that commit). Details and limits: `docs/streams/skills.md`.
+
+| Skill | Class | Source | Licence | Runtime | Needed for | Status |
+|---|---|---|---|---|---|---|
+| pdf | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Reading offers and catalogues, forms, PDFs | Experimental: implemented, not run in the sandbox |
+| xlsx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | BOQs, price comparisons, cost sheets | Experimental: implemented, not run in the sandbox |
+| docx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Letters, contracts, reports | Experimental: implemented, not run in the sandbox |
+| pptx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Presentations | Experimental: implemented, not run in the sandbox |
+| skill-creator | Reference | anthropics/skills @719bc4d | Apache-2.0 | Development only | Writing and evaluating our skills | Not copied: its scripts need the `claude` command line |
+| defusedxml 0.7.1 | Vendored package | pypi.org/project/defusedxml/0.7.1 | PSF-2.0 | Inside the skill packages | Needed by the upstream scripts | Hash checked by a test |
+
+Production refuses every skill whose status is not `approved`; approval needs a real sandbox run and the owner's look at the result.
+

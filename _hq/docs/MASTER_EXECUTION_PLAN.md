@@ -177,7 +177,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Depends on the execution-environment decision (asked).
 
 ## T-020 Import and test document skills (pdf, xlsx, docx, pptx, skill-creator)
-- Status: `[ ]`
+- Status: `[~]` Four document skills adapted and packed, dynamic loading tested (PR 46); none has run in the real sandbox, so none is integrated or approved `!` (budget, model key, letterhead)
 - Dependencies: T-019
 - Implementation: Pin commits, record licences in the registry, run each skill's test cases in our runtime; Al Bahrany letterhead and templates.
 - Acceptance criteria: Each skill passes its tests in our environment and is marked Approved in SKILLS_REGISTRY.md.

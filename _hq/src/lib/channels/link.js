@@ -66,6 +66,7 @@ async function setWebhook(tg, deps, url, secret) {
     if (!/resolve host/i.test(e.message)) throw e;
     const ip = await hostAddress(new URL(url).hostname, deps.fetch);
     if (!ip) throw e;
+    await (deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms))))(2000);   // Telegram takes one setWebhook a second
     await tg.call('setWebhook', { ...payload, ip_address: ip });
   }
 }

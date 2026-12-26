@@ -449,13 +449,14 @@ test('the bot name is learned from Telegram, so mentions work without a setting'
 const NO_HOST = { method: 'setWebhook', error_code: 400, description: 'Bad Request: bad webhook: Failed to resolve host: Temporary failure in name resolution' };
 
 test('when Telegram cannot resolve our address, the webhook is registered with its IP', async () => {
-  const s = await setup(); s.env.HQ_PUBLIC_URL = 'https://hq.test';
+  const waits = [];                                         // Telegram answers 429 to a second setWebhook within a second
+  const s = await setup({ sleep: async (ms) => { waits.push(ms); } }); s.env.HQ_PUBLIC_URL = 'https://hq.test';
   s.tg.dns = ['192.0.2.7'];
   s.tg.fail.push(NO_HOST);
   await runChannels(s.env, s.deps);
   const sets = s.tg.calls.filter((c) => c.method === 'setWebhook');
   assert.equal(sets.length, 2); assert.equal(sets[0].body.ip_address, undefined); assert.equal(sets[1].body.ip_address, '192.0.2.7');
-  assert.equal(s.tg.dnsAsked, 'hq.test');
+  assert.equal(s.tg.dnsAsked, 'hq.test'); assert.ok(waits[0] > 1000);
 });
 
 test('a registered webhook is checked now and then, and registered again when deliveries fail', async () => {

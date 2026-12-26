@@ -64,5 +64,32 @@ What the real files showed, and what changed:
 
 Done in production on 2026-12-26 after the owner's approval: 42 of 111 documents reclassified and 7 larger files loaded, no failures. Checked in the production database: 130 places, 127 distinct files, 116 documents; sizes and checksums of the 7 match the originals. The 616 MB DXF stays out; its ZIP is loaded. One bill of quantities with a long title became `spec`; the rule is fixed, and `reclassify` after the next release puts it right.
 
+## Proposal: reading the 22 `needs_ocr` files at zero cost
+Status: **Proposed**, 2026-12-26. Nothing built, no company file read or sent anywhere for this.
+
+**The set** (production database): 7 scanned PDFs (17 pages), 9 pictures, and 6 PDFs (18 pages) that are not scans but have fonts without a letter table. 44 pages in all. At least half are drawings or photos, where OCR yields labels and dimensions, not sentences.
+
+| Way | Files leave the current places? | Cost | Judgement |
+|---|---|---|---|
+| **A. `tesseract.js` 7.0.0 in the loader, on the owner's computer** | No: the originals are already there; only the text goes to our HQ | 0 | **Recommended first** |
+| B. Workers AI vision model (such as `gemma-4-26b-a4b-it`) | Goes from our R2 to Cloudflare's models. Cloudflare states no retention and no training | 0 within 10,000 neurons a day, shared by the whole account (the workspace's transcription uses it too). Above that a Workers Paid account is billed | Second choice, for pages A reads badly; needs the owner's approval and a hard page cap |
+| C. The heavy lane's sandbox | Yes, to the model provider | Paid | Not for this |
+
+Workers AI `toMarkdown` is not a substitute: for pictures it returns a description, not a transcription.
+
+**What was tried:** one invented page with Arabic, English, dates and prices, rendered in a browser and read by A in this container: no wrong character, in a sharp picture and in a small compressed JPEG, 0.6 s or less each. That is the easy case. Real scans, phone photos, tables and stamps are not measured and will be worse.
+
+**Rough use of B** (assumed 3,000 tokens in and 2,000 out per page, not measured): about 80 neurons a page, 3,600 for all 44.
+
+**Steps for A**
+1. The six PDFs with broken fonts first: three look like letter codes moved by a fixed amount, which code can undo exactly. If that holds, they need no OCR.
+2. `load-folder.mjs ocr <folder> <workdir>`: render the PDF pages, read them, and write text with a confidence per page to the work folder. Nothing is sent.
+3. Check a sample by eye against the originals, above all prices and dates.
+4. A route that accepts text for a stored version (`text_note`: "read by OCR, confidence N"). Such text is searchable, but a price or date taken from it must be shown as unverified. Pages under an agreed confidence stay `needs_ocr`.
+
+**Needs:** new dev-side dependencies `tesseract.js` (Apache-2.0), Arabic and English language data (npm `@tesseract.js-data/*`, MIT package; the licence of the data itself is to be confirmed) and a PDF renderer, installed in the loader's folder on her computer and not in the Worker. The owner's approval is needed to run it there and to write the text into production, and the route needs a production release.
+
+Sources: developers.cloudflare.com/workers-ai/platform/pricing/, /workers-ai/platform/data-usage/, /workers-ai/features/markdown-conversion/
+
 ## Resume point
 After the next release: call `reclassify` once. Then register suppliers from the loaded offers, then OCR in the heavy lane and semantic search.

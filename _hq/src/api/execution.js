@@ -10,8 +10,8 @@ export const routes = (registry) => {
       const b = await request.json().catch(() => null) || {};
       // over HTTP a file is always a stored document version, so its permissions are checked
       const files = Array.isArray(b.files) ? b.files.map((f) => ({ versionId: f && f.versionId })) : [];
-      const { goal, budgetUsd, maxMinutes, network, tier, projectId, taskRef, visibility } = b;
-      return json(await startJob(env, user, { goal, budgetUsd, maxMinutes, network, tier, projectId, taskRef, visibility, files }, opts), 201);
+      const { goal, budgetUsd, maxMinutes, network, tier, skills, projectId, taskRef, visibility } = b;
+      return json(await startJob(env, user, { goal, budgetUsd, maxMinutes, network, tier, skills, projectId, taskRef, visibility, files }, opts), 201);
     } },
     { method: 'GET', pattern: /^\/api\/jobs$/, async handler(request, env, user) {
       return json({ results: await listJobs(env, user, { activeOnly: new URL(request.url).searchParams.get('active') === '1' }) });

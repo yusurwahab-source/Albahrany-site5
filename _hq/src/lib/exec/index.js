@@ -6,6 +6,7 @@ import { logEvent, userActor } from '../events.js';
 import { requirePermission, visibilityWhere, canUseVisibility } from '../permissions.js';
 import { getSetting } from '../settings.js';
 import { checkBudget } from '../resources.js';
+import { loadSkills, logSkillUse } from '../skills/index.js';
 import { runtimes as builtIn } from './runtimes.js';
 import { normalizeNetwork, safeName, mostPrivate, sha256, MAX_FILES, MAX_FILE_BYTES, VISIBILITY_ORDER } from './limits.js';
 
@@ -26,7 +27,7 @@ const short = (e) => String(e && e.message || e).slice(0, 300);
 
 /**
  * Start a heavy job. input: { goal, files: [{ versionId } | { name, bytes, mime }], budgetUsd, maxMinutes,
- * network: 'none' | 'open' | { hosts }, tier, projectId, taskRef, visibility }.
+ * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], projectId, taskRef, visibility }.
  * Only the files listed here reach the sandbox.
  */
 export async function startJob(env, user, input, { registry = builtIn, now = Date.now() } = {}) {
@@ -47,6 +48,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const budgetUsd = input.budgetUsd ?? taskLimit;
   if (!(typeof budgetUsd === 'number' && budgetUsd >= 0.01 && Number.isFinite(budgetUsd))) throw bad('budgetUsd must be a number of US dollars, at least 0.01');
 
+  const skills = await loadSkills(env, input.skills || [], scope);
   const { files, levels } = await resolveFiles(env, user, input.files || []);
   if (input.visibility && !VISIBILITY_ORDER.includes(input.visibility)) throw bad('unknown visibility');
   const visibility = mostPrivate([input.visibility || 'shared', ...levels]);
@@ -64,9 +66,9 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const id = newId('job');
   const at = nowIso(now);
   await db.batch([
-    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at)
-        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?)`)
-      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at),
+    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at, skills)
+        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at, JSON.stringify(skills.map(({ name, version }) => ({ name, version })))),
     ...files.map((f, i) => db.prepare('INSERT INTO exec_job_files (job_id, seq, name, version_id, bytes, sha256) VALUES (?,?,?,?,?,?)').bind(id, i, f.name, f.versionId, f.bytes, f.sha256)),
   ]);
   const refusal = await reservationRefusal(db, { budgetUsd, taskLimit, projectId, taskRef, scope });
@@ -83,6 +85,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
     ref = await runtime.start({
       id, goal, budgetUsd, maxMinutes, network, model: model.id,
       files: files.map(({ name, mime, bytes, read }) => ({ name, mime, bytes, read })),
+      skills,
     }, ctx);
   } catch (e) {
     await db.prepare("UPDATE exec_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?").bind(short(e), nowIso(now), id).run();
@@ -96,6 +99,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
     throw new HttpError(504, 'start_failed', 'the job could not start in time');
   }
   await logEvent(db, { actor: userActor(user), type: 'job.started', subjectKind: 'job', subjectId: id, data: { runtime: row.name, model: model.id, budgetUsd, maxMinutes, network: network.mode, files: files.length } });
+  await logSkillUse(db, userActor(user), id, skills);
   return view(db, id);
 }
 
@@ -229,7 +233,7 @@ export async function getArtifact(env, user, artifactId) {
 
 const summaryView = (j) => ({
   id: j.id, goal: j.goal, status: j.status, stopReason: j.stop_reason, error: j.error, summary: j.summary, runtime: j.runtime, model: j.model,
-  visibility: j.visibility, projectId: j.project_id, taskRef: j.task_ref, network: JSON.parse(j.network), budgetUsd: j.budget_usd, usd: j.usd, costKnown: !!j.cost_known,
+  visibility: j.visibility, projectId: j.project_id, taskRef: j.task_ref, network: JSON.parse(j.network), skills: JSON.parse(j.skills), budgetUsd: j.budget_usd, usd: j.usd, costKnown: !!j.cost_known,
   startedBy: j.owner_id, createdAt: j.created_at, deadlineAt: j.deadline_at, finishedAt: j.finished_at,
 });
 async function view(db, id) {

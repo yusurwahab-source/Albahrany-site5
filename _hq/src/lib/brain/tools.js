@@ -171,7 +171,9 @@ export const TOOLS = {
       const v = await ctx.documents.currentVersion(ctx.db, ctx.user, { projectId: await projectNamed(ctx, a.project), kind: a.kind });
       const item = v && await documentItem(ctx, v);
       if (!item) return { data: { result: null } };
-      return { data: { result: { id: item.id, title: item.title, file: item.fileName, evidence: v.evidence ?? null } }, items: [item] };
+      return { data: { result: { id: item.id, title: item.title, file: item.fileName, evidence: v.evidence ?? v.why ?? null, confidence: v.confidence ?? null,
+        // conflict: the files disagree about which is newest, so the answer must ask for confirmation
+        conflict: v.conflict ?? null, otherDocuments: (v.otherDocuments || []).map((o) => ({ id: o.versionId, file: o.fileName, date: o.docDate })) } }, items: [item] };
     },
   },
   calculate: {

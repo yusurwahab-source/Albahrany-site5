@@ -54,7 +54,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: Gateway that resolves the caller (Cloudflare Access email or Telegram id) to a user and role; permission check helper used by every read and write; append-only events table; trust label on every inbound item.
 - Acceptance criteria: Unknown caller rejected; every request leaves an event; permission tests pass.
 - Tests: Unit + integration tests (basis of Test 9).
-- Results: Tested: identity by Access e-mail or Telegram id, role permissions with visibility scopes, refusals logged, unknown HTTP callers get 401 (unit tests; basis of Test 9 passes). Not yet integrated with a real Access application. Starts with owner = everything except other people's private notes; others = shared (KG-01).
+- Results: Tested: identity by Access e-mail or Telegram id, permission matrix as data, refusals logged, unknown HTTP callers get 401. Matrix per D-038: the three users see the same company information, private notes stay personal, approvals and settings stay with the owner (migration 0004). Not yet integrated with a real Access application or real users on staging.
 
 ## T-005 Model access through AI Gateway with routing and cost logging
 - Status: `[~]`
@@ -73,7 +73,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Tested (keyword part): save, recall with source/author/date, approve, correct by superseding, history, 'not known' on no match; Arabic full-text search. Tests 3, 5, 8 pass at library level. Not yet: semantic search (Vectorize), Workspace V2 memory bridge.
 
 ## T-007 Document ingestion pipeline
-- Status: `[ ]`
+- Status: `[~]` Tested with invented fixtures and integrated (PR 41); not yet tried on the company's real files (T-008)
 - Dependencies: T-003,T-005
 - Implementation: Upload to R2; text extraction (text PDFs, Excel, Word; OCR for scans); chunk + embed; classify kind (supplier offer / our quotation / draft contract / signed contract / BOQ / spec / drawing / report); link to project, client, supplier, brand; detect versions and duplicates by content hash and naming.
 - Acceptance criteria: All text-readable files of the first set are indexed with kind and project; scanned ones listed for OCR.
@@ -89,7 +89,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Blocked: uploading company files to our own cloud storage needs the owner's go-ahead (asked with the plan).
 
 ## T-009 Document-control skill and file answers
-- Status: `[ ]`
+- Status: `[~]` Tested with invented fixtures and integrated (PR 41); not yet tried on the company's real files (T-008)
 - Dependencies: T-006,T-008
 - Implementation: Custom skill: which version is current, supplier offer vs our quotation, signed vs draft; answers cite file and page and can return the file.
 - Acceptance criteria: Test 1 passes on the Zakho folder.
@@ -137,7 +137,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-015 Telegram bridge (transport only)
-- Status: `!`
+- Status: `[~]` Tested with a fake Telegram and integrated (PR 39); a real bot needs the owner's token `!`
 - Dependencies: T-004
 - Implementation: Minimal bot Worker: webhook verification, user allowlist, envelope (sender, message id, chat id, reply-to, timestamp), attachments to R2 once, de-duplication, loop guard, delivery status; group + private chats; outbound notifications.
 - Acceptance criteria: Text, voice, image and file arrive in the brain exactly once with identity; replies and reminders are delivered; unknown senders dropped.
@@ -169,7 +169,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-019 Heavy lane v1: isolated execution environment
-- Status: `[ ]`
+- Status: `[~]` Tested with the mock runtime and integrated (PR 40); Managed Agents tested against a fake API only, no real run until a budget and key exist `!`
 - Dependencies: T-005,T-011
 - Implementation: Per-task sandbox with Python, LibreOffice and document tools; only task files copied in; budget, time limit, network allowlist; artifacts returned to R2; progress events.
 - Acceptance criteria: A sandbox task produces a file and cannot reach production data or secrets.
@@ -209,12 +209,12 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-024 Role definitions: executive and administration
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: T-011
 - Implementation: Executive Orchestrator, Executive Assistant, Knowledge Manager, Document Controller, Project Manager, Operations Manager, Chief Coordination Officer as registry records with skills, tools, permissions, metrics, escalation.
 - Acceptance criteria: Roles appear in the workspace 'digital employees' page with their history.
 - Tests: Role selection tests.
-- Results: none yet
+- Results: Tested at library level: 35 roles in 6 departments as data (migration 0003), owner can switch a role off and on, a disabled role cannot be started (T18), role activity is derived only from real events (feeds the workspace and the 3D office). Not yet: skills and tools attached per role, use by the orchestrator (stream B), workspace page.
 
 ## T-025 Coordination engine
 - Status: `[ ]`

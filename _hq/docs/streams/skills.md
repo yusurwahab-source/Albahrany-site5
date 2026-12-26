@@ -1,4 +1,4 @@
-# Stream D: Skills library (T-020, preparation)
+# Stream D: Skills library (T-020, preparation; T-039 company documents)
 
 Maturity: **Implemented**. Each script was run on synthetic files on a development machine with the same Python libraries the sandbox documents. **No skill has run in the real sandbox**, and no agent has followed the instructions yet, so none is Integrated or Approved.
 
@@ -24,6 +24,20 @@ Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629
 | pptx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Presentations | Experimental: implemented, not run in the sandbox |
 | skill-creator | Reference | anthropics/skills @719bc4d | Apache-2.0 | Development only | Writing and evaluating our skills | Not copied: its scripts need the `claude` command line |
 
+## Company documents (T-039)
+`skills/company_docs/`, class Custom, Experimental. Migration 0402. Proposed registry row:
+
+| company_docs | Custom | ours | internal | Heavy lane | Offers, contracts, annexes, reports with the company letterhead or neutral; "change the price only" | Experimental: tested locally, not run in the sandbox |
+|---|---|---|---|---|---|---|
+
+- **Identity apart from content.** An identity is one JSON file plus its pictures: letterhead, footer, margins, colours, font. Any other entry (client, price, date, signature, stamp) is refused when it is loaded, and so are a draft and a variant that is `only_for` somebody else. `neutral` ships with the skill and holds no company name or picture.
+- **No logo is in the repository.** The company identity is passed to a job as files. Open: where HQ keeps it and how a job picks it up (planning thread; storing it in HQ is an upload and follows the owner's rules).
+- **Signatures and stamps** are never placed; only empty places are drawn.
+- **Prices** (`scripts/quote.py`, standard library): totals are computed and never stored; a missing price gives no total; "change the price only" returns the new offer and the list of changed figures. A test compares every other field.
+- Checked by eye on rendered pages with invented content: Arabic and English, mixed numbers and units, a table over a page break, the signature block. Rendered with LibreOffice, not opened in Word itself.
+- A model code can still break at its hyphen at the end of a line (`R-` / `410A`).
+- Owner's choice of letterhead: asked on a card on 2026-12-26, see the thread. Until then no company identity is approved.
+
 ## Why adapted
 The sandbox documentation (read 2026-12-26) lists openpyxl, python-docx, python-pptx, pypdf, pandas, LibreOffice, Poppler, qpdf, pandoc and Chromium, but not docx-js, pptxgenjs, pdfplumber, reportlab, pdf2image or markitdown. With a closed network nothing can be installed, so the instructions use what is there. Added: right-to-left Arabic (python-docx and python-pptx have no support for it), A4, and "never invent, leave the place empty". Changes per skill are in each NOTICE.md; the upstream scripts are unmodified.
 
@@ -44,7 +58,7 @@ Nothing is added to `package.json`. Upstream scripts were read before copying: t
 - Arabic typed into PDF form fields may show unjoined letters in some viewers; FORMS.md gives another way.
 
 ## Blocked on the owner
-- Official letterhead and document templates (T-020 asks for them). Until they arrive the skills leave the letterhead out.
+- Her choice of letterhead (T-039). Until then documents use the neutral version.
 - First real run: API key, monthly budget above 0 and approval to send files to Managed Agents (see `execution.md`).
 
 ## Resume point

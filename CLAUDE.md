@@ -39,6 +39,7 @@ Specialist services: refrigeration, after-sales, TAB, energy efficiency, IAQ and
 - Tests: `npm test` (unit), `npm run test:integration` (local `wrangler dev`), `node --test _worker/test/e2e/*.test.mjs` (Playwright). Run `npm run build` before deploying; `npm run deploy:staging` uses separate staging data.
 - Attachments are never public. Do not add an email service or notifications without the owner's approval.
 - `_config.yml` keeps `CLAUDE.md` out of the published site. Folders starting with `_` or `.` are never published.
+- `_hq/` is a separate project that only shares this repository: ALBAHRANY AI HQ, the company brain Worker (`albahrany-hq`, own D1 and R2). It is never published (`.assetsignore`) and has its own rules: read `_hq/CLAUDE.md` and `_hq/docs/COORDINATION.md` before touching it.
 
 ## Language
 

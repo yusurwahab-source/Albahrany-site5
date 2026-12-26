@@ -1,0 +1,19 @@
+{
+  "name": "albahrany-ai-hq",
+  "private": true,
+  "description": "ALBAHRANY AI HQ: the company brain Worker (identity, memory, documents, tasks, events).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/unit/*.test.mjs",
+    "dev": "wrangler dev --env staging",
+    "migrate:local": "wrangler d1 migrations apply HQ_DB --local --env staging",
+    "migrate:staging": "wrangler d1 migrations apply HQ_DB --remote --env staging",
+    "deploy:staging": "wrangler deploy --env staging"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  }
+}

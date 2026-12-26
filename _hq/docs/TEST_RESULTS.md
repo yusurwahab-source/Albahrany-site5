@@ -1,0 +1,26 @@
+# TEST RESULTS (acceptance tests, D-020)
+
+Nothing is built yet: every test is "Not run". A result is recorded only as observed, with date and evidence.
+
+| # | Test | Passes when | Status |
+|---|---|---|---|
+| T1 | Company knowledge (Zakho quotation) | Answers from real files; separates the supplier offer from our own quotation (expected figures are kept outside the repository); names the right version with evidence; shows source; sends the file | Not run |
+| T2 | Voice tasks | An Iraqi-dialect voice note with several requests becomes tasks with owners and dates | Not run |
+| T3 | Persistent memory | A recorded decision is recalled later with context, source and date | Not run |
+| T4 | Follow-up | A task for Mahmoud is created, tracked, reminded per permissions | Not run |
+| T5 | Knowledge update | A corrected fact is no longer used as current | Not run |
+| T6 | Conflict detection | A contradiction between two documents is found and clarification is requested | Not run |
+| T7 | Daily intelligence | A personal daily report per user | Not run |
+| T8 | Unknown information | Says it does not know; no invented answer | Not run |
+| T9 | Permissions | A user cannot reach information outside their permission | Not run |
+| T10 | Deep research (AHU manufacturing feasibility) | Report, verified sources, competitor and supplier comparison, financial model, Excel, presentation | Not run |
+| T11 | Complete engineering workflow (250 TR hospital) | Similar projects found, prices compared, draft quotation prepared, follow-up assigned | Not run |
+| T12 | Independent execution | A long task continues in the background, keeps progress, recovers from an error | Not run |
+| T13 | Cross-agent coordination | A changed approved spec flags every affected document, task and role | Not run |
+| T14 | Deliverable quality | PDF, Excel, Word, PowerPoint are generated and checked before delivery | Not run |
+
+## Results log
+- 2026-12-26, commit b320e6c, `npm test`: 10 of 10 unit tests pass. Covered at library level (not yet through a real interface): Test 3 (decision saved and recalled with source and date), Test 4 (task for Mahmoud reminded and escalated), Test 5 (corrected fact no longer current), Test 8 (unknown question returns nothing), Test 9 (permissions). These acceptance tests stay "Not run" end to end until they pass through the workspace or Telegram on staging.
+
+## Added acceptance tests (owner, 2026-12-26), all Not run
+T15 register a project without starting any other work · T16 economical model chosen for simple tasks · T17 simple operations done in code without AI · T18 a disabled agent or skill cannot be called · T19 budget is really enforced · T20 concurrent tasks do not exceed financial limits · T21 model change keeps memory · T22 provider change keeps information · T23 data privacy respected when the provider changes · T24 external search blocked when switched off · T25 system keeps running after Claude Code is closed · T26 update keeps data · T27 development sessions resume from the last point · T28 development sessions do not conflict · T29 natural-language control commands understood · T30 usable without technical knowledge.

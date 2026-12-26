@@ -86,8 +86,10 @@ Every page is read at least twice with different thresholds. **A high confidence
 | Package | Version | Licence | Source |
 |---|---|---|---|
 | tesseract.js (with tesseract.js-core) | 7.0.0 | Apache-2.0 | github.com/naptha/tesseract.js |
-| @tesseract.js-data/ara, /eng | 1.0.0 | MIT package; licence of the trained data itself not confirmed | github.com/naptha/tessdata |
-| @napi-rs/canvas | 1.2.1 | MIT | github.com/Brooooooklyn/canvas |
+| @tesseract.js-data/ara, /eng | 1.0.0 | MIT package; its README says the data is an integer version of "Tessdata Best", which is Apache-2.0 (github.com/tesseract-ocr/tessdata_best) | github.com/naptha/tessdata |
+| @napi-rs/canvas | 1.2.1 | MIT; its compiled file includes other libraries, see below | github.com/Brooooooklyn/canvas |
+
+Checked 2026-12-26 in the published Windows package `@napi-rs/canvas-win32-x64-msvc` 1.2.1 (its own component list, `sbom.cdx.json`): Skia (BSD-3-Clause, from Skia's repository), FreeType (FTL), ICU, libpng, libwebp, libjxl, libjpeg-turbo, libavif and small Rust libraries under MIT, Apache-2.0, BSD, ISC, Zlib or Unicode. Four CSS parsing libraries are MPL-2.0, which asks for their source only when the file is passed on to others. The list states no licence for 8 components (Skia's font library and command-line helpers among them). No GPL, AGPL or LGPL in the list. Nothing here stands in the way of using it unchanged on our own computer; look again before shipping it to anyone.
 
 **For the planning thread:** the brain should present a passage with `ocrConfidence` as unverified and ask for a look at the original before using its prices or dates (`src/lib/brain/tools.js` is not in this stream).
 

@@ -177,17 +177,21 @@ test('a file over the Telegram limit is explained instead of silently lost', asy
   assert.equal(s.brain[0].attachmentErrors[0].name, 'big.zip');
 });
 
-test('an album becomes one brain message with all its files', async () => {
-  let release; const gate = new Promise((r) => { release = r; });
-  const s = await setup({ sleep: () => gate });
-  s.tg.files.A = { body: 'a' }; s.tg.files.B = { body: 'b' };
-  const p = (id, caption) => msg({ text: undefined, caption, media_group_id: 'g1', photo: [{ file_id: id, file_unique_id: id, width: 9, height: 9 }] });
-  const first = s.post(p('A', 'صور الموقع')), second = s.post(p('B'));
-  await new Promise((r) => setTimeout(r, 20)); release();
-  await Promise.all([first, second]);
-  assert.equal(s.brain.length, 1); assert.equal(s.brain[0].text, 'صور الموقع'); assert.equal(s.brain[0].attachments.length, 2);
-  assert.equal(s.tg.sent().length, 1);
-  assert.equal((await s.rows("SELECT * FROM telegram_inbox WHERE status = 'done'")).length, 2);
+test('an album becomes one brain message with all its files, whichever part arrives first', async () => {
+  for (const reversed of [false, true]) {
+    let release, waiting; const gate = new Promise((r) => { release = r; }), started = new Promise((r) => { waiting = r; });
+    const s = await setup({ sleep: () => { waiting(); return gate; } });
+    s.tg.files.A = { body: 'a' }; s.tg.files.B = { body: 'b' };
+    const p = (id, caption) => msg({ text: undefined, caption, media_group_id: 'g1', photo: [{ file_id: id, file_unique_id: id, width: 9, height: 9 }] });
+    const parts = [p('A', 'صور الموقع'), p('B')]; if (reversed) parts.reverse();
+    const first = s.post(parts[0]); await started;          // the first part is waiting for the rest
+    const second = s.post(parts[1]);
+    while ((await s.row('SELECT COUNT(*) AS n FROM telegram_inbox')).n < 2) await new Promise((r) => setImmediate(r));
+    release(); await Promise.all([first, second]);
+    assert.equal(s.brain.length, 1); assert.equal(s.brain[0].text, 'صور الموقع'); assert.equal(s.brain[0].attachments.length, 2);
+    assert.equal(s.tg.sent().length, 1);
+    assert.equal((await s.rows("SELECT * FROM telegram_inbox WHERE status = 'done'")).length, 2);
+  }
 });
 
 /** Posts the updates while the first is still being handled, each stored before the next arrives. */

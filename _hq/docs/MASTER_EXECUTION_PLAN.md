@@ -54,7 +54,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: Gateway that resolves the caller (Cloudflare Access email or Telegram id) to a user and role; permission check helper used by every read and write; append-only events table; trust label on every inbound item.
 - Acceptance criteria: Unknown caller rejected; every request leaves an event; permission tests pass.
 - Tests: Unit + integration tests (basis of Test 9).
-- Results: Tested: identity by Access e-mail or Telegram id, role permissions with visibility scopes, refusals logged, unknown HTTP callers get 401 (unit tests; basis of Test 9 passes). Not yet integrated with a real Access application. Starts with owner = everything except other people's private notes; others = shared (KG-01).
+- Results: Tested: identity by Access e-mail or Telegram id, permission matrix as data, refusals logged, unknown HTTP callers get 401. Matrix per D-038: the three users see the same company information, private notes stay personal, approvals and settings stay with the owner (migration 0004). Not yet integrated with a real Access application or real users on staging.
 
 ## T-005 Model access through AI Gateway with routing and cost logging
 - Status: `[~]`
@@ -209,12 +209,12 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-024 Role definitions: executive and administration
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: T-011
 - Implementation: Executive Orchestrator, Executive Assistant, Knowledge Manager, Document Controller, Project Manager, Operations Manager, Chief Coordination Officer as registry records with skills, tools, permissions, metrics, escalation.
 - Acceptance criteria: Roles appear in the workspace 'digital employees' page with their history.
 - Tests: Role selection tests.
-- Results: none yet
+- Results: Tested at library level: 35 roles in 6 departments as data (migration 0003), owner can switch a role off and on, a disabled role cannot be started (T18), role activity is derived only from real events (feeds the workspace and the 3D office). Not yet: skills and tools attached per role, use by the orchestrator (stream B), workspace page.
 
 ## T-025 Coordination engine
 - Status: `[ ]`

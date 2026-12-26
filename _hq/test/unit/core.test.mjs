@@ -60,8 +60,11 @@ test('Test 9: permissions hide restricted and private records and log refusals',
   await saveMemory(db, u.staff, { title: 'خاص محمود', body: 'ملاحظة زاخو لمحمود', visibility: 'private' });
   await saveMemory(db, u.owner, { title: 'عام', body: 'مشروع زاخو غرف تجميد' });
   assert.equal((await searchMemory(db, u.owner, 'زاخو')).length, 3);   // not Mahmoud's private note
-  assert.deepEqual((await searchMemory(db, u.partner, 'زاخو')).map((r) => r.title), ['عام']);
-  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 2);   // shared + own private
+  // D-038: the three users see the same company information; private notes stay personal
+  assert.deepEqual((await searchMemory(db, u.partner, 'زاخو')).map((r) => r.title).sort(), ['عام', 'هامش الربح'].sort());
+  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 3);   // shared + restricted + own private
+  db.raw.exec("UPDATE permissions SET scope = 'shared' WHERE role = 'staff' AND action IN ('memory.read','memory.write')");
+  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 2);   // the matrix is data: narrowing a role hides restricted records again
   await assert.rejects(() => saveMemory(db, u.staff, { title: 'a', body: 'b', visibility: 'restricted' }), /visibility/);
   const draft = await saveMemory(db, u.staff, { title: 'اقتراح', body: 'نغير المورد', approve: true });
   assert.equal(draft.status, 'draft');                                  // staff cannot self-approve

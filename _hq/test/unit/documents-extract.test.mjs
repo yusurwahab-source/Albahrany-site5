@@ -180,6 +180,7 @@ test('classification: drawing sheets by name, calculations, and drawings only me
   assert.equal(k('حساب_الأحمال_مخزن.pdf'), 'report'); assert.equal(k('المذكرة_الحسابية.pdf'), 'report');
   assert.equal(k('calcs.xlsx', 'README\nHouse - calculation workbook\nPrepared from the electrical drawing set and the data given by the owner of the building.'), 'report');
   assert.equal(k('briefing.pdf', 'Update\nOn 8 December we sent the drawings and the list of quantities to the factory in Italy for review'), 'unknown');
+  assert.equal(k('list.pdf', 'جدول كميات ومواصفات منظومة التكييف وسحب الرطوبة لمسبح مدرسة الوادي الأزرق\nملاحظة عامة'), 'boq');   // a long title
   assert.equal(k('update.pdf', 'مستجدات المصنع\n8 كانون الأول: أرسلنا الملفات وجدول الكميات إلى المصنع في إيطاليا لغرض الدراسة والتسعير'), 'unknown');
 });
 

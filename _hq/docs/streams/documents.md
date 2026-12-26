@@ -62,5 +62,7 @@ What the real files showed, and what changed:
 - `POST /api/documents/reclassify {after, limit}` (repeat until `next` is null) judges stored documents again from their stored text; what a person confirmed is not touched. A read-only trial on the production text took `unknown` from 54 to about 25 of 111 documents.
 - **Files from 30 to 95 MB** are stored as a stream with `sha256=` in the address; storage checks the checksum. Their text is not read (`unsupported`), they are found by file name and project, and the file route returns them as a stream. `getFile` (bytes in memory, used by channels) refuses them with 413. Tried in local workerd with 88 MB: stored in 1 s and returned identical; a wrong checksum was refused. The 95 MB limit leaves room under Cloudflare's request body limit.
 
+Done in production on 2026-12-26 after the owner's approval: 42 of 111 documents reclassified and 7 larger files loaded, no failures. Checked in the production database: 130 places, 127 distinct files, 116 documents; sizes and checksums of the 7 match the originals. The 616 MB DXF stays out; its ZIP is loaded. One bill of quantities with a long title became `spec`; the rule is fixed, and `reclassify` after the next release puts it right.
+
 ## Resume point
-After the release that contains this: call `reclassify`, run the loader again for the larger files, then register suppliers. Then OCR in the heavy lane and semantic search.
+After the next release: call `reclassify` once. Then register suppliers from the loaded offers, then OCR in the heavy lane and semantic search.

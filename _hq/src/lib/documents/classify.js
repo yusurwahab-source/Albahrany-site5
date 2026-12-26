@@ -72,10 +72,11 @@ export function classify({ fileName, text = '', sourcePath = '' }) {
   if (/\.(dwg|dxf|rvt|dwf)$/i.test(fileName)) return { kind: 'drawing', confidence: 'inferred', evidence: ['CAD file type'] };
 
   const heading = lines.join('\n').slice(0, 800);
-  // A sentence that mentions drawings or a bill of quantities does not make the document one.
+  // A sentence that mentions drawings or a bill of quantities does not make the document one;
+  // a long line counts only by how it starts, as a long title does.
   const { drawing, boq, ...others } = PATTERNS;
   const inHeading = firstMatch(others, heading);
-  const title = firstMatch({ drawing, boq }, heading.split('\n').map((l) => (l.length > 60 ? ' '.repeat(l.length) : l)).join('\n'));
+  const title = firstMatch({ drawing, boq }, heading.split('\n').map((l) => (l.length > 60 ? l.slice(0, 20).padEnd(l.length) : l)).join('\n'));
   const inText = title && (!inHeading || title.at < inHeading.at) ? title : inHeading;
   const inName = firstMatch(NAME_PATTERNS, name);
   // Suppliers often answer on the request form itself: then the file name decides.

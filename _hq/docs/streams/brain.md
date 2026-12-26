@@ -54,9 +54,9 @@ Tested = unit tests with scripted model answers; also run once in local `wrangle
 | Tools: memory, tasks, reminders, projects, arithmetic, settings, skills, heavy jobs | Tested | `tools.js` |
 | Digital employees started and finished as real events, switched off by name | Tested | `index.js` |
 | Knowledge gaps and contradictions (T-018) | Tested | `gaps.js` |
-| Documents | Blocked on stream A; tested against a fake with the agreed interface | `documents.js` |
+| Documents: files sent in chat are filed, searched, latest version with its reason, handed over | Tested with stream A's real library | `documents.js`, `tools.js` |
 
-Acceptance through `handleMessage`: Tests 3, 4, 5, 8 and T15, T17, T18, T24, T29 pass; Test 6 and the gap rule (asked once, answer saved) pass; Test 9 passes for the group and for a narrowed role.
+Acceptance through `handleMessage`: Tests 1 (invented files), 3, 4, 5, 8 and T15, T17, T18, T24, T29 pass; Test 6 and the gap rule (asked once, answer saved) pass; Test 9 passes for the group and for a narrowed role.
 
 ## How it behaves
 1. An open question or confirmation is answered first. An unrelated message closes it.
@@ -73,7 +73,7 @@ import { handleMessage } from './lib/brain/index.js';
 streamRoutes.push(...chatRoutes);
 channels.handleMessage = handleMessage;
 ```
-When stream A merges, replace the body of `src/lib/brain/documents.js` with its re-export; nothing else changes. Results need `versionId`, a `title` or `fileName`, and `text` / `page` for chunks; `currentVersion` may add `evidence`.
+`src/lib/brain/documents.js` already points at stream A's library.
 Extra tools (web search, T-022): pass `deps.tools = { name: { description, args, needs: 'internet', run(ctx, args) -> { data, items? } } }`. A tool is offered only when the plan allows it.
 
 ## Known limits
@@ -83,9 +83,8 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `model.default` works by choosing that model's tier; with two enabled models in one tier, `pickModel` would need to read the setting.
 - `feature.ocr`, `feature.parallel_agents`, `feature.virtual_computer`, `feature.extra_reviews` are stored; the part that owns each function has to read them.
 - Uploads under `inbox/` that are never sent are not cleaned up.
-- Until stream A merges, a sent file is stored but not indexed, and the reply says so.
 
 No dependency added.
 
 ## Resume point
-Wire at merge; connect documents when stream A lands; when a budget exists, run the acceptance tests against a real economy and balanced model and tune the prompt.
+Wire at merge; when a budget exists, run the acceptance tests against a real economy and balanced model and tune the prompt.

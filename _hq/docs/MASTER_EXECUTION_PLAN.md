@@ -121,7 +121,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: FIRST USABLE POINT (MVP) is reached here with T-009 and T-010.
 
 ## T-013 Voice notes in Iraqi Arabic
-- Status: `[ ]`
+- Status: `[!]` Set aside by the owner on 2026-12-27 (D-049); not to be worked on until she raises it again
 - Dependencies: T-011
 - Implementation: Transcription (reuse Workers AI Whisper path), then extraction of several tasks/owners/dates from one note; show the transcript for correction.
 - Acceptance criteria: Test 2 passes on real recordings; error figures recorded.

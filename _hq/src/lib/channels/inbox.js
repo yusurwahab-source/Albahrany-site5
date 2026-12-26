@@ -13,12 +13,13 @@ const MAX_ATTEMPTS = 3;
 const ALBUM_WAIT_MS = 1500;            // Telegram sends an album as separate messages
 const HOUR = 3600e3;
 const TEXTS = {
-  hello: 'هلا بيك. اكتب أو سجّل أو دز ملف، والرد يوصلك هنا.',
-  unsupported: 'هذا النوع من الرسائل ما أكدر أقراه. دزه نص أو صوت أو صورة أو ملف.',
+  hello: 'هلا بيك. اكتب أو دز ملف، والرد يوصلك هنا.',
+  unsupported: 'هذا النوع من الرسائل ما أكدر أقراه. دزه نص أو صورة أو ملف.',
+  voice: 'الرسائل الصوتية ما مدعومة حالياً. اكتبلي بدلها.',
   failed: 'صار خلل وما كدرت أكمل هاي الرسالة. جرب دزها مرة ثانية.',
   connected: 'تم ربط المجموعة. اذكر اسم البوت أو رد على رسالته حتى يجاوب.',
   disconnected: 'تم فصل المجموعة. ما راح أجاوب هنا.',
-  linked: (name) => `هلا ${name}، تم ربط حسابك. اكتب أو سجّل أو دز ملف، والرد يوصلك هنا.`,
+  linked: (name) => `هلا ${name}، تم ربط حسابك. اكتب أو دز ملف، والرد يوصلك هنا.`,
   linkedNotice: (name) => `انربط حساب تيليجرام باسم ${name}. إذا مو صاحب الاسم هو اللي ربطه، بلغ حتى نفصله.`,
   tooBig: (names) => `الملف أكبر من حد تيليجرام (20 ميگابايت): ${names}. ارفعه من مساحة العمل.`,
   groupRequest: (title) => `البوت انضاف لمجموعة «${title}» وهو ساكت بيها. إذا تريد يشتغل هناك، اكتب بالمجموعة: ‎/connect`,
@@ -35,11 +36,11 @@ function mention(text, username) {
 
 function fileOf(m) {
   const photo = m.photo?.length ? m.photo.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a)) : null;
-  const pick = m.document ? ['document', m.document] : photo ? ['photo', photo] : m.voice ? ['voice', m.voice] : m.audio ? ['audio', m.audio]
+  const pick = m.document ? ['document', m.document] : photo ? ['photo', photo] : m.audio ? ['audio', m.audio]
     : m.video ? ['video', m.video] : m.video_note ? ['video_note', m.video_note] : null;
   if (!pick) return null;
   const [kind, f] = pick;
-  const mime = f.mime_type || { photo: 'image/jpeg', voice: 'audio/ogg', video: 'video/mp4', video_note: 'video/mp4' }[kind] || 'application/octet-stream';
+  const mime = f.mime_type || { photo: 'image/jpeg', video: 'video/mp4', video_note: 'video/mp4' }[kind] || 'application/octet-stream';
   const ext = { 'image/jpeg': 'jpg', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'video/mp4': 'mp4' }[mime] || 'bin';
   return { kind, fileId: f.file_id, uniqueId: f.file_unique_id, name: f.file_name || `${kind}-${m.message_id}.${ext}`, mime, size: f.file_size || 0 };
 }
@@ -227,7 +228,8 @@ async function processRow(env, deps, row, leaseMs, nowMs) {
       if (f.size > DOWNLOAD_LIMIT) attachmentErrors.push({ name: f.name, reason: 'too_big' });
       else attachments.push(await storeFile(env, tg, user, f, nowMs));
     }
-    const notice = attachmentErrors.length ? TEXTS.tooBig(attachmentErrors.map((e) => e.name).join('، ')) : '';
+    // Voice notes are not supported (owner, 2026-12-26): said once, not stored. Text sent with one is still handled.
+    const notice = [messages.some((x) => x.voice) && TEXTS.voice, attachmentErrors.length && TEXTS.tooBig(attachmentErrors.map((e) => e.name).join('، '))].filter(Boolean).join('\n');
     if (!text && !attachments.length) { await finish('done', say(notice || TEXTS.unsupported)); return; }
 
     const quoted = m.reply_to_message;

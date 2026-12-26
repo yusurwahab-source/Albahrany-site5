@@ -81,12 +81,12 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-008 Load the first document set (Desktop\ALBAHRANY CO)
-- Status: `[~]` Loaded into production HQ on 2026-12-26 by stream A from the owner's computer after she confirmed the project list: 123 of 123 files, 120 distinct, 11 projects (planning thread saw 120 versions and 111 documents in the production database). Open: 8 files over 30 MB, 16 scans needing OCR, 22 drawings stored unread, 54 documents without a type
+- Status: `[~]` Loaded into production HQ on 2026-12-26 by stream A from the owner's computer (owner approved each step on cards in that thread). Counts reported by stream A after reclassify and the large files, 23:06 UTC: 130 places, 127 distinct files, 116 documents, 11 projects; text extracted from 76, 22 need OCR, 29 stored unread (CAD, ZIP, over 30 MB), 28 of unknown kind; reclassify changed 42 of 111 (8 price requests no longer our quotations). The 616 MB DXF stays out (its ZIP is loaded). Open: OCR (T-013 lane), unknown kinds, one bill of quantities misfiled as a specification (fixed in PR 53, needs the next production release and one more reclassify)
 - Dependencies: T-007
 - Implementation: Copy the 131 files into the HQ R2 bucket (originals untouched) and ingest them.
 - Acceptance criteria: Index complete; duplicates and versions grouped.
 - Tests: Compare with 04-knowledge-base inventory.
-- Results: Blocked: uploading company files to our own cloud storage needs the owner's go-ahead (asked with the plan).
+- Results: Owner approved loading into production HQ (D-043 card, 22:20 UTC). Not yet compared line by line with the 04-knowledge-base inventory.
 
 ## T-009 Document-control skill and file answers
 - Status: `[~]` Tested with invented fixtures and integrated (PR 41); not yet tried on the company's real files (T-008)

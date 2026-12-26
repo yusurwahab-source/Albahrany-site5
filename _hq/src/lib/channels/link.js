@@ -6,13 +6,14 @@ import { requirePermission } from '../permissions.js';
 import { telegram } from './telegram-api.js';
 
 const LINK_LIFE_MS = 24 * 3600e3;
+const CHECK_EVERY_MS = 10 * 60e3;
 export const WEBHOOK_PATH = '/telegram/webhook';
 
 async function sha256(text) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 const getState = async (db, key) => (await db.prepare('SELECT value FROM channel_state WHERE key = ?').bind(key).first())?.value || null;
-const setState = (db, key, value) => db.prepare('INSERT INTO channel_state (key, value, updated_at) VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').bind(key, value, nowIso()).run();
+const setState = (db, key, value, nowMs = Date.now()) => db.prepare('INSERT INTO channel_state (key, value, updated_at) VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').bind(key, value, nowIso(nowMs)).run();
 
 /** The bot's @name: a setting when given, else what Telegram told us. */
 export const botName = async (env) => env.TELEGRAM_BOT_USERNAME || getState(env.HQ_DB, 'bot_username');
@@ -50,11 +51,39 @@ export async function redeemLink(db, code, telegramId, nowMs = Date.now()) {
   return { ...link, telegram_id: telegramId };
 }
 
+/** The IPv4 address of our own host, asked over HTTPS. */
+async function hostAddress(host, fetchImpl = (...a) => fetch(...a)) {
+  const res = await fetchImpl('https://cloudflare-dns.com/dns-query?type=A&name=' + encodeURIComponent(host), { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(10000) });
+  const data = res.ok ? await res.json() : null;
+  return data?.Answer?.find((a) => a.type === 1)?.data || null;
+}
+
+/** Telegram's own resolver sometimes cannot find a *.workers.dev name; then we hand it the address. */
+async function setWebhook(tg, deps, url, secret) {
+  const payload = { url, secret_token: secret, allowed_updates: ['message'] };
+  try { await tg.call('setWebhook', payload); }
+  catch (e) {
+    if (!/resolve host/i.test(e.message)) throw e;
+    const ip = await hostAddress(new URL(url).hostname, deps.fetch);
+    if (!ip) throw e;
+    await tg.call('setWebhook', { ...payload, ip_address: ip });
+  }
+}
+
+/** True when Telegram reports a failed delivery since the last check (every 10 minutes at most). */
+async function webhookBroken(db, tg, nowMs) {
+  const last = Date.parse(await getState(db, 'webhook_checked') || 0);
+  if (nowMs - last < CHECK_EVERY_MS) return false;
+  const info = await tg.call('getWebhookInfo', {});
+  await setState(db, 'webhook_checked', nowIso(nowMs), nowMs);
+  return info.pending_update_count > 0 && (info.last_error_date || 0) * 1000 > last;
+}
+
 /**
  * Registers the webhook when the secrets are in place and the environment names its public address,
- * and again only when one of them changes. No address means this environment has no bot.
+ * and again when one of them changes or deliveries fail. No address means this environment has no bot.
  */
-export async function ensureWebhook(env, deps = {}) {
+export async function ensureWebhook(env, deps = {}, nowMs = Date.now()) {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret, HQ_PUBLIC_URL: origin } = env;
   if (!token) return;
   const db = env.HQ_DB;
@@ -67,8 +96,9 @@ export async function ensureWebhook(env, deps = {}) {
   if (!secret || !origin) return;
   const url = origin.replace(/\/$/, '') + WEBHOOK_PATH;
   const mark = await sha256([url, token, secret].join('|'));
-  if (await getState(db, 'webhook_mark') === mark) return;
-  await tg.call('setWebhook', { url, secret_token: secret, allowed_updates: ['message'] });
+  if (await getState(db, 'webhook_mark') === mark && !await webhookBroken(db, tg, nowMs)) return;
+  await setWebhook(tg, deps, url, secret);
   await setState(db, 'webhook_mark', mark);
+  await setState(db, 'webhook_checked', nowIso(nowMs), nowMs);
   await logEvent(db, { type: 'channel.webhook_set', data: { url } });
 }

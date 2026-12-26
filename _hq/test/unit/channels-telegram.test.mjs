@@ -15,6 +15,7 @@ function fakeTelegram() {
   tg.fetch = async (url, init = {}) => {
     const u = new URL(url);
     if (u.pathname.startsWith('/file/')) { tg.calls.push({ method: 'download' }); return new Response(tg.files[u.pathname.split('/').pop()].body); }
+    if (u.pathname === '/dns-query') { tg.dnsAsked = u.searchParams.get('name'); return Response.json({ Answer: (tg.dns || []).map((data) => ({ type: 1, data })) }); }
     const method = u.pathname.split('/').pop();
     const body = init.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(init.body);
     const f = tg.fail.findIndex((x) => x.method === method);
@@ -24,6 +25,7 @@ function fakeTelegram() {
       if (network) throw new TypeError('connect failed ' + url);
       return Response.json({ ok: false, ...e }, { status: e.error_code });
     }
+    if (method === 'getWebhookInfo') return ok(tg.info || { pending_update_count: 0 });
     if (method === 'getMe') return ok({ id: 555, is_bot: true, username: 'hq_test_bot' });
     if (method === 'getFile') return ok({ file_id: body.file_id, file_path: 'documents/' + body.file_id });
     return ok(method.startsWith('send') ? { message_id: tg.nextId++ } : true);
@@ -442,4 +444,28 @@ test('the bot name is learned from Telegram, so mentions work without a setting'
   await runChannels(s.env, s.deps);
   await s.post(groupMsg({ text: '/connect@hq_test_bot' })); await s.post(groupMsg({ text: '@hq_test_bot هلو' }));
   assert.equal(s.brain[0].text, 'هلو');
+});
+
+const NO_HOST = { method: 'setWebhook', error_code: 400, description: 'Bad Request: bad webhook: Failed to resolve host: Temporary failure in name resolution' };
+
+test('when Telegram cannot resolve our address, the webhook is registered with its IP', async () => {
+  const s = await setup(); s.env.HQ_PUBLIC_URL = 'https://hq.test';
+  s.tg.dns = ['192.0.2.7'];
+  s.tg.fail.push(NO_HOST);
+  await runChannels(s.env, s.deps);
+  const sets = s.tg.calls.filter((c) => c.method === 'setWebhook');
+  assert.equal(sets.length, 2); assert.equal(sets[0].body.ip_address, undefined); assert.equal(sets[1].body.ip_address, '192.0.2.7');
+  assert.equal(s.tg.dnsAsked, 'hq.test');
+});
+
+test('a registered webhook is checked now and then, and registered again when deliveries fail', async () => {
+  const s = await setup(); s.env.HQ_PUBLIC_URL = 'https://hq.test';
+  const count = (m) => s.tg.calls.filter((c) => c.method === m).length;
+  await runChannels(s.env, s.deps, at(0)); await runChannels(s.env, s.deps, at(1));
+  assert.equal(count('getWebhookInfo'), 0);
+  await runChannels(s.env, s.deps, at(11)); await runChannels(s.env, s.deps, at(12));
+  assert.equal(count('getWebhookInfo'), 1); assert.equal(count('setWebhook'), 1);         // healthy: left alone
+  s.tg.info = { pending_update_count: 2, last_error_date: Math.floor(at(20) / 1000), last_error_message: 'Connection timed out' };
+  await runChannels(s.env, s.deps, at(23));
+  assert.equal(count('setWebhook'), 2);
 });

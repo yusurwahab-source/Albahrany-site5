@@ -14,7 +14,7 @@
 ## Connecting the real bot
 Staging first: it holds no company documents. A token serves one webhook, so moving to production is a separate step after the checks.
 1. Secrets on the Worker: `TELEGRAM_BOT_TOKEN` (entered by the owner in the Cloudflare dashboard, never in chat or Git) and `TELEGRAM_WEBHOOK_SECRET` (random). Variable `HQ_PUBLIC_URL` = the Worker's address; an environment without it registers no webhook.
-2. The scheduler then learns the bot's name (`getMe`) and registers the webhook by itself, within a minute, and again only when one of the three values changes. State: table `channel_state`.
+2. The scheduler then learns the bot's name (`getMe`) and registers the webhook by itself, within a minute, and again only when one of the three values changes. State: table `channel_state`. On 2026-12-26 Telegram could not resolve the staging `*.workers.dev` name; the code then passes the IP address (from Cloudflare's DNS over HTTPS), and checks every 10 minutes that deliveries work, registering again if not.
 3. Each person is bound by a personal link: `POST /api/telegram/link {userId}` (administrator) -> `{url, expiresAt}`. It works once, for 24 hours, in a private chat; a new link cancels the old one. Only the hash of the code is stored. Never fill `users.telegram_id` from an `access.denied` event: it shows that someone wrote, not who.
 4. Order agreed with the owner: her private chat, then the other two users, then the shared group.
 

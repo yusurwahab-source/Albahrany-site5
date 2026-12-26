@@ -15,7 +15,7 @@
   "env": {
     "staging": {
       "name": "albahrany-hq-staging",
-      "vars": { "ENVIRONMENT": "staging" },
+      "vars": { "ENVIRONMENT": "staging", "HQ_PUBLIC_URL": "https://albahrany-hq-staging.yusur-wahab.workers.dev" },
       "d1_databases": [
         { "binding": "HQ_DB", "database_name": "albahrany-hq-staging", "database_id": "08f11952-a37f-4e67-bb9e-402dbe7819b7", "migrations_dir": "migrations" }
       ],

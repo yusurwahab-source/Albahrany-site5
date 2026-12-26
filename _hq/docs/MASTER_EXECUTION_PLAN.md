@@ -81,7 +81,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-008 Load the first document set (Desktop\ALBAHRANY CO)
-- Status: `[~]` Target chosen by the owner: production HQ (D-043), deployed and protected. Loading script designed (docs/streams/documents.md), not built; no real file loaded yet
+- Status: `[~]` Loaded into production HQ on 2026-12-26 by stream A from the owner's computer after she confirmed the project list: 123 of 123 files, 120 distinct, 11 projects (planning thread saw 120 versions and 111 documents in the production database). Open: 8 files over 30 MB, 16 scans needing OCR, 22 drawings stored unread, 54 documents without a type
 - Dependencies: T-007
 - Implementation: Copy the 131 files into the HQ R2 bucket (originals untouched) and ingest them.
 - Acceptance criteria: Index complete; duplicates and versions grouped.

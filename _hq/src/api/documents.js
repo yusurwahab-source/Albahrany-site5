@@ -1,6 +1,6 @@
 // HTTP routes for documents. An upload is the raw file as the request body; one over 30 MB also needs sha256=.
 import { json } from '../lib/util.js';
-import { ingestFile, searchDocuments, currentVersion, openFile, listDocuments, correctDocument, reclassifyDocuments, storeOcr, rereadVersion, registerEntity, MAX_BYTES } from '../lib/documents/index.js';
+import { ingestFile, searchDocuments, currentVersion, openFile, listDocuments, correctDocument, reclassifyDocuments, storeOcr, rereadVersion, recordState, diffVersions, registerEntity, MAX_BYTES } from '../lib/documents/index.js';
 
 const params = (request) => {
   const p = new URL(request.url).searchParams;
@@ -28,7 +28,15 @@ async function search(request, env, user) {
 }
 async function current(request, env, user) {
   const q = params(request);
-  return json({ result: await currentVersion(env.HQ_DB, user, { project: q('project'), projectId: q('projectId'), kind: q('kind') }) });
+  return json({ result: await currentVersion(env.HQ_DB, user, { project: q('project'), projectId: q('projectId'), kind: q('kind'), state: q('state') }) });
+}
+async function differences(request, env, user, match) {
+  return json(await diffVersions(env.HQ_DB, user, match[1], params(request)('with')));
+}
+// Whoever calls this is the person who confirms, so the source is never taken from the request.
+async function setState(request, env, user, match) {
+  const { state, at, evidence, withdraw } = await request.json().catch(() => ({}));
+  return json(await recordState(env.HQ_DB, user, match[1], { state, at, evidence, withdraw: withdraw === true }));
 }
 async function download(request, env, user, match) {
   const f = await openFile(env, user, match[1]);
@@ -66,6 +74,8 @@ export const routes = () => [
   { method: 'POST', pattern: /^\/api\/documents\/entities$/, handler: register },
   { method: 'POST', pattern: /^\/api\/documents\/versions\/(\w+)\/ocr$/, handler: addOcr },
   { method: 'POST', pattern: /^\/api\/documents\/versions\/(\w+)\/reread$/, handler: reread },
+  { method: 'GET', pattern: /^\/api\/documents\/versions\/(\w+)\/differences$/, handler: differences },
+  { method: 'POST', pattern: /^\/api\/documents\/versions\/(\w+)\/state$/, handler: setState },
   { method: 'POST', pattern: /^\/api\/documents\/reclassify$/, handler: reclassify },
   { method: 'POST', pattern: /^\/api\/documents\/(doc_\w+)$/, handler: correct },
 ];

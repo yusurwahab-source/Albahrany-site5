@@ -121,7 +121,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: FIRST USABLE POINT (MVP) is reached here with T-009 and T-010.
 
 ## T-013 Voice notes in Iraqi Arabic
-- Status: `[ ]`
+- Status: `[!]` Set aside by the owner on 2026-12-27 (D-049); not to be worked on until she raises it again
 - Dependencies: T-011
 - Implementation: Transcription (reuse Workers AI Whisper path), then extraction of several tasks/owners/dates from one note; show the transcript for correction.
 - Acceptance criteria: Test 2 passes on real recordings; error figures recorded.
@@ -326,15 +326,15 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: A small register (kept in HQ, not in the repo) matching files of the second local folder with their counterparts in HQ by checksum, project, version and reading state, without duplicate records for several paths; unread kept apart from unknown kind; documents that change a decision or a price first. Local tests with invented fixtures that mirror the owner's real cases: two same-named requests that differ in one scope line; an offer and its separate installation annex; one request in two languages; one offer with two alternatives; offer versus contract versus archive copy; "change the price only"; "register only".
 - Acceptance criteria: The real cases answer correctly on production HQ, checked by reading (no model, budget 0); the eight former misfiled requests never appear as our offers.
 - Tests: Unit tests with invented files; a read-only check list against production recorded in TEST_RESULTS.md.
-- Results:
+- Results: 2026-12-26 read-only check on production (stream A): 130 places, 127 distinct files, 116 documents, 11 projects; 76 extracted, 22 need OCR, 29 stored unread (7 over 30 MB); 28 documents of unknown kind, overlapping the reading states (11 readable, 13 need OCR, 4 unreadable). The freezing-rooms case is filed on the correct sides (our offer and the supplier total); none of the eight former requests appears as our offer. Two documents stay misfiled in production until the release after PR 59 and one reclassify. Register of the second folder: pending the OCR read on the owner's computer.
 
 ## T-041 Document direction and state (draft, sent, approved)
-- Status: `[~]` Assigned to stream A on 2026-12-26
+- Status: `[~]` Implemented and tested (PR 59, merged 4fcf533, migration 0102); on staging; not released to production
 - Dependencies: T-007
 - Implementation: Classification by sender, receiver and scope; separate notions of latest draft, last sent version and last approved version, each needing its own evidence (a draft is never proof of sending).
 - Acceptance criteria: `currentVersion` can answer each of the three and says "not known" where no evidence exists.
 - Tests: Unit tests.
-- Results:
+- Results: 249 unit tests, 244 pass, 0 fail, 5 skipped. New kinds annex and comparison; direction outgoing/incoming/unknown; sent and approved need a person's confirmation, so both are unknown for every stored file today.
 
 ## T-037 3D virtual office with digital employees (required, D-035)
 - Status: `[ ]`

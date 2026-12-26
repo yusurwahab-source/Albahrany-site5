@@ -161,13 +161,22 @@ test('files are stored once in R2 and arrive with name, type and hash', async ()
   assert.equal(s.env.HQ_FILES.puts, 2);
 });
 
-test('voice notes and the largest photo size are taken', async () => {
+test('the largest photo size is taken', async () => {
   const s = await setup();
-  s.tg.files.V = { body: 'v' }; s.tg.files.big = { body: 'p' };
-  await s.post(msg({ text: undefined, voice: { file_id: 'V', file_unique_id: 'uv', mime_type: 'audio/ogg', duration: 3 } }));
+  s.tg.files.big = { body: 'p' };
   await s.post(msg({ text: undefined, photo: [{ file_id: 'small', file_unique_id: 'us', width: 90, height: 90 }, { file_id: 'big', file_unique_id: 'ub', width: 900, height: 900 }] }));
-  assert.equal(s.brain[0].attachments[0].kind, 'voice');
-  assert.equal(s.brain[1].attachments[0].kind, 'photo'); assert.equal(s.brain[1].attachments[0].mime, 'image/jpeg');
+  assert.equal(s.brain[0].attachments[0].kind, 'photo'); assert.equal(s.brain[0].attachments[0].mime, 'image/jpeg');
+});
+
+test('a voice note is answered once, and neither stored nor passed to the brain; its caption still is', async () => {
+  const s = await setup();
+  const voice = { file_id: 'V', file_unique_id: 'uv', mime_type: 'audio/ogg', duration: 3, file_size: 50e6 };
+  await s.post(msg({ text: undefined, voice }));
+  assert.equal(s.brain.length, 0); assert.equal(s.env.HQ_FILES.puts, 0);
+  assert.equal(s.tg.sent().length, 1); assert.match(s.tg.sent()[0].text, /الرسائل الصوتية/);
+  await s.post(msg({ text: undefined, caption: 'شوف هذا', voice }));
+  assert.equal(s.brain.length, 1); assert.equal(s.brain[0].text, 'شوف هذا'); assert.deepEqual(s.brain[0].attachments, []);
+  assert.match(s.tg.sent()[1].text, /الرسائل الصوتية/); assert.equal(s.env.HQ_FILES.puts, 0);
 });
 
 test('a file over the Telegram limit is explained instead of silently lost', async () => {
@@ -319,14 +328,14 @@ test('a file the sender has just sent is not sent back; other files in the reply
   const s = await setup({
     handleMessage: async (env, user, m) => {
       const db = env.HQ_DB;                                   // the brain files the attachment and names it in its result
-      await db.prepare("INSERT INTO documents (id, title, visibility, created_at) VALUES ('d1', 'voice', 'shared', 'x')").run();
+      await db.prepare("INSERT INTO documents (id, title, visibility, created_at) VALUES ('d1', 'sample', 'shared', 'x')").run();
       await db.prepare("INSERT INTO document_versions (id, document_id, r2_key, file_name, sha256, bytes, created_at) VALUES ('own', 'd1', 'k', ?, ?, 1, 'x')").bind(m.attachments[0].name, m.attachments[0].sha256).run();
       return { reply: 'حفظت الملف', files: [{ versionId: 'own', name: m.attachments[0].name }, { versionId: 'other', name: 'offer.pdf' }] };
     },
     getFile: async () => ({ bytes: new TextEncoder().encode('pdf'), name: 'offer.pdf', mime: 'application/pdf' }),
   });
   s.tg.files.V = { body: 'v' };
-  await s.post(msg({ text: undefined, voice: { file_id: 'V', file_unique_id: 'uv', mime_type: 'audio/ogg', duration: 3 } }));
+  await s.post(msg({ text: undefined, document: { file_id: 'V', file_unique_id: 'uv', file_name: 'sample.pdf', mime_type: 'application/pdf' } }));
   assert.deepEqual((await s.rows("SELECT file FROM channel_outbox WHERE kind = 'file'")).map((r) => JSON.parse(r.file).versionId), ['other']);
   assert.match(s.tg.sent()[0].text, /حفظت الملف/);
 });

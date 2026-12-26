@@ -88,10 +88,11 @@ export async function checkBudget(db, estimateUsd, scope = {}) {
 const usd = (m, inTok, outTok, cacheTok = 0) => (inTok * m.input_usd_mtok + outTok * m.output_usd_mtok + cacheTok * m.input_usd_mtok * 0.1) / 1e6;
 
 /** One model call under the plan, the data policy and the budgets. Records the real cost. */
-export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, visibility = 'shared', projectId = null, taskRef = null, skill = null }, registry = builtIn) {
+export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, visibility = 'shared', projectId = null, taskRef = null, skill = null, background = false }, registry = builtIn) {
   const db = env.HQ_DB;
   if (!plan.needsAi) throw new HttpError(400, 'bad_request', 'this request does not need a model');
-  if (await getSetting(db, 'work.background_paused', { projectId, taskId: taskRef }, false)) throw new HttpError(409, 'paused', 'work is paused');
+  // the pause stops scheduled and background work only; a person talking to the brain is still answered
+  if (background && await getSetting(db, 'work.background_paused', { projectId, taskId: taskRef }, false)) throw new HttpError(409, 'paused', 'work is paused');
   const model = await pickModel(db, plan.tier, { visibility });
   if (!model) {
     await logEvent(db, { actor: userActor(user), type: 'model.refused', data: { reason: 'no_allowed_provider', visibility } });

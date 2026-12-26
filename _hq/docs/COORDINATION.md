@@ -21,7 +21,8 @@ Read this before touching anything under `_hq/`. It exists so several Claude thr
 ## Ownership of files
 - Each workstream owns the paths listed for it and edits nothing else. Need a change in someone else's path or in the shared core? Describe it in your pull request or stream note; the planning thread makes it.
 - Shared core (planning thread only): `_hq/migrations/0001`-`0099`, `_hq/src/lib/{util,events,permissions,identity,settings,providers,resources,memory,tasks}.js`, `_hq/src/index.js`, `_hq/wrangler.jsonc`, `_hq/package.json`, `_hq/test/helpers.mjs`, everything in `_hq/docs/` except `streams/`.
-- Routes: a workstream exports `routes` from its own `_hq/src/api/<stream>.js`; the planning thread wires it into `index.js` at merge.
+- Routes: a workstream exports `routes` from its own `_hq/src/api/<stream>.js` as `[{ method, pattern: RegExp, handler(request, env, user, match), public? }]`; the planning thread adds them to `streamRoutes` in `index.js` at merge. They are matched before the body is read (uploads and raw webhooks work). `public: true` means the route authenticates itself and receives `user = null`.
+- Model calls from scheduled or background work pass `background: true` to `runModel`, so the owner's pause applies to them and not to a live conversation.
 - New dependency: allowed when free, maintained and licence-checked (decision D-022); list it in your stream note with source and licence. The planning thread adds it to `package.json` and `SKILLS_REGISTRY.md`.
 
 ## Database migrations

@@ -204,7 +204,7 @@ window.ABHQ = function (kit) {
     return h('div', { class: 'msg ' + (mine ? 'mine' : 'hq-msg') }, h('div', { class: 'bubble' }, parts));
   }
   function fileLink(f) {
-    return h('a', { href: kit.API + 'hq/files/' + encodeURIComponent(f.versionId), download: f.name }, icon('download'), h('bdi', null, f.name));
+    return h('a', { href: kit.API + 'hq/files/' + f.versionId.split('/').map(encodeURIComponent).join('/'), download: f.name }, icon('download'), h('bdi', null, f.name));
   }
 
   // ---- sending
@@ -235,6 +235,7 @@ window.ABHQ = function (kit) {
   }
   function post(c, m) {
     var w = c.waiting = { slow: false };
+    var again = false;
     var timer = setTimeout(function () { w.slow = true; if (visible(c)) draw(); }, 15000);
     draw();
     kit.toBottom();
@@ -243,10 +244,12 @@ window.ABHQ = function (kit) {
     api('POST', 'hq/chat', body).then(function (d) {
       c.id = d.conversationId; c.loaded = true;
       if (conv === c) store(LAST, c.id);
-      if (d.duplicate) { c.waiting = null; return load(c); }
+      // an earlier try of this same message is still being worked on: ask again until its answer is ready
+      if (d.inProgress) { again = true; return; }
       c.items.push({ id: d.messageId, direction: 'out', text: d.reply, sources: d.sources, files: d.files, pending: d.pending, created_at: new Date().toISOString() });
     }, function (e) { m.failed = e; }).then(function () {
       clearTimeout(timer);
+      if (again) { setTimeout(function () { post(c, m); }, 5000); return; }
       c.waiting = null;
       if (visible(c)) { draw(); kit.toBottom(); }
       else if (!m.failed) kit.toast('وصل رد ' + NAME + '.');
@@ -367,11 +370,23 @@ window.ABHQ = function (kit) {
   }
   function job(j) {
     var bits = [JOB[j.status] || j.status, j.stop_reason && WHY[j.stop_reason], typeof j.usd === 'number' ? usd(j.usd) + (j.budget_usd ? ' من ' + usd(j.budget_usd) : '') : null].filter(Boolean);
-    return h('li', null, h('div', { class: 'main hq-row' }, icon('clock', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, j.goal)), h('span', { class: 'meta' }, bits.join(' · ')))),
+    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { jobSheet(j, bits.join(' · ')); } }, icon('clock', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, j.goal)), h('span', { class: 'meta' }, bits.join(' · ')))),
       j.active && j.status !== 'stopping' ? h('button', { class: 'btn light small hq-stop', type: 'button', onclick: function (e) {
         e.target.disabled = true;
         api('POST', 'hq/jobs/' + encodeURIComponent(j.id) + '/cancel', {}).then(function () { showWork(true); }, function (er) { e.target.disabled = false; kit.toast(kit.errText(er), true); });
       } }, 'إيقاف') : null);
+  }
+  /** What a long task has done so far, its result and the files it returned. */
+  function jobSheet(j, state) {
+    var box = h('div', null, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    kit.sheet({ title: j.goal, noFocus: true, body: [h('p', { class: 'sheet-note' }, state), box], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
+    api('GET', 'hq/jobs/' + encodeURIComponent(j.id)).then(function (d) {
+      var files = d.artifacts || [], steps = (d.progress || []).slice(-8);
+      add(clear(box), [d.summary ? kit.aiText(d.summary) : null,
+        files.length ? h('ul', { class: 'hq-files' }, files.map(function (f) { return h('li', null, fileLink({ versionId: 'job/' + f.id, name: f.name }), f.partial ? h('span', { class: 'tag warn' }, 'غير مكتمل') : null); })) : null,
+        steps.length ? h('ul', { class: 'hq-steps' }, steps.map(function (s) { return h('li', null, h('span', { class: 'meta' }, kit.clock(s.at)), ' ', h('bdi', null, s.text)); })) : null,
+        !d.summary && !files.length && !steps.length ? h('p', { class: 'sheet-note' }, 'لا تفاصيل بعد.') : null]);
+    }, function (e) { add(clear(box), h('p', { class: 'err-msg' }, kit.errText(e))); });
   }
   function task(t) {
     var late = t.due_at && Date.parse(t.due_at) < Date.now();
@@ -417,7 +432,7 @@ window.ABHQ = function (kit) {
         var n = Number(field.value);
         if (field.value.trim() === '' || !(n >= 0 && n <= 10000)) return kit.toast(ERR.bad_request, true);
         save('budget.monthly_usd', n).then(kit.live(drawSettings), function (er) { kit.toast(kit.errText(er), true); });
-      } }, h('h2', null, 'الكلفة'), h('p', { class: 'hq-cost' }, 'صرف هذا الشهر: ', h('b', null, usd(spent)), budget ? ' من ' + usd(budget) : null),
+      } }, h('h2', null, 'الكلفة'), h('p', { class: 'hq-cost' }, 'صرف هذا الشهر: ', h('b', null, usd(spent)), budget ? ' من ' + usd(budget) : null, d.costs.reserved_usd ? '، ومحجوز لأعمال جارية: ' + usd(d.costs.reserved_usd) : null),
         budget ? h('progress', { max: String(budget), value: String(Math.min(spent, budget)), 'aria-label': 'المصروف من ميزانية الشهر' }) : h('p', { class: 'banner' }, 'لم تُحدد ميزانية بعد، لذلك لا يستخدم العقل أي نموذج مدفوع.'),
         h('div', { class: 'hq-budget' }, h('label', null, 'الميزانية الشهرية بالدولار', field), locked ? null : h('button', { class: 'btn', type: 'submit' }, 'حفظ')));
     }

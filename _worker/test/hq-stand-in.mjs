@@ -3,10 +3,12 @@
 // contract (_hq/docs/streams/brain.md), so no model is called. Invented data only.
 import { createServer } from 'node:http';
 import hq, { streamRoutes } from '../../_hq/src/index.js';
-import { createRoutes } from '../../_hq/src/api/workspace-ui.js';
+import { routes as workspaceRoutes } from '../../_hq/src/api/workspace-ui.js';
 import { json, newId, nowIso, HttpError } from '../../_hq/src/lib/util.js';
+import { routes as chatRoutes } from '../../_hq/src/api/chat.js';
 import { saveMemory } from '../../_hq/src/lib/memory.js';
 import { createTask } from '../../_hq/src/lib/tasks.js';
+import { runtimes } from '../../_hq/src/lib/exec/runtimes.js';
 import { makeDb } from '../../_hq/test/helpers.mjs';
 import { TEAM, WS_AUD, JWKS } from './helpers.mjs';
 
@@ -14,7 +16,7 @@ export async function startHq({ owner, staff }) {
   const db = makeDb();
   const files = new Map();
   const env = { ENVIRONMENT: 'test', ACCESS_TEST_JWKS: JWKS, ACCESS_TEAM_DOMAIN: TEAM, HQ_ACCESS_AUD: WS_AUD, HQ_DB: db,
-    HQ_FILES: { get: async (k) => (files.has(k) ? { body: files.get(k) } : null) } };
+    HQ_FILES: { get: async (k) => (files.has(k) ? { body: files.get(k), arrayBuffer: async () => new TextEncoder().encode(files.get(k)).buffer } : null) } };
   const at = nowIso();
   await db.prepare("INSERT INTO users (id, name, email, role, created_at) VALUES ('usr_owner','نور',?,'owner',?), ('usr_staff','سالم',?,'staff',?)").bind(owner, at, staff, at).run();
   const get = (id) => db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
@@ -25,8 +27,16 @@ export async function startHq({ owner, staff }) {
   await db.prepare("INSERT INTO document_versions (id, document_id, r2_key, file_name, sha256, bytes, mime, created_at) VALUES ('ver_1','doc_1','docs/1','ملخص المشروع.pdf','x',2048,'application/pdf',?)").bind(at).run();
   files.set('docs/1', '%PDF-test');
 
-  const jobs = [{ id: 'job_1', goal: 'دراسة مشروع تجريبي بالكامل', status: 'running', usd: 0.35, budgetUsd: 2, deadlineAt: null }];
-  const state = { chats: [], uploads: [], tokens: [], fail: null, delay: 0, db, jobs };
+  // a runtime that keeps working until it is asked to stop
+  let stopped = false;
+  runtimes.mock = { networks: ['none'], secrets: [], async stop() { stopped = true; }, async close() {}, async artifacts() { return []; },
+    async poll(ref, cursor) { return { state: stopped ? 'ended' : 'running', progress: [], usd: 0.35, cursor }; } };
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, usd, deadline_at, ref, created_at)
+      VALUES ('job_1', 'usr_owner', 'دراسة مشروع تجريبي بالكامل', 'running', 'mock', 'claude-haiku-5-5', '{"mode":"none"}', 2, 0.35, '2030-01-01T00:00:00Z', '{"id":"r1"}', ?)`).bind(at).run();
+  await db.prepare("INSERT INTO exec_progress (job_id, at, text) VALUES ('job_1', ?, 'قرأ جدول الكميات')").bind(at).run();
+  await db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_1', 'job_1', 'r1', 'دراسة.docx', 'docs/2', 9, 'y', ?)").bind(at).run();
+  files.set('docs/2', 'DOCX-test');
+  const state = { chats: [], uploads: [], tokens: [], fail: null, delay: 0, real: false, db };
   const conversations = new Map();
   const seen = new Map();
   const mine = (user, id) => { const c = conversations.get(id); if (!c || c.user !== user.id) throw new HttpError(404, 'not_found'); return c; };
@@ -48,7 +58,8 @@ export async function startHq({ owner, staff }) {
     if (state.fail === 'lost') { state.fail = null; return new Response('gateway', { status: 502 }); } // done, but the answer never arrives
     return json(res);
   };
-  streamRoutes.splice(0, streamRoutes.length,
+  // first match wins, so the script answers before the real conversation routes; state.real lets those answer
+  const script = [
     { method: 'POST', pattern: /^\/api\/chat$/, handler: chat },
     { method: 'POST', pattern: /^\/api\/chat\/attachments$/, handler: async (request, e, user) => {
       const name = new URL(request.url).searchParams.get('name'), bytes = new Uint8Array(await request.arrayBuffer());
@@ -58,7 +69,13 @@ export async function startHq({ owner, staff }) {
     } },
     { method: 'GET', pattern: /^\/api\/chat\/conversations$/, handler: async (request, e, user) => json({ results: [...conversations.values()].filter((c) => c.user === user.id).map(({ id, title, created_at, last_at }) => ({ id, channel: 'workspace', title, created_at, last_at })) }) },
     { method: 'GET', pattern: /^\/api\/chat\/conversations\/(\w+)\/messages$/, handler: async (request, e, user, m) => json({ results: mine(user, m[1]).items }) },
-    ...createRoutes({ listJobs: async (e, user) => (user.role === 'owner' ? jobs : []), cancelJob: async (e, user, id) => { Object.assign(jobs.find((j) => j.id === id), { status: 'stopped', stopReason: 'cancelled' }); } }));
+  ];
+  for (const r of script) {
+    const real = chatRoutes.find((x) => x.method === r.method && String(x.pattern) === String(r.pattern)).handler, scripted = r.handler;
+    r.handler = (...a) => (state.real ? real : scripted)(...a);
+  }
+  streamRoutes.unshift(...script);
+  if (!streamRoutes.includes(workspaceRoutes[0])) streamRoutes.push(...workspaceRoutes); // until index.js wires them
 
   const server = createServer((req, res) => {
     const chunks = [];

@@ -63,6 +63,26 @@ test('files are downloads only', async () => {
   assert.equal(await r.text(), '%PDF-test');
 });
 
+test('a long task\'s details and the file it returned', async () => {
+  const j = (await read('jobs/job_1')).body;
+  assert.deepEqual([j.status, j.progress[0].text, j.artifacts[0].id], ['running', 'قرأ جدول الكميات', 'art_1']);
+  assert.equal(await (await call('files/job/art_1')).text(), 'DOCX-test');
+});
+
+test('the real conversation code answers through the workspace, by rule, without any model', async () => {
+  hq.state.real = true;
+  const body = { text: 'شنو المهام المفتوحة؟', attachments: [], externalMessageId: 'real-1' };
+  const a = await read('chat', { method: 'POST', body });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.match(a.body.reply, /مراجعة جدول الكميات/);
+  const b = await read('chat', { method: 'POST', body });
+  assert.deepEqual([b.body.duplicate, b.body.reply], [true, a.body.reply]);
+  assert.equal((await read('conversations/' + a.body.conversationId + '/messages')).body.results.length, 2);
+  assert.equal((await read('conversations/' + a.body.conversationId + '/messages', { email: STAFF })).status, 404);
+  assert.equal((await hq.state.db.prepare('SELECT COUNT(*) n FROM costs').bind().first()).n, 0);
+  hq.state.real = false;
+});
+
 test('approvals and settings follow the brain\'s permissions', async () => {
   const s = (await read('summary')).body;
   assert.equal(s.approvals.length, 1);

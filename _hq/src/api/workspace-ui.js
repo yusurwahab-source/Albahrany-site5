@@ -8,6 +8,7 @@ import { approveMemory, getMemory } from '../lib/memory.js';
 import { listTasks } from '../lib/tasks.js';
 import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
+import { listJobs } from '../lib/exec/index.js';
 
 /** The only settings the workspace panel may change, with the values each accepts. */
 const isBool = (v) => typeof v === 'boolean';
@@ -52,13 +53,12 @@ async function pendingApprovals(db, user) {
 }
 
 const ACTIVE = ['queued', 'running', 'stopping'];
-/** Long tasks as the execution stream lists them (it applies each job's visibility), reduced to what the page shows. */
-async function recentJobs(env, user, listJobs) {
-  if (!listJobs) return [];
-  const list = await listJobs(env, user, { activeOnly: false });
-  return (Array.isArray(list) ? list : list.results || []).slice(0, 10).map((j) => ({
-    id: j.id, goal: String(j.goal || '').slice(0, 200), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason || null,
-    deadline_at: j.deadlineAt || null, usd: j.usd, budget_usd: j.budgetUsd,
+/** The newest long tasks, reduced to what the page shows (listJobs applies each job's visibility). */
+async function recentJobs(env, user, money) {
+  if (!(await scopeFor(env.HQ_DB, user, 'job.read'))) return [];
+  return (await listJobs(env, user)).slice(0, 10).map((j) => ({
+    id: j.id, goal: j.goal.slice(0, 200), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
+    ...(money ? { usd: j.usd, budget_usd: j.budgetUsd } : {}),
   }));
 }
 
@@ -72,17 +72,16 @@ async function recentFiles(db, user) {
 
 async function costs(db, user) {
   if (!(await scopeFor(db, user, 'costs.read'))) return null;
-  return { month_usd: (await spend(db)).month, budget_usd: await getSetting(db, 'budget.monthly_usd', {}, 0) };
+  const s = await spend(db);
+  return { month_usd: s.spent, reserved_usd: s.reserved, budget_usd: await getSetting(db, 'budget.monthly_usd', {}, 0) };
 }
 
-async function summary(env, user, listJobs) {
+async function summary(request, env, user) {
   const db = env.HQ_DB;
   const tasks = (await listTasks(db, user)).slice(0, 30).map((t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, due_at: t.due_at }));
   const money = await costs(db, user);
-  const jobs = await recentJobs(env, user, listJobs);
-  if (!money) for (const j of jobs) { delete j.usd; delete j.budget_usd; }
   return json({
-    tasks, approvals: await pendingApprovals(db, user), jobs, files: await recentFiles(db, user), costs: money, paused: await getSetting(db, 'work.background_paused', {}, false),
+    tasks, approvals: await pendingApprovals(db, user), jobs: await recentJobs(env, user, money), files: await recentFiles(db, user), costs: money, paused: await getSetting(db, 'work.background_paused', {}, false),
   });
 }
 
@@ -139,37 +138,9 @@ async function writeSetting(request, env, user) {
   return json(await readSettings(env.HQ_DB, user));
 }
 
-async function download(request, env, user, match) {
-  const db = env.HQ_DB;
-  const v = visibilityWhere(await requirePermission(db, user, 'document.read'), user, 'd');
-  const row = await db.prepare(`SELECT v.r2_key, v.file_name, v.mime FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE v.id = ? AND ${v.sql}`)
-    .bind(match[1], ...v.args).first();
-  const obj = row && await env.HQ_FILES.get(row.r2_key);
-  if (!obj) throw new HttpError(404, 'not_found');
-  await logEvent(db, { actor: userActor(user), type: 'document.downloaded', subjectKind: 'document_version', subjectId: match[1] });
-  // always a download, never a page: a stored HTML or SVG file must not run on the workspace's address
-  return new Response(obj.body, { headers: {
-    'Content-Type': row.mime || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
-    'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(row.file_name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
-  } });
-}
-
-/**
- * The routes. Long tasks belong to the execution stream: pass its listJobs and cancelJob here when
- * wiring (src/lib/exec/index.js); without them the page simply shows no long tasks.
- */
-export function createRoutes({ listJobs = null, cancelJob = null } = {}) {
-  return [
-    { method: 'GET', pattern: /^\/api\/workspace\/summary$/, handler: (request, env, user) => summary(env, user, listJobs) },
-    { method: 'POST', pattern: /^\/api\/workspace\/approvals\/((?:apr|mem)_\w+)$/, handler: decide },
-    { method: 'POST', pattern: /^\/api\/workspace\/jobs\/(\w+)\/cancel$/, handler: async (request, env, user, match) => {
-      if (!cancelJob) throw new HttpError(404, 'not_found');
-      await cancelJob(env, user, match[1]);
-      return json({ id: match[1] });
-    } },
-    { method: 'GET', pattern: /^\/api\/workspace\/settings$/, handler: async (request, env, user) => json(await readSettings(env.HQ_DB, user)) },
-    { method: 'POST', pattern: /^\/api\/workspace\/settings$/, handler: writeSetting },
-    { method: 'GET', pattern: /^\/api\/workspace\/files\/(\w+)$/, handler: download },
-  ];
-}
-export const routes = createRoutes();
+export const routes = [
+  { method: 'GET', pattern: /^\/api\/workspace\/summary$/, handler: summary },
+  { method: 'POST', pattern: /^\/api\/workspace\/approvals\/((?:apr|mem)_\w+)$/, handler: decide },
+  { method: 'GET', pattern: /^\/api\/workspace\/settings$/, handler: async (request, env, user) => json(await readSettings(env.HQ_DB, user)) },
+  { method: 'POST', pattern: /^\/api\/workspace\/settings$/, handler: writeSetting },
+];

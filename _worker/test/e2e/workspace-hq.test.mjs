@@ -131,15 +131,20 @@ test('work: approve, stop a long task, finish a task', async () => {
   await page.screenshot({ path: SHOTS + 'hq-phone-work.png', fullPage: true });
   await page.getByRole('button', { name: 'موافقة' }).click();
   await page.getByText('لا شيء ينتظر موافقتك').waitFor();
+  await page.getByText('دراسة مشروع تجريبي بالكامل').click();
+  await page.getByText('قرأ جدول الكميات').waitFor();
+  await page.getByText('دراسة.docx').waitFor();
+  await shot(page, 'phone-job');
+  await page.getByRole('button', { name: 'إغلاق' }).click();
   await page.getByRole('button', { name: 'إيقاف' }).click();
-  await page.getByText('أُوقف بطلب').waitFor();
+  await page.locator('.list li', { hasText: 'دراسة مشروع' }).getByText(/يتوقف|توقف|لم يكتمل/).waitFor();
   await page.getByLabel('إنجاز: مراجعة جدول الكميات').check();
   await page.getByText('لا مهام مفتوحة').waitFor();
   assert.equal((await hq.state.db.prepare("SELECT status FROM tasks").first()).status, 'done');
   assert.deepEqual(page.errors, []);
 });
 
-test('settings: the owner changes them, staff only look and see no amounts', async () => {
+test('settings: the owner changes them, others only look', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/settings');
   await page.getByText('لم تُحدد ميزانية بعد').waitFor();
@@ -156,7 +161,7 @@ test('settings: the owner changes them, staff only look and see no amounts', asy
   const other = await open(DESK, STAFF);
   await go(other, '/brain/settings');
   await other.getByText('يغيّر هذه الإعدادات صاحب الشركة فقط').waitFor();
-  assert.equal(await other.getByText('الكلفة').count(), 0);
+  assert.ok(await other.getByLabel('الميزانية الشهرية بالدولار').isDisabled());
   assert.ok(await other.getByRole('switch', { name: 'الأتمتة' }).isDisabled());
   await shot(other, 'desktop-settings-staff');
   assert.deepEqual(page.errors.concat(other.errors), []);

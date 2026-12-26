@@ -21,10 +21,12 @@ const ROUTES = [
   ['GET', new RegExp('^conversations/' + ID + '/messages$'), (m) => '/api/chat/conversations/' + m[1] + '/messages'],
   ['GET', /^summary$/, () => '/api/workspace/summary'],
   ['POST', new RegExp('^approvals/' + ID + '$'), (m) => '/api/workspace/approvals/' + m[1]],
-  ['POST', new RegExp('^jobs/' + ID + '/cancel$'), (m) => '/api/workspace/jobs/' + m[1] + '/cancel'],
+  ['POST', new RegExp('^jobs/' + ID + '/cancel$'), (m) => '/api/jobs/' + m[1] + '/cancel'],
+  ['GET', new RegExp('^jobs/' + ID + '$'), (m) => '/api/jobs/' + m[1]],
+  ['GET', new RegExp('^files/job/' + ID + '$'), (m) => '/api/jobs/files/' + m[1]],
   ['GET', /^settings$/, () => '/api/workspace/settings'],
   ['POST', /^settings$/, () => '/api/workspace/settings'],
-  ['GET', new RegExp('^files/' + ID + '$'), (m) => '/api/workspace/files/' + m[1]],
+  ['GET', new RegExp('^files/' + ID + '$'), (m) => '/api/documents/versions/' + m[1] + '/file'],
   ['POST', new RegExp('^tasks/' + ID + '/updates$'), (m) => '/api/tasks/' + m[1] + '/updates'],
 ];
 const bad = (error, status) => json({ ok: false, error }, status);

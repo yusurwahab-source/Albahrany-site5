@@ -2,17 +2,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
-import { createRoutes } from '../../src/api/workspace-ui.js';
+import { routes } from '../../src/api/workspace-ui.js';
 import { saveMemory, getMemory } from '../../src/lib/memory.js';
 import { createTask } from '../../src/lib/tasks.js';
 import { getSetting } from '../../src/lib/settings.js';
 
-async function setup(deps) {
+async function setup() {
   const db = makeDb();
   const users = await seedUsers(db);
-  const files = new Map([['docs/a', 'PDF']]);
-  const env = { HQ_DB: db, HQ_FILES: { get: async (k) => (files.has(k) ? { body: files.get(k) } : null) } };
-  const routes = createRoutes(deps);
+  const env = { HQ_DB: db };
   const call = async (user, method, path, body) => {
     const r = routes.find((x) => x.method === method && x.pattern.test(path));
     assert.ok(r, 'route ' + path);
@@ -29,20 +27,20 @@ async function addDoc(db, id, visibility, owner = null) {
   await db.prepare('INSERT INTO document_versions (id, document_id, r2_key, file_name, sha256, bytes, mime, created_at) VALUES (?,?,?,?,?,?,?,?)').bind('ver_' + id, 'doc_' + id, 'docs/a', 'ملف ' + id + '.pdf', id, 3, 'text/html', at).run();
 }
 
-test('summary: the owner sees costs and drafts to approve; staff see neither, nor what is not theirs', async () => {
+test('summary: everyone sees the company\'s work (D-038); drafts to approve go to the owner, private records to nobody else', async () => {
   const { db, users, get } = await setup();
   await saveMemory(db, users.staff, { title: 'ملاحظة', body: 'نص' });
   await saveMemory(db, users.staff, { title: 'خاصة', body: 'نص', visibility: 'private' });
   await createTask(db, users.owner, { title: 'مشتركة' });
-  await createTask(db, users.owner, { title: 'مقيدة', visibility: 'restricted' });
-  await addDoc(db, 'open', 'shared'); await addDoc(db, 'closed', 'restricted');
+  await createTask(db, users.owner, { title: 'شخصية', visibility: 'private' });
+  await addDoc(db, 'open', 'shared'); await addDoc(db, 'closed', 'private', 'usr_owner');
   const o = await get(users.owner, 'GET', '/api/workspace/summary');
   assert.deepEqual(o.approvals.map((a) => a.title), ['ملاحظة'], 'a private draft is nobody else\'s business');
   assert.equal(o.approvals[0].requested_by, 'Mahmoud');
   assert.equal(o.costs.budget_usd, 0);
   assert.equal(o.tasks.length, 2); assert.equal(o.files.length, 2);
   const s = await get(users.staff, 'GET', '/api/workspace/summary');
-  assert.equal(s.costs, null); assert.equal(s.approvals.length, 0);
+  assert.equal(s.approvals.length, 0);
   assert.deepEqual(s.tasks.map((t) => t.title), ['مشتركة']); assert.deepEqual(s.files.map((f) => f.versionId), ['ver_open']);
 });
 
@@ -69,7 +67,7 @@ test('a memory draft without a formal request can be rejected by an approver onl
   assert.equal(JSON.parse((await event(db, 'memory.rejected'))[0].data).note, 'غير دقيق');
 });
 
-test('settings: only listed keys with valid values, only by the owner; amounts hidden from others', async () => {
+test('settings: only listed keys with valid values, only by the owner; amounts only for people who may see costs', async () => {
   const { db, users, call, get } = await setup();
   const set = (u, key, value) => call(u, 'POST', '/api/workspace/settings', { key, value });
   await set(users.owner, 'budget.monthly_usd', 20);
@@ -78,26 +76,19 @@ test('settings: only listed keys with valid values, only by the owner; amounts h
     await assert.rejects(set(users.owner, k, v), { status: 400 }, k);
   }
   await assert.rejects(set(users.staff, 'quality.mode', 'economy'), { status: 403 });
+  await db.prepare("DELETE FROM permissions WHERE role = 'staff' AND action = 'costs.read'").bind().run();
   const s = await get(users.staff, 'GET', '/api/workspace/settings');
   assert.equal(s.can_edit, false); assert.equal(s.costs, null); assert.ok(!('budget.monthly_usd' in s.values));
 });
 
-test('files: a restricted file is not found for staff; a file is always a download', async () => {
-  const { db, users, call } = await setup();
-  await addDoc(db, 'closed', 'restricted');
-  await assert.rejects(call(users.staff, 'GET', '/api/workspace/files/ver_closed'), { status: 404 });
-  const r = await call(users.owner, 'GET', '/api/workspace/files/ver_closed');
-  assert.match(r.headers.get('Content-Disposition'), /^attachment; filename\*=UTF-8''%D9/);
-  assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff');
-  assert.equal(await r.text(), 'PDF');
-});
-
-test('long tasks come from the execution stream, without amounts for people who may not see costs', async () => {
-  let cancelled = null;
-  const { users, call, get } = await setup({ listJobs: async () => [{ id: 'job_1', goal: 'دراسة', status: 'running', usd: 0.4, budgetUsd: 2, deadlineAt: null }], cancelJob: async (env, user, id) => { cancelled = id; } });
+test('long tasks: the newest first, a private one only for its owner', async () => {
+  const { db, users, get } = await setup();
+  const add = (id, visibility, at) => db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, network, budget_usd, usd, deadline_at, created_at)
+      VALUES (?, 'usr_owner', ?, 'running', 'mock', 'claude-haiku-5-5', ?, '{"mode":"none"}', 2, 0.35, '2030-01-01', ?)`).bind(id, 'عمل ' + id, visibility, at).run();
+  await add('job_1', 'shared', '2026-01-01'); await add('job_2', 'private', '2026-01-02');
   const o = await get(users.owner, 'GET', '/api/workspace/summary');
-  assert.deepEqual([o.jobs[0].goal, o.jobs[0].active, o.jobs[0].usd], ['دراسة', true, 0.4]);
-  assert.ok(!('usd' in (await get(users.staff, 'GET', '/api/workspace/summary')).jobs[0]));
-  await call(users.owner, 'POST', '/api/workspace/jobs/job_1/cancel');
-  assert.equal(cancelled, 'job_1');
+  assert.deepEqual(o.jobs.map((j) => [j.id, j.active, j.usd]), [['job_2', true, 0.35], ['job_1', true, 0.35]]);
+  assert.equal(o.costs.month_usd, 0, 'reserved money is not shown as spent');
+  assert.equal(Math.round(o.costs.reserved_usd * 100), 330);
+  assert.deepEqual((await get(users.staff, 'GET', '/api/workspace/summary')).jobs.map((j) => j.id), ['job_1']);
 });

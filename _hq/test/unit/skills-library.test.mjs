@@ -34,15 +34,18 @@ test('the packed skills match the files in skills/ (run node skills/build.mjs af
   }
 });
 
-test('every skill carries its licence, notice and set-up, and its record names the pinned source', async () => {
+test('every skill carries its set-up and matches its record; an adapted one its licence, notice and pinned source', async () => {
   const { db } = await setup();
   for (const name of Object.keys(SKILLS)) {
     const f = files(name);
-    for (const need of ['SKILL.md', 'LICENSE.txt', 'NOTICE.md', 'setup.sh']) assert.ok(f.has(`${name}/${need}`), name + ' ' + need);
+    for (const need of ['SKILL.md', 'setup.sh']) assert.ok(f.has(`${name}/${need}`), name + ' ' + need);
     const row = db.raw.prepare('SELECT * FROM skills WHERE name = ?').get(name);
-    assert.match(row.source_commit, /^[0-9a-f]{40}$/);
-    assert.ok(f.get(`${name}/NOTICE.md`).toString().includes(row.source_commit), name);
-    assert.equal(row.license, 'Apache-2.0');
+    if (row.class === 'adapted') {
+      assert.match(row.source_commit, /^[0-9a-f]{40}$/);
+      assert.ok(f.has(`${name}/LICENSE.txt`), name);
+      assert.ok(f.get(`${name}/NOTICE.md`).toString().includes(row.source_commit), name);
+      assert.equal(row.license, 'Apache-2.0');
+    } else assert.equal(row.class, 'custom');
     assert.equal(row.status, 'experimental');        // approved only after a run in the real sandbox and the owner's yes
     const front = f.get(`${name}/SKILL.md`).toString();
     assert.ok(front.includes(`name: ${name}\n`) && front.includes(`description: ${row.description}\n`), name + ': description differs from its record');
@@ -54,13 +57,13 @@ test('the vendored wheel is the one whose hash the notice records', () => {
   const wheel = 'defusedxml-0.7.1-py2.py3-none-any.whl';
   const f = files('docx');
   const sha = createHash('sha256').update(f.get('docx/vendor/' + wheel)).digest('hex');
-  for (const name of Object.keys(SKILLS)) assert.ok(files(name).get(`${name}/NOTICE.md`).toString().includes(sha), name);
+  for (const name of ['docx', 'xlsx', 'pptx', 'pdf']) assert.ok(files(name).get(`${name}/NOTICE.md`).toString().includes(sha), name);
 });
 
 test('the list has one short line per skill and never the skill itself', async () => {
   const s = await setup();
   const list = await listSkills(s.env);
-  assert.deepEqual(list.map((x) => x.name), ['docx', 'pdf', 'pptx', 'xlsx']);
+  assert.deepEqual(list.map((x) => x.name), ['company_docs', 'docx', 'pdf', 'pptx', 'xlsx']);
   for (const x of list) { assert.deepEqual(Object.keys(x), ['name', 'description', 'status']); assert.ok(x.description.length < 260); }
 });
 
@@ -82,7 +85,7 @@ test('unknown, retired, switched-off and too many skills are refused', async () 
   await assert.rejects(loadSkills(s.env, ['pdf']), { code: 'skill_off' });
   s.db.raw.exec("UPDATE skills SET status = 'retired' WHERE name = 'docx'");
   await assert.rejects(loadSkills(s.env, ['docx']), { code: 'unknown_skill' });
-  assert.deepEqual((await listSkills(s.env)).map((x) => x.name), ['pptx', 'xlsx']);
+  assert.deepEqual((await listSkills(s.env)).map((x) => x.name), ['company_docs', 'pptx', 'xlsx']);
 });
 
 test('production uses approved skills only', async () => {

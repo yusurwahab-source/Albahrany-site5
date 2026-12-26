@@ -15,6 +15,7 @@ export const SKILLS = {     // name: version, and which files of _shared go wher
   xlsx: { version: 1, shared: base },
   pptx: { version: 1, shared: officeFiles },
   pdf: { version: 1, shared: base },
+  company_docs: { version: 1, shared: { ...base, 'rtl.py': 'scripts/rtl.py' } },
 };
 
 function walk(path, name, out) {

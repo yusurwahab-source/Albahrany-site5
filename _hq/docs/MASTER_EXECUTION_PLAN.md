@@ -81,7 +81,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-008 Load the first document set (Desktop\ALBAHRANY CO)
-- Status: `!`
+- Status: `[~]` Target chosen by the owner: production HQ (D-043), deployed and protected. Loading script designed (docs/streams/documents.md), not built; no real file loaded yet
 - Dependencies: T-007
 - Implementation: Copy the 131 files into the HQ R2 bucket (originals untouched) and ingest them.
 - Acceptance criteria: Index complete; duplicates and versions grouped.

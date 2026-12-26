@@ -105,7 +105,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Tested: tasks, updates, reminders, follow-up with one escalation per missed follow-up (Test 4 passes at library level). Not yet: delivery to workspace/Telegram, extraction of commitments from messages, Cron wiring on staging.
 
 ## T-011 Orchestrator v1 (fast lane)
-- Status: `[ ]`
+- Status: `[~]` Tested with the mock model and integrated (PR 42); real Arabic answers unverified until a budget and model key exist `!`
 - Dependencies: T-005,T-006,T-010
 - Implementation: The brain loop with tools: memory, documents, tasks, decisions, knowledge gaps; dynamic skill loading; role definitions loaded on demand; every step logged.
 - Acceptance criteria: A free-form request uses the right tools; refuses to invent; logs plan and result.
@@ -161,7 +161,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-018 Conflict detection and knowledge-gap register in use
-- Status: `[ ]`
+- Status: `[~]` Tested with the mock model and integrated (PR 42); real Arabic answers unverified until a budget and model key exist `!`
 - Dependencies: T-006,T-007
 - Implementation: Contradiction checks between documents and memory; clarification requests; gap register drives one well-timed multiple-choice question; answers saved after confirmation.
 - Acceptance criteria: A planted contradiction is found; a gap question is asked once and never repeated.

@@ -400,6 +400,7 @@ async function think(ctx, text, deps, files) {
     out = { ...r, calm: r.basis !== 'unknown' };
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
     if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
+    if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null)) out.reply += '\n(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
     if (r.basis === 'unknown') await recordGap(db, user, { question: text });
   }
   out.level = plan.level;

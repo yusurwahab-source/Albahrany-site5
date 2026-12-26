@@ -41,6 +41,9 @@ Before building any capability, search for an existing trustworthy solution (Git
 |---|---|---|---|---|---|
 | unpdf | 3.1.0 | MIT (bundles PDF.js, Apache-2.0) | github.com/unjs/unpdf | PDF text in the Worker | Tested in unit tests and local workerd |
 | fflate | 0.8.4 | MIT | github.com/101arrowz/fflate | unzip .docx and .xlsx | Tested in unit tests and local workerd |
+| tesseract.js (with tesseract.js-core) | 7.0.0 | Apache-2.0 | github.com/naptha/tesseract.js | OCR of scans on the owner's computer only (`_hq/scripts/ocr-folder.mjs`), never in the Worker | Tested on invented pages only; not yet run on real scans |
+| @tesseract.js-data/ara, /eng | 1.0.0 | MIT package; licence of the trained data itself not verified by us | github.com/naptha/tessdata | Arabic and English language data for the OCR above | Same as above |
+| @napi-rs/canvas | 1.2.1 | Not yet checked by the planning thread | github.com/Brooooooklyn/canvas | Renders PDF pages to pictures for OCR, local script only | Same as above |
 | @anthropic-ai/sdk | ^1.20.0 | MIT | github.com/anthropics/anthropic-sdk-typescript | model provider, Managed Agents | Fake API only, no real call |
 
 ## Heavy-lane document skills (T-020, prepared 2026-12-26)

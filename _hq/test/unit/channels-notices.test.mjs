@@ -27,8 +27,10 @@ const NOON = Date.parse('2026-12-20T09:00:00Z');            // 12:00 Baghdad, ou
 test('reminders and missed follow-ups go to the right person once, and show in the workspace', async () => {
   const s = await setup(); const now = Date.now();
   await createReminder(s.db, s.users.owner, { text: 'اتصال تجريبي', dueAt: iso(now - 1000) });
-  await createTask(s.db, s.users.owner, { title: 'مهمة تجريبية', assigneeId: 'usr_staff', followUpAt: iso(now + 5) });
-  await new Promise((r) => setTimeout(r, 15));
+  // The follow-up time must lie after the task's creation, or no follow-up is due. On a loaded machine
+  // a few milliseconds are not enough, so the gap is generous.
+  await createTask(s.db, s.users.owner, { title: 'مهمة تجريبية', assigneeId: 'usr_staff', followUpAt: iso(Date.now() + 300) });
+  await new Promise((r) => setTimeout(r, 340));
   channels.fetch = s.deps.fetch;                              // the Worker's own scheduled run now drives the channels too
   try { await worker.scheduled({}, s.env); } finally { delete channels.fetch; }
   await runChannels(s.env, s.deps); await runChannels(s.env, s.deps);

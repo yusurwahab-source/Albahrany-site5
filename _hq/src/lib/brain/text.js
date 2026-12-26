@@ -37,8 +37,8 @@ export function numbers(s) {
   return out;
 }
 
-const MONEY = /^\s*(?:%|٪|\$|دولار|دينار|مليون|مليار|الف|usd|iqd|percent|بالميه)/;
-const isMoney = (n) => MONEY.test(n.text.slice(n.end)) || /\$\s*$/.test(n.text.slice(0, n.start));
+const MONEY = /^\s*(?:%|٪|\$|€|دولار|دينار|يورو|مليون|مليار|الف|usd|iqd|eur|percent|بالميه)/;
+export const isMoney = (n) => MONEY.test(n.text.slice(n.end)) || /(?:[$€]|(?:usd|iqd|eur))\s*$/.test(n.text.slice(0, n.start));
 /** Figures in a reply that appear in none of the supporting texts. List markers and small counts are not figures. */
 export function unsupportedNumbers(reply, supported, { moneyOnly = false } = {}) {
   return numbers(reply).filter((n) => {
@@ -48,6 +48,9 @@ export function unsupportedNumbers(reply, supported, { moneyOnly = false } = {})
     return !(Number(n.value) < 10 && Number.isInteger(Number(n.value)) && !isMoney(n));
   }).map((n) => n.value);
 }
+
+/** E-mail addresses in a text, lower case, each once. */
+export const addresses = (s) => [...new Set((String(s || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map((a) => a.toLowerCase()))];
 
 /** + - * / and brackets, worked out by code. Throws on anything else. */
 export function calculate(expression) {

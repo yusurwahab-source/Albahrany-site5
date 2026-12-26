@@ -290,10 +290,12 @@ export async function diffVersions(db, user, firstId, secondId) {
 /**
  * Records what proves that a version was sent or approved: a person's word, or a message that carried it (source 'message',
  * with evidence). A new record replaces the earlier one; withdraw: true takes a mistaken one back.
+ * An approval, and taking one back, needs the right to approve; sending needs only the right to write documents.
  */
 export async function recordState(db, user, versionId, { state, at = null, source = 'person', evidence = null, withdraw = false } = {}) {
   const r = await versionToWrite(db, user, versionId);
   if (!['sent', 'approved'].includes(state)) throw new HttpError(400, 'bad_request', 'state must be sent or approved');
+  if (state === 'approved') await requirePermission(db, user, 'memory.approve');
   if (!['person', 'message'].includes(source)) throw new HttpError(400, 'bad_request', 'unknown source');
   if (at !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(Date.parse(at)))) throw new HttpError(400, 'bad_request', 'at must be a date like 2030-01-31');
   const said = String(evidence || '').trim().slice(0, 500);

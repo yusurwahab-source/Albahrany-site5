@@ -16,9 +16,10 @@ import { routes as documentRoutes } from './api/documents.js';
 import { getFile } from './lib/documents/index.js';
 import { routes as chatRoutes } from './api/chat.js';
 import { handleMessage } from './lib/brain/index.js';
+import { routes as workspaceRoutes } from './api/workspace-ui.js';
 // What the channels need from the other streams: the brain answers, the documents hand out files.
 export const channels = { getFile, handleMessage };
-streamRoutes.push(...channelRoutes(channels), ...executionRoutes(), ...documentRoutes(), ...chatRoutes);
+streamRoutes.push(...channelRoutes(channels), ...executionRoutes(), ...documentRoutes(), ...chatRoutes, ...workspaceRoutes);
 
 import { createTask, listTasks, addTaskUpdate, runFollowUps, dueReminders } from './lib/tasks.js';
 

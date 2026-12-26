@@ -73,7 +73,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Tested (keyword part): save, recall with source/author/date, approve, correct by superseding, history, 'not known' on no match; Arabic full-text search. Tests 3, 5, 8 pass at library level. Not yet: semantic search (Vectorize), Workspace V2 memory bridge.
 
 ## T-007 Document ingestion pipeline
-- Status: `[ ]`
+- Status: `[~]` Tested with invented fixtures and integrated (PR 41); not yet tried on the company's real files (T-008)
 - Dependencies: T-003,T-005
 - Implementation: Upload to R2; text extraction (text PDFs, Excel, Word; OCR for scans); chunk + embed; classify kind (supplier offer / our quotation / draft contract / signed contract / BOQ / spec / drawing / report); link to project, client, supplier, brand; detect versions and duplicates by content hash and naming.
 - Acceptance criteria: All text-readable files of the first set are indexed with kind and project; scanned ones listed for OCR.
@@ -89,7 +89,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: Blocked: uploading company files to our own cloud storage needs the owner's go-ahead (asked with the plan).
 
 ## T-009 Document-control skill and file answers
-- Status: `[ ]`
+- Status: `[~]` Tested with invented fixtures and integrated (PR 41); not yet tried on the company's real files (T-008)
 - Dependencies: T-006,T-008
 - Implementation: Custom skill: which version is current, supplier offer vs our quotation, signed vs draft; answers cite file and page and can return the file.
 - Acceptance criteria: Test 1 passes on the Zakho folder.

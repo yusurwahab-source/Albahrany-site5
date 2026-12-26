@@ -12,10 +12,12 @@ import { makeRoutes as channelRoutes } from './api/telegram.js';
 import { runChannels } from './lib/channels/run.js';
 import { routes as executionRoutes } from './api/execution.js';
 import { advanceJobs } from './lib/exec/index.js';
-// The brain's handleMessage and the documents' getFile join here when those streams merge;
+import { routes as documentRoutes } from './api/documents.js';
+import { getFile } from './lib/documents/index.js';
+// The brain's handleMessage joins here when that stream merges;
 // until then incoming Telegram messages are stored and wait.
-export const channels = {};
-streamRoutes.push(...channelRoutes(channels), ...executionRoutes());
+export const channels = { getFile };
+streamRoutes.push(...channelRoutes(channels), ...executionRoutes(), ...documentRoutes());
 
 import { createTask, listTasks, addTaskUpdate, runFollowUps, dueReminders } from './lib/tasks.js';
 

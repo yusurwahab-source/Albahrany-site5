@@ -60,8 +60,11 @@ test('Test 9: permissions hide restricted and private records and log refusals',
   await saveMemory(db, u.staff, { title: 'خاص محمود', body: 'ملاحظة زاخو لمحمود', visibility: 'private' });
   await saveMemory(db, u.owner, { title: 'عام', body: 'مشروع زاخو غرف تجميد' });
   assert.equal((await searchMemory(db, u.owner, 'زاخو')).length, 3);   // not Mahmoud's private note
-  assert.deepEqual((await searchMemory(db, u.partner, 'زاخو')).map((r) => r.title), ['عام']);
-  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 2);   // shared + own private
+  // D-038: the three users see the same company information; private notes stay personal
+  assert.deepEqual((await searchMemory(db, u.partner, 'زاخو')).map((r) => r.title).sort(), ['عام', 'هامش الربح'].sort());
+  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 3);   // shared + restricted + own private
+  db.raw.exec("UPDATE permissions SET scope = 'shared' WHERE role = 'staff' AND action IN ('memory.read','memory.write')");
+  assert.equal((await searchMemory(db, u.staff, 'زاخو')).length, 2);   // the matrix is data: narrowing a role hides restricted records again
   await assert.rejects(() => saveMemory(db, u.staff, { title: 'a', body: 'b', visibility: 'restricted' }), /visibility/);
   const draft = await saveMemory(db, u.staff, { title: 'اقتراح', body: 'نغير المورد', approve: true });
   assert.equal(draft.status, 'draft');                                  // staff cannot self-approve
@@ -107,4 +110,34 @@ test('HTTP: unknown callers get 401 and are logged; health is open', async () =>
   assert.equal((await worker.fetch(new Request('https://hq.test/api/me'), env)).status, 401);
   assert.equal((await worker.fetch(new Request('https://hq.test/api/me', { headers: { 'Cf-Access-Jwt-Assertion': 'a.b.c' } }), env)).status, 401);
   assert.equal((await events(db, 'access.denied')).length, 2);
+});
+
+test('core rules reported by the brain stream', async () => {
+  const db = makeDb(); const u = await seedUsers(db);
+  const { setSetting } = await import('../../src/lib/settings.js');
+  // 1. follow-ups respect the project switch
+  const at = new Date().toISOString();
+  await db.prepare("INSERT INTO entities (id, kind, name, created_at) VALUES ('prj_q', 'project', 'Quiet', ?)").bind(at).run();
+  const t0 = Date.now();
+  await createTask(db, u.owner, { title: 'quiet', assigneeId: 'usr_staff', projectId: 'prj_q', followUpAt: new Date(t0 + 1000).toISOString() });
+  await setSetting(db, u.owner, 'feature.auto_followups', false, { projectId: 'prj_q' });
+  assert.deepEqual(await runFollowUps(db, t0 + 3600e3), []);
+  await setSetting(db, u.owner, 'feature.auto_followups', true, { projectId: 'prj_q' });
+  assert.equal((await runFollowUps(db, t0 + 3600e3)).length, 2);
+  // 3. an approved record is corrected only by an approver
+  const rec = await saveMemory(db, u.owner, { type: 'fact', title: 'حقيقة', body: 'معتمدة من المالكة', approve: true });
+  await assert.rejects(() => correctMemory(db, u.staff, rec.id, { body: 'تغيير بدون صلاحية' }), /not allowed/);
+  const draft = await saveMemory(db, u.staff, { title: 'مسودة', body: 'نص أولي' });
+  assert.equal((await correctMemory(db, u.staff, draft.id, { body: 'نص مصحح' })).supersedes, draft.id);
+});
+
+test('stream routes are matched before the body is read; public ones skip identity', async () => {
+  const db = makeDb(); await seedUsers(db);
+  const { streamRoutes } = await import('../../src/index.js');
+  streamRoutes.push({ method: 'POST', pattern: /^\/hook\/x$/, public: true, handler: async (req) => new Response(await req.text()) });
+  streamRoutes.push({ method: 'POST', pattern: /^\/api\/private$/, handler: async () => new Response('in') });
+  const env = { HQ_DB: db, ENVIRONMENT: 'test' };
+  assert.equal(await (await worker.fetch(new Request('https://hq.test/hook/x', { method: 'POST', body: 'raw' }), env)).text(), 'raw');
+  assert.equal((await worker.fetch(new Request('https://hq.test/api/private', { method: 'POST', body: 'x' }), env)).status, 401);
+  streamRoutes.length = 0;
 });

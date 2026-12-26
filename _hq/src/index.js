@@ -4,19 +4,36 @@ import { json, HttpError } from './lib/util.js';
 import { userFromRequest } from './lib/identity.js';
 import { logEvent } from './lib/events.js';
 import { saveMemory, searchMemory, approveMemory, correctMemory } from './lib/memory.js';
+// Workstream routers. Each exports `routes`: [{ method, pattern: RegExp, handler(request, env, user, match) }].
+// They are matched before the body is read, so a stream can take uploads or raw webhooks.
+// `public: true` marks a route that authenticates itself (for example the Telegram webhook secret).
+export const streamRoutes = [];
+import { makeRoutes as channelRoutes } from './api/telegram.js';
+import { runChannels } from './lib/channels/run.js';
+import { routes as executionRoutes } from './api/execution.js';
+import { advanceJobs } from './lib/exec/index.js';
+// The brain's handleMessage and the documents' getFile join here when those streams merge;
+// until then incoming Telegram messages are stored and wait.
+export const channels = {};
+streamRoutes.push(...channelRoutes(channels), ...executionRoutes());
+
 import { createTask, listTasks, addTaskUpdate, runFollowUps, dueReminders } from './lib/tasks.js';
 
-async function route(request, env) {
+async function route(request, env, ctx) {
   const url = new URL(request.url);
   const p = url.pathname;
   if (p === '/health') return json({ ok: true, env: env.ENVIRONMENT });
-  if (!p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
+
+  const hit = (r) => r.method === request.method && p.match(r.pattern);
+  for (const r of streamRoutes) { const mt = r.public && hit(r); if (mt) return r.handler(request, env, null, mt, ctx); }
 
   const user = await userFromRequest(request, env);
   if (!user) {
+    if (!p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
     await logEvent(env.HQ_DB, { type: 'access.denied', data: { path: p, reason: 'unknown_caller' } });
     return json({ error: 'unauthorized' }, 401);
   }
+  for (const r of streamRoutes) { const mt = !r.public && hit(r); if (mt) return r.handler(request, env, user, mt, ctx); }
   const db = env.HQ_DB;
   const body = request.method === 'GET' ? {} : await request.json().catch(() => ({}));
   const m = request.method;
@@ -34,18 +51,22 @@ async function route(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
-    try { return await route(request, env); }
+  async fetch(request, env, ctx) {
+    try { return await route(request, env, ctx); }
     catch (e) {
       if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
       console.error('unhandled', e && e.stack || e);
       return json({ error: 'server_error' }, 500);
     }
   },
-  // Follow-ups and reminders. Delivery channels (workspace, Telegram) attach here in later tasks;
-  // until then the notices are recorded as events so nothing is lost.
+  // Every minute. Each part stands alone, so one failing never stops the others.
   async scheduled(controller, env) {
-    const notices = [...await runFollowUps(env.HQ_DB), ...(await dueReminders(env.HQ_DB)).map((r) => ({ userId: r.user_id, kind: 'reminder', text: r.text }))];
-    for (const n of notices) await logEvent(env.HQ_DB, { type: 'notice.pending', subjectKind: 'user', subjectId: n.userId, data: n });
+    const part = async (name, fn) => { try { await fn(); } catch (e) { console.error('scheduled', name, String(e?.message || e)); } };
+    await part('notices', async () => {
+      const notices = [...await runFollowUps(env.HQ_DB), ...(await dueReminders(env.HQ_DB)).map((r) => ({ userId: r.user_id, kind: 'reminder', text: r.text }))];
+      for (const n of notices) await logEvent(env.HQ_DB, { type: 'notice.pending', subjectKind: 'user', subjectId: n.userId, data: n });
+    });
+    await part('jobs', () => advanceJobs(env));
+    await part('channels', () => runChannels(env, channels));
   },
 };

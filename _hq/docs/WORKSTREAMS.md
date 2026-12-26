@@ -7,6 +7,8 @@ Interfaces every stream can rely on (all in `_hq/src/lib/`):
 - `saveMemory / searchMemory / correctMemory / approveMemory(db, user, ...)`.
 - `createTask / addTaskUpdate / listTasks / runFollowUps / createReminder / dueReminders`.
 - `getSetting / setSetting`; `planWork(db, text, scope)`; `runModel(env, user, {plan, system, messages, ...})` (the only way to call a model: applies data policy, budgets and cost logging).
+- Roles (digital employees): `startRole(db, name, {taskRef, summary})` before a role works (throws when the owner switched it off), `finishRole`, `listRoles`, `setRoleEnabled`, `rolesActivity` (live state from real events).
+- Visibility (D-038): partner and staff now hold scope `all`; keep using `visibilityWhere`, never assume a scope.
 - Bindings: `env.HQ_DB` (D1), `env.HQ_FILES` (R2).
 
 ## A. Documents (T-007, T-009; prepares T-008)

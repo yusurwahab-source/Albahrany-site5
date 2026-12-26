@@ -3,6 +3,7 @@
 import { newId, nowIso, HttpError } from './util.js';
 import { logEvent, userActor } from './events.js';
 import { requirePermission, visibilityWhere } from './permissions.js';
+import { getSetting } from './settings.js';
 
 export async function createTask(db, user, input) {
   await requirePermission(db, user, 'task.write');
@@ -61,6 +62,8 @@ export async function runFollowUps(db, nowMs = Date.now()) {
       AND follow_up_at <= ? AND last_update_at <= follow_up_at AND escalated_at IS NULL`).bind(now).all();
   const notices = [];
   for (const t of res.results || []) {
+    // "stop following this project" is a setting (system or project); a switched-off task is left untouched
+    if (!(await getSetting(db, 'feature.auto_followups', { projectId: t.project_id, taskId: t.id }, true))) continue;
     await db.prepare('UPDATE tasks SET escalated_at = ? WHERE id = ?').bind(now, t.id).run();
     if (t.assignee_id) notices.push({ userId: t.assignee_id, kind: 'task_reminder', taskId: t.id, title: t.title });
     if (t.requester_id && t.requester_id !== t.assignee_id) notices.push({ userId: t.requester_id, kind: 'task_no_update', taskId: t.id, title: t.title });

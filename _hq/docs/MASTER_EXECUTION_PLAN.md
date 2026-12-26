@@ -7,6 +7,9 @@ Plan status: APPROVED by the owner on 2026-12-26 (D-023). Execution started the 
 
 Maturity words used in Results: Designed, Implemented, Tested, Integrated, Deployed, Verified in production. A task is `[x]` only when verified against its acceptance criteria.
 
+## Parallel build (owner, 2026-12-26)
+The owner asked for parallel sessions: planning on Fable, building on Opus. Streams A-D started 2026-12-26 (WORKSTREAMS.md); E starts on B's chat contract. The sequence below still defines dependencies and acceptance; streams run the independent parts at the same time.
+
 ## Revision after the owner's final approval (2026-12-26)
 Simplification under D-024 (the full vision stays in ARCHITECTURE.md):
 - T-005 now also covers the model abstraction layer (D-029), the resource manager (D-030), work levels and feature switches (D-031) and budgets (D-032).
@@ -22,20 +25,20 @@ Execution rules after approval: take the first executable task; build it fully; 
 Standing limits: production deploys of the website repo, new paid resources, new repositories, uploads of company files, secrets, and anything irreversible need the owner's approval; secrets are entered by the owner in Cloudflare, never in chat.
 
 ## T-001 Create the code home
-- Status: `[~]`
+- Status: `[x]`
 - Dependencies: -
 - Implementation: Private GitHub repository for the HQ Worker (name proposed: albahrany-ai-hq) with CLAUDE.md, wrangler config, test runner, CI guard; branch workflow as in the other company repos.
 - Acceptance criteria: Repo exists, is private, a trivial Worker builds and unit tests run locally.
 - Tests: Build + unit test run.
-- Results: Implemented: local Git repository albahrany-ai-hq (commit b320e6c) with tests; backup bundle in the project files (ai-hq/albahrany-ai-hq.bundle). Blocked part: creating the GitHub repository from the session was refused by the platform (sessions are bound to their configured repositories); the owner needs to create an empty private repository `albahrany-ai-hq` and add it to the project, then the code is pushed.
+- Results: Integrated: by the owner's instruction the code lives in the workspace repository (Albahrany-site5) under `_hq/`, integration branch `claude/project-thread-kmj409`, draft PR #38 (not to be merged without the owner). Website build check clean; `_hq` excluded from publishing.
 
 ## T-002 Provision separate HQ resources on Cloudflare
-- Status: `[~]`
+- Status: `[x]`
 - Dependencies: T-001
 - Implementation: New Worker (staging + production names), new D1 database, R2 bucket, Vectorize index, Queue, AI Gateway. No change to the website Worker or its data.
 - Acceptance criteria: Staging Worker answers a health check; resources listed; website untouched.
 - Tests: Health check; listing compare before/after.
-- Results: Deployed (resources only): D1 `albahrany-hq` and `albahrany-hq-staging`, R2 buckets `albahrany-hq` and `albahrany-hq-staging` created 2026-12-26; website resources untouched (checked by listing before/after). Not yet: staging Worker deploy and health check, Vectorize index, Queue, AI Gateway.
+- Results: Deployed and verified on staging 2026-12-26: D1 and R2 for production and staging; Worker `albahrany-hq-staging` deployed by a Cloudflare Workers Builds trigger on the integration branch (root `_hq`, runs the tests, applies migrations, deploys); `/health` returns ok (checked in a browser); migrations 0001 and 0002 recorded in the staging database. Website resources untouched. Vectorize index, Queue and AI Gateway are created by the task that first needs them. Production Worker not deployed.
 
 ## T-003 Data model v1 and migrations
 - Status: `[x]`
@@ -43,7 +46,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: Tables: users, roles, permissions, entities, relations, documents, document_versions, memory_records, tasks, reminders, decisions, approvals, conversations, events, costs, skills, skill_versions, roles_registry, knowledge_gaps, lessons.
 - Acceptance criteria: Migrations apply on a fresh database; schema documented.
 - Tests: Migration test on a local database.
-- Results: Tested: migrations/0001_init.sql (24 tables incl. FTS5 search, append-only events) applies on a fresh database in the unit tests. Not yet applied to the staging D1.
+- Results: Deployed: migrations 0001 and 0002 applied to the staging D1 (37 tables counting search and internal tables); tested in unit tests.
 
 ## T-004 Identity, permissions and audit core
 - Status: `[~]`
@@ -51,15 +54,15 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: Gateway that resolves the caller (Cloudflare Access email or Telegram id) to a user and role; permission check helper used by every read and write; append-only events table; trust label on every inbound item.
 - Acceptance criteria: Unknown caller rejected; every request leaves an event; permission tests pass.
 - Tests: Unit + integration tests (basis of Test 9).
-- Results: Tested: identity by Access e-mail or Telegram id, role permissions with visibility scopes, refusals logged, unknown HTTP callers get 401 (unit tests; basis of Test 9 passes). Not yet integrated with a real Access application. Starts with owner = everything except other people's private notes; others = shared (KG-01).
+- Results: Tested: identity by Access e-mail or Telegram id, permission matrix as data, refusals logged, unknown HTTP callers get 401. Matrix per D-038: the three users see the same company information, private notes stay personal, approvals and settings stay with the owner (migration 0004). Not yet integrated with a real Access application or real users on staging.
 
 ## T-005 Model access through AI Gateway with routing and cost logging
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: T-002
 - Implementation: One model client; routing rule small/mid/strong; prompt caching of the stable prefix; cost written per request; monthly cap and per-task budget.
 - Acceptance criteria: A test call is logged with tokens and cost; cap stops calls when reached.
 - Tests: Integration test with a tiny budget.
-- Results: Needs an API key stored as a Cloudflare secret by the owner (never in chat).
+- Results: Tested at library level with the mock provider: providers and models as data, model pick by tier and data policy, rule-based work plan (register only, lightweight, standard, advanced), feature switches per system/project/task, monthly/project/task budgets with hard stop, cost log. Acceptance tests T15-T24 pass at library level. Not yet: a real provider call (needs the API key secret and a monthly budget set by the owner), AI Gateway, prompt caching.
 
 ## T-006 Company memory service
 - Status: `[~]`
@@ -134,7 +137,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-015 Telegram bridge (transport only)
-- Status: `!`
+- Status: `[~]` Tested with a fake Telegram and integrated (PR 39); a real bot needs the owner's token `!`
 - Dependencies: T-004
 - Implementation: Minimal bot Worker: webhook verification, user allowlist, envelope (sender, message id, chat id, reply-to, timestamp), attachments to R2 once, de-duplication, loop guard, delivery status; group + private chats; outbound notifications.
 - Acceptance criteria: Text, voice, image and file arrive in the brain exactly once with identity; replies and reminders are delivered; unknown senders dropped.
@@ -166,7 +169,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-019 Heavy lane v1: isolated execution environment
-- Status: `[ ]`
+- Status: `[~]` Tested with the mock runtime and integrated (PR 40); Managed Agents tested against a fake API only, no real run until a budget and key exist `!`
 - Dependencies: T-005,T-011
 - Implementation: Per-task sandbox with Python, LibreOffice and document tools; only task files copied in; budget, time limit, network allowlist; artifacts returned to R2; progress events.
 - Acceptance criteria: A sandbox task produces a file and cannot reach production data or secrets.
@@ -206,12 +209,12 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-024 Role definitions: executive and administration
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: T-011
 - Implementation: Executive Orchestrator, Executive Assistant, Knowledge Manager, Document Controller, Project Manager, Operations Manager, Chief Coordination Officer as registry records with skills, tools, permissions, metrics, escalation.
 - Acceptance criteria: Roles appear in the workspace 'digital employees' page with their history.
 - Tests: Role selection tests.
-- Results: none yet
+- Results: Tested at library level: 35 roles in 6 departments as data (migration 0003), owner can switch a role off and on, a disabled role cannot be started (T18), role activity is derived only from real events (feeds the workspace and the 3D office). Not yet: skills and tools attached per role, use by the orchestrator (stream B), workspace page.
 
 ## T-025 Coordination engine
 - Status: `[ ]`
@@ -323,4 +326,4 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Implementation: A scheduled task wakes the development session every 3 hours; routine and resume point in DEVELOPMENT_SESSIONS.md; one session only, so no two sessions edit the same files; pauses itself when everything left is blocked.
 - Acceptance criteria: A scheduled run continues from the last resume point without re-planning and without duplicate work.
 - Tests: First scheduled run observed.
-- Results: Created 2026-12-26: 'ALBAHRANY AI HQ development session', every 3 hours, next run 2026-12-27 00:57 UTC. Not yet verified by a real run.
+- Results: Created 2026-12-26: 'ALBAHRANY AI HQ development session', every 3 hours, next run 2026-12-27 00:57 UTC; it is the planning and integration session (see COORDINATION.md). Not yet verified by a real run.

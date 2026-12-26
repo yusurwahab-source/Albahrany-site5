@@ -1,2 +1,2 @@
-// The documents interface the brain uses: stream A's library (docs/streams/documents.md).
-export { ingestFile, searchDocuments, currentVersion, getFile } from '../documents/index.js';
+// The one place where the brain meets the documents library (stream A).
+export { ingestFile, searchDocuments, currentVersion } from '../documents/index.js';

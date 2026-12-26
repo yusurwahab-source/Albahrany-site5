@@ -74,7 +74,8 @@ async function runTool(ctx, tools, call) {
     const out = await tool.run(ctx, args);
     if (!Object.hasOwn(ctx.builtIn, call.tool)) ctx.tainted = true;            // the outside world
     for (const i of out.items || []) {
-      ctx.evidence.set(i.id, i);
+      const had = ctx.evidence.get(i.id);
+      ctx.evidence.set(i.id, had?.text && i.text && !had.text.includes(i.text) ? { ...i, text: `${had.text}\n${i.text}` } : i.text || !had ? i : had);
       if (i.kind === 'document') ctx.tainted = true;
       if (i.visibility && i.visibility !== 'shared') ctx.visibility = 'restricted';
     }

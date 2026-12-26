@@ -1,9 +1,9 @@
-# Stream D: Execution (T-019, prepares T-020)
+# Stream D: Execution (T-019; skills: see skills.md)
 
 Maturity: **Tested** with the mock runtime (unit tests, and one run on Cloudflare's local D1/R2). Not integrated, not deployed. The Claude Managed Agents runtime is **Implemented** and tested against a fake API only; **no real call has ever been made**.
 
 ## Interface (`src/lib/exec/index.js`)
-- `startJob(env, user, { goal, files, budgetUsd, maxMinutes, network, tier, projectId, taskRef, visibility })` -> job.
+- `startJob(env, user, { goal, files, budgetUsd, maxMinutes, network, tier, skills, projectId, taskRef, visibility })` -> job.
   - `files`: `{ versionId }` (a stored document version, checked against what the user may read) or `{ name, bytes, mime }`. A storage key is refused on purpose. Up to 50 files, 50 MB each.
   - `network`: `'none'` (default), `{ hosts: ['example.com', '*.example.org'] }`, or `'open'`.
   - `tier`: `plan.tier` from `planWork`; default `balanced`. Defaults: `budgetUsd` = `budget.task_usd`, `maxMinutes` = `limit.max_minutes`.

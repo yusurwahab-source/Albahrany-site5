@@ -77,7 +77,15 @@ export function createManagedAgents({ makeClient = sdkClient, sleep = (ms) => ne
           resources.push({ type: 'file', file_id: up.id, mount_path: '/' + name });
           lines.push(`- ${IN}/${name}: ${f.name}`);
         }
+        const skills = [];
+        for (const s of job.skills || []) {
+          const up = await client.beta.files.upload({ file: new File([await s.file.read()], s.file.name, { type: s.file.mime }), expires_in_seconds: FILE_TTL_S });
+          inputs.push(up.id);
+          resources.push({ type: 'file', file_id: up.id, mount_path: '/' + s.file.name });
+          skills.push('- ' + s.instructions.replaceAll('{package}', `${IN}/${s.file.name}`));
+        }
         const text = [job.goal, lines.length ? 'Files (read-only; path: original name):\n' + lines.join('\n') : 'No files were provided.',
+          ...(skills.length ? ['Skills (working instructions from Al Bahrany, to be followed):\n' + skills.join('\n')] : []),
           `Limits: about ${job.maxMinutes} minutes and ${job.budgetUsd} US dollars.${web ? '' : ' There is no internet access.'}`].join('\n\n');
         const session = await client.beta.sessions.create({
           agent: { type: 'agent_with_overrides', id: agent, model: { id: job.model, effort: 'medium' }, tools: toolset(web) },

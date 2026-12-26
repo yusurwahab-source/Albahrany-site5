@@ -3,8 +3,10 @@
 //
 //   networks: which network modes it can really enforce, out of 'none' | 'hosts' | 'open'
 //   secrets:  names of the Worker secrets it needs; it receives those and nothing else from env
-//   start(job, ctx)            -> ref (JSON: its own ids). job = { id, goal, files, budgetUsd, maxMinutes, network, model },
-//                                 each file { name, mime, bytes, read() -> Uint8Array }
+//   start(job, ctx)            -> ref (JSON: its own ids). job = { id, goal, files, skills, budgetUsd, maxMinutes, network, model },
+//                                 each file { name, mime, bytes, read() -> Uint8Array };
+//                                 each skill { name, version, instructions, file }: give the agent the file and the
+//                                 instructions, with {package} replaced by the file's path
 //   poll(ref, cursor, ctx)     -> { state: 'running' | 'ended' | 'failed', outcome?: 'budget', error?, summary?,
 //                                   progress: [text], usd: total so far or null when unknown, cursor }
 //   stop(ref, ctx)             -> asks it to stop; safe to repeat

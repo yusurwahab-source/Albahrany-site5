@@ -139,7 +139,7 @@ test('isolation: the runtime receives the goal and the passed files, and no data
   const { job, ctx, contents } = s.runtime.started[0];
   assert.deepEqual(contents, ['given text', 'inline']);
   assert.deepEqual(job.files.map((f) => f.name), ['given.txt', 'x .txt']);
-  assert.deepEqual(Object.keys(job).sort(), ['budgetUsd', 'files', 'goal', 'id', 'maxMinutes', 'model', 'network']);
+  assert.deepEqual(Object.keys(job).sort(), ['budgetUsd', 'files', 'goal', 'id', 'maxMinutes', 'model', 'network', 'skills']);
   assert.deepEqual(Object.keys(ctx).sort(), ['refs', 'secrets']);
   assert.deepEqual(ctx.secrets, {});                       // the mock declares none, so it gets none
   assert.equal(s.db.raw.prepare('SELECT COUNT(*) n FROM exec_job_files').get().n, 2);

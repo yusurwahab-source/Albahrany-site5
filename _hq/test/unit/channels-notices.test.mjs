@@ -5,7 +5,7 @@ import { makeRoutes } from '../../src/api/telegram.js';
 import { runChannels } from '../../src/lib/channels/run.js';
 import { createTask, addTaskUpdate, createReminder } from '../../src/lib/tasks.js';
 import { setSetting } from '../../src/lib/settings.js';
-import worker from '../../src/index.js';
+import worker, { channels } from '../../src/index.js';
 
 async function setup() {
   const db = makeDb(); const users = await seedUsers(db);
@@ -29,7 +29,8 @@ test('reminders and missed follow-ups go to the right person once, and show in t
   await createReminder(s.db, s.users.owner, { text: 'اتصال تجريبي', dueAt: iso(now - 1000) });
   await createTask(s.db, s.users.owner, { title: 'مهمة تجريبية', assigneeId: 'usr_staff', followUpAt: iso(now + 5) });
   await new Promise((r) => setTimeout(r, 15));
-  await worker.scheduled({}, s.env);
+  channels.fetch = s.deps.fetch;                              // the Worker's own scheduled run now drives the channels too
+  try { await worker.scheduled({}, s.env); } finally { delete channels.fetch; }
   await runChannels(s.env, s.deps); await runChannels(s.env, s.deps);
   const mine = s.sent.filter((m) => !/الصباح|اليوم/.test(m.text));
   assert.deepEqual(mine.map((m) => m.chat_id).sort(), ['1001', '1001', '1003']);

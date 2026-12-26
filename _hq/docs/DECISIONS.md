@@ -43,5 +43,7 @@ The owner's consolidated direction of 26 Dec 2026 (late) replaces earlier instru
 | D-037 | 2026-12-26 | Monthly AI budget stays 0 for now (owner, decision card): build and test with the mock provider only; no real model call until the owner sets a budget and the API key | Active |
 | D-038 | 2026-12-26 | Visibility (owner, decision card, answers KG-01): Qaylan and Mahmoud see everything the owner sees; personal notes stay private to each person. Approving memory, settings, budgets and switching roles stay with the owner until she says otherwise | Active |
 | D-039 | 2026-12-26 | Code home: the workspace repository (Albahrany-site5), folder `_hq/` (owner). Parallel sessions: planning on Fable, building on Opus, after coordination rules (owner) | Active |
+| D-040 | 2026-12-26 | Integration: the HQ Worker runs a cron every minute (follow-ups, job limits, Telegram retries and briefs; cron triggers carry no charge). Money reserved by running heavy jobs counts as spent in `checkBudget`, so chat calls cannot use it. Website branch previews fail for lack of a `previews` block in the root `wrangler.jsonc`; left as is until the owner decides (nothing is deployed by them) | Active |
+| D-041 | 2026-12-26 | Provisional, owner not yet asked: owner and partner may start paid heavy jobs, staff may only view them (one permission row) | Provisional |
 
 Open decisions (asked): execution environment for heavy tasks; Telegram-to-brain email hop; approval of the master plan.

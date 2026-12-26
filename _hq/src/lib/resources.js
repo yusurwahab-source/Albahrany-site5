@@ -60,10 +60,12 @@ export async function pickModel(db, tier, { visibility = 'shared' } = {}) {
 export async function spend(db, { projectId = null, taskRef = null, nowMs = Date.now() } = {}) {
   const month = nowIso(nowMs).slice(0, 7);
   const one = async (sql, ...args) => (await db.prepare(sql).bind(...args).first()).s;
+  // Money that running heavy jobs may still spend is counted as spent, so a chat call cannot use it.
+  const held = (where) => `SELECT COALESCE(SUM(MAX(budget_usd - usd, 0)), 0) s FROM exec_jobs WHERE status IN ('queued','running','stopping') ${where}`;
   return {
-    month: await one("SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE substr(at, 1, 7) = ?", month),
-    project: projectId ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE project_id = ?', projectId) : 0,
-    task: taskRef ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE task_ref = ?', taskRef) : 0,
+    month: await one("SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE substr(at, 1, 7) = ?", month) + await one(held('')),
+    project: projectId ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE project_id = ?', projectId) + await one(held('AND project_id = ?'), projectId) : 0,
+    task: taskRef ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE task_ref = ?', taskRef) + await one(held('AND task_ref = ?'), taskRef) : 0,
   };
 }
 

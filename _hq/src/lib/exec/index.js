@@ -162,13 +162,9 @@ async function reservationRefusal(db, { budgetUsd, taskLimit, projectId, taskRef
   const all = await open('');
   if (all.n > await getSetting(db, 'limit.max_concurrent_agents', {}, 3)) return 'too_many_jobs';
   if (taskLimit !== null && budgetUsd > taskLimit) return 'task_budget_reached';
-  const checks = [[all.s, {}]];
-  if (projectId) checks.push([(await open('AND project_id = ?', projectId)).s, { projectId }]);
-  if (taskRef) checks.push([(await open('AND task_ref = ?', taskRef)).s, scope.projectId ? { projectId, taskRef } : { taskRef }]);
-  for (const [reserved, where] of checks) {
-    const b = await checkBudget(db, reserved, where);
-    if (!b.ok) return b.reason;
-  }
+  // checkBudget already counts every active job's reservation, this one included
+  const b = await checkBudget(db, 0, { projectId, taskRef });
+  if (!b.ok) return b.reason;
   return null;
 }
 

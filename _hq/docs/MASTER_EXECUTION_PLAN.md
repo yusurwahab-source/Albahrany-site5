@@ -137,7 +137,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-015 Telegram bridge (transport only)
-- Status: `!`
+- Status: `[~]` Tested with a fake Telegram and integrated (PR 39); a real bot needs the owner's token `!`
 - Dependencies: T-004
 - Implementation: Minimal bot Worker: webhook verification, user allowlist, envelope (sender, message id, chat id, reply-to, timestamp), attachments to R2 once, de-duplication, loop guard, delivery status; group + private chats; outbound notifications.
 - Acceptance criteria: Text, voice, image and file arrive in the brain exactly once with identity; replies and reminders are delivered; unknown senders dropped.
@@ -169,7 +169,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-019 Heavy lane v1: isolated execution environment
-- Status: `[ ]`
+- Status: `[~]` Tested with the mock runtime and integrated (PR 40); Managed Agents tested against a fake API only, no real run until a budget and key exist `!`
 - Dependencies: T-005,T-011
 - Implementation: Per-task sandbox with Python, LibreOffice and document tools; only task files copied in; budget, time limit, network allowlist; artifacts returned to R2; progress events.
 - Acceptance criteria: A sandbox task produces a file and cannot reach production data or secrets.

@@ -4,11 +4,13 @@
 //   node load-folder.mjs send <folder> <workdir> <url>    sends the files after map.json is confirmed
 // The folder is only read. The lists hold real file names, so <workdir> stays on that computer and never goes into Git.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const MAX_BYTES = 30 * 1024 * 1024;                          // the server's limit
+const READ_BYTES = 30 * 1024 * 1024;                         // above this HQ stores the file without reading it, and wants its checksum
+const MAX_BYTES = 95 * 1024 * 1024;                          // the server's limit
 const SIGN_IN = 'https://albahranygroup.com/workspace';      // HQ trusts the workspace's sign-in
 const JUNK = /^(~\$|\.)|^(thumbs\.db|desktop\.ini)$|\.(tmp|lnk|crdownload)$/i;
 const ROOT = '(files outside any folder)';
@@ -27,7 +29,7 @@ function scan(root) {
       if (!e.isFile()) { skipped.push({ path, why: 'a link, not a file' }); continue; }
       const s = statSync(join(dir, e.name));
       if (!s.size) skipped.push({ path, why: 'empty' });
-      else if (s.size > MAX_BYTES) skipped.push({ path, why: 'larger than 30 MB' });
+      else if (s.size > MAX_BYTES) skipped.push({ path, why: 'larger than 95 MB' });
       else files.push({ path, folder: prefix ? prefix.split('/')[0] : ROOT, size: s.size, modifiedAt: s.mtime.toISOString() });
     }
   };
@@ -76,6 +78,7 @@ export async function send(root, out, { url, fetch = globalThis.fetch, getToken 
     const query = { name: basename(f.path), path: f.path, modifiedAt: f.modifiedAt, ...(project ? { project, createProject: '1' } : {}) };
     for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v);
     const body = readFileSync(join(root, f.path));
+    if (body.length > READ_BYTES) target.searchParams.set('sha256', createHash('sha256').update(body).digest('hex'));
     for (let attempt = 0, renewed = false; ; attempt++) {
       let why;
       try {

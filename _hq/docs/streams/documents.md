@@ -35,7 +35,7 @@ Neither has required dependencies. A Worker with only these routes bundles to 70
 
 ## Known limits
 - No OCR: scans and pictures are stored, findable by file name and listed as `needs_ocr`. Old `.doc`/`.xls`, `.pptx` and CAD files are stored and marked `unsupported`.
-- Files over 30 MB are refused. Search is by keyword; semantic search (Vectorize) is not built.
+- Files over 30 MB are stored without being read; files over 95 MB are refused. Search is by keyword; semantic search (Vectorize) is not built.
 - Suppliers, clients and brands are linked only once registered as entities. Offers with a generic name (`offer.pdf`) loaded before that stay separate documents.
 - After a correction, documents already stored separately are not merged; `currentVersion` still compares them by date.
 - PDF pages with two text columns are read line by line across both columns.
@@ -44,7 +44,7 @@ Neither has required dependencies. A Worker with only these routes bundles to 70
 - Backups (T-035): a D1 export that includes full-text tables (core ones too) cannot be imported back into D1, so the plan needs a table-by-table export and a rebuild of `document_search`. Source: developers.cloudflare.com/d1/best-practices/import-export-data/
 
 ## Loading a folder from the owner's computer (T-008)
-Status: script **Implemented and Tested** with invented files (`scripts/load-folder.mjs`, Node 20+, no dependencies). Not yet run on real files. Target: production HQ (D-043).
+Status 2026-12-26: **run on the real folder** after the owner confirmed the project map. 123 of 123 files arrived in production HQ, checked in the production database: 123 places, 120 distinct files, 111 documents, 11 projects, no failures. 8 files over 30 MB were left out by the first version (see "After the first real load"). Script: `scripts/load-folder.mjs`, Node 20+, no dependencies.
 1. `node load-folder.mjs plan <folder> <workdir>` only reads the folder and writes `plan.json` and `map.json` (top folder to project) in a work folder outside it. Nothing is sent.
 2. The owner confirms the projects; `map.json` gets the names (`null` for no project) and `confirmed: true`.
 3. `cloudflared access login https://albahranygroup.com/workspace` signs her in; the script takes the token itself, sends it as `Cf-Access-Jwt-Assertion` and never writes it anywhere.
@@ -53,5 +53,14 @@ The work folder holds real file names: it stays on her computer and never enters
 
 Suppliers, clients and brands: `registerEntity(db, user, {kind, name, aliases})` or `POST /api/documents/entities`. It links documents already stored that name them, so it can be done after loading.
 
+## After the first real load
+What the real files showed, and what changed:
+- **Requests for prices were filed as our quotations.** New kind `price_request`, so a request can no longer be named as "our latest quotation". `KINDS` has it; the brain's `current_document` tool description does not list it yet (planning thread).
+- Offers that never name us and name another company in the heading are `supplier_offer` (`inferred`); a sister company's offer is `our_quotation` (`unverified`).
+- Drawing sheets are recognised by common sheet names; load calculations are `report`; a sentence that mentions drawings or quantities no longer decides the kind.
+- PDFs whose fonts have no letter table give partly wrong text: it is kept for its numbers, and the file is marked `needs_ocr`.
+- `POST /api/documents/reclassify {after, limit}` (repeat until `next` is null) judges stored documents again from their stored text; what a person confirmed is not touched. A read-only trial on the production text took `unknown` from 54 to about 25 of 111 documents.
+- **Files from 30 to 95 MB** are stored as a stream with `sha256=` in the address; storage checks the checksum. Their text is not read (`unsupported`), they are found by file name and project, and the file route returns them as a stream. `getFile` (bytes in memory, used by channels) refuses them with 413. Tried in local workerd with 88 MB: stored in 1 s and returned identical; a wrong checksum was refused. The 95 MB limit leaves room under Cloudflare's request body limit.
+
 ## Resume point
-Run the plan step on the owner's computer, confirm the project map with her, load, compare the counts with the inventory, then register suppliers. Then OCR in the heavy lane and semantic search.
+After the release that contains this: call `reclassify`, run the loader again for the larger files, then register suppliers. Then OCR in the heavy lane and semantic search.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, truncateSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { makeDb, seedUsers } from '../helpers.mjs';
@@ -24,7 +24,7 @@ async function server() {
   const env = { HQ_DB: db, HQ_FILES: fakeR2() };
   const calls = [];
   const fetch = async (url, init) => {
-    const request = new Request(url, { method: init.method, headers: init.headers, body: init.body });
+    const request = new Request(url, { method: init.method, headers: { ...init.headers, 'Content-Length': String(init.body.length) }, body: init.body });
     calls.push({ url: String(url), token: request.headers.get('Cf-Access-Jwt-Assertion') });
     for (const r of routes()) { const m = r.method === request.method && new URL(url).pathname.match(r.pattern); if (m) return r.handler(request, env, u.owner, m); }
     return new Response('', { status: 404 });
@@ -102,4 +102,15 @@ test('registering a supplier links the documents that already name it', async ()
   await assert.rejects(() => registerEntity(db, u.owner, { kind: 'planet', name: 'X1' }), /kind/);
   const res = routes().find((r) => r.method === 'POST' && r.pattern.test('/api/documents/entities'));
   assert.equal((await res.handler(new Request('https://hq.test/api/documents/entities', { method: 'POST', body: '{"kind":"brand","name":"Polar Fans"}' }), env, u.owner, '/api/documents/entities'.match(res.pattern))).status, 201);
+});
+
+test('loader: a file over 30 MB goes with its checksum; one over the upload limit is listed as skipped', async () => {
+  const { root, out } = folder(); const s = await server();
+  writeFileSync(join(root, 'Blue Valley', 'plans.zip'), Buffer.alloc(31 * 1048576, 1));
+  writeFileSync(join(root, 'Blue Valley', 'huge.dxf'), ''); truncateSync(join(root, 'Blue Valley', 'huge.dxf'), 96 * 1048576);
+  const p = plan(root, out);
+  assert.match(p.skipped.find((x) => x.path === 'Blue Valley/huge.dxf').why, /95 MB/);
+  confirm(out, { 'Blue Valley': 'Blue Valley Cold Store', Templates: null });
+  const r = await send(root, out, { ...quiet, fetch: s.fetch });
+  assert.deepEqual(r.failed, []); assert.equal(r.sent, 3);
 });

@@ -149,3 +149,41 @@ test('classification: a slogan beside our name does not turn our quotation into 
   assert.equal(r.kind, 'our_quotation');
   assert.equal(classify({ fileName: 'Quotation.pdf', text: 'Northwind\nQuotation\nTo:\nAl Bahrany Group' }).kind, 'supplier_offer');
 });
+
+// Found while loading real files; the texts here are invented.
+test('classification: a request for prices is not a quotation', () => {
+  const k = (fileName, text = '') => classify({ fileName, text }).kind;
+  assert.equal(k('Tower_RFQ.pdf', 'Al Bahrany Group\nRequest for quotation\nOne pump'), 'price_request');
+  assert.equal(k('Tower.pdf', 'MANUFACTURING / QUOTATION REQUEST\nTo: Pump Manufacturer\nAl Bahrany Group'), 'price_request');
+  assert.equal(k('lifts.pdf', 'السادة شركات المصاعد المحترمين\nطلب عرض سعر لتجهيز مصعد\nمجموعة البحراني'), 'price_request');
+  assert.equal(k('Q-9.pdf', 'Al Bahrany Group\nQuotation Q-9\nRef: your RFQ 12\nTo: Blue Valley'), 'our_quotation');
+  // A supplier that answers on our own request form: the file name says what it is.
+  assert.equal(k('NORTHWIND PUMPS QUOTE-1.pdf', 'Northwind Ltd.\nTerms\nREQUEST FOR QUOTATION (RFQ)\nPump 9 USD'), 'supplier_offer');
+});
+
+test('classification: an offer that never names us and names another company is a supplier offer, as an inference', () => {
+  const k = (fileName, text) => classify({ fileName, text });
+  for (const text of ['NORTHWIND LİFT SANAYİ LİMİTED ŞİRKETİ\nProforma Invoice', 'شركـــة نسيم الشمال للتبريد\nعرض فني / تجاري\nالى: الحاج سالم', 'Cooling Tower Offer\nPrepared by Northwind for Air Conditioning']) {
+    const r = k('x.pdf', text); assert.equal(r.kind, 'supplier_offer', text); assert.equal(r.confidence, 'inferred');
+  }
+  assert.equal(k('x.pdf', 'Quotation\nTo: Blue Valley Company').kind, 'unknown');                       // only the client is named
+  assert.equal(k('offer AlBahrany.pdf', 'Northwind Ltd\nQuotation').kind, 'unknown');                    // our name in the file name: unclear
+  const sister = k('378.pdf', 'سـمـا الابـراج الهندسي\nعرض تجهيز وتشغيل مصعد');
+  assert.equal(sister.kind, 'our_quotation'); assert.equal(sister.confidence, 'unverified');
+  assert.equal(k('379.pdf', 'سـمـا الابـراج الهندسي\nإلى/ شركة البحراني كروب\nعرض تجهيز وتشغيل مصعد').kind, 'supplier_offer');
+});
+
+test('classification: drawing sheets by name, calculations, and drawings only mentioned in a sentence', () => {
+  const k = (fileName, text = '') => classify({ fileName, text }).kind;
+  for (const n of ['House ELEC-GF POWER LAYOUT.pdf', 'House ELEC-LEGEND.pdf', 'House ELEC-01-Model9.pdf', 'M-03_refrigerant_schematics_revB.pdf', 'Blue_HVAC_R5_Plan.png', 'House-SITE PLAN.pdf']) assert.equal(k(n), 'drawing', n);
+  assert.notEqual(k('Business plan.pdf'), 'drawing');
+  assert.equal(k('حساب_الأحمال_مخزن.pdf'), 'report'); assert.equal(k('المذكرة_الحسابية.pdf'), 'report');
+  assert.equal(k('calcs.xlsx', 'README\nHouse - calculation workbook\nPrepared from the electrical drawing set and the data given by the owner of the building.'), 'report');
+  assert.equal(k('briefing.pdf', 'Update\nOn 8 December we sent the drawings and the list of quantities to the factory in Italy for review'), 'unknown');
+  assert.equal(k('update.pdf', 'مستجدات المصنع\n8 كانون الأول: أرسلنا الملفات وجدول الكميات إلى المصنع في إيطاليا لغرض الدراسة والتسعير'), 'unknown');
+});
+
+test('PDF: text with unreadable letters is kept for its numbers but waits for OCR', async () => {
+  const r = await extractText(new TextEncoder().encode('Pump 45 kW \u0012\u001a\u0010 9000 USD \u0015\u0013 total'), 'x.txt');
+  assert.equal(r.status, 'needs_ocr'); assert.match(r.units[0].text, /9000 USD/); assert.match(r.note, /letters/);
+});

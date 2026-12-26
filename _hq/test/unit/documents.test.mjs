@@ -13,6 +13,11 @@ async function setup() {
   const db = makeDb(); const u = await seedUsers(db); const r2 = fakeR2();
   return { db, u, r2, env: { HQ_DB: db, HQ_FILES: r2 } };
 }
+// The roles are equal today (D-038); these rules must still hold if the owner narrows one.
+const narrowRoles = (db) => db.batch([
+  db.prepare("UPDATE permissions SET scope = 'shared' WHERE role = 'partner' AND action LIKE 'document.%'"),
+  db.prepare("DELETE FROM permissions WHERE role = 'staff' AND action = 'document.write'"),
+]);
 const events = async (db, type) => (await db.prepare('SELECT * FROM events WHERE type = ?').bind(type).all()).results;
 async function blueValley(ctx) {
   const { env, u } = ctx;
@@ -126,6 +131,7 @@ test('links go only to entities the company already knows', async () => {
 
 test('permissions: restricted and private documents stay hidden everywhere, including through duplicates', async () => {
   const { env, db, u } = await setup();
+  await narrowRoles(db);
   const a = await ingestFile(env, u.owner, { bytes: ours(1, '01/12/2026', 1), fileName: 'Quotation Q-77 Rev 1.pdf', projectHint: P, createProject: true, visibility: 'restricted' });
   const mine = await ingestFile(env, u.partner, { bytes: supplierOffer(), fileName: 'offer.pdf', visibility: 'private' });
   assert.deepEqual(await searchDocuments(db, u.partner, 'freezing rooms'), []);
@@ -144,7 +150,7 @@ test('the original file comes back unchanged, and reading it is logged', async (
   const bytes = supplierOffer();
   const r = await ingestFile(env, u.owner, { bytes, fileName: 'offer.pdf' });
   const f = await getFile(env, u.partner, r.versionId);
-  assert.deepEqual(new Uint8Array(f.body), bytes); assert.equal(f.fileName, 'offer.pdf'); assert.equal(f.mime, 'application/pdf');
+  assert.deepEqual(f.bytes, bytes); assert.equal(f.name, 'offer.pdf'); assert.equal(f.mime, 'application/pdf');
   assert.equal((await events(db, 'document.opened')).length, 1); assert.equal((await events(db, 'document.ingested')).length, 1);
 });
 
@@ -157,6 +163,7 @@ test('a person can correct the kind and project; the correction is verified and 
   const cur = await currentVersion(db, u.owner, { project: P, kind: 'our_quotation' });
   assert.equal(cur.versionId, r.versionId); assert.equal(cur.kindConfidence, 'verified');
   assert.equal((await events(db, 'document.corrected')).length, 1);
+  await narrowRoles(db);
   await assert.rejects(() => correctDocument(db, u.staff, r.documentId, { kind: 'boq' }), /not allowed/);
 });
 
@@ -174,17 +181,25 @@ test('a long document is indexed completely', async () => {
   assert.match((await searchDocuments(db, u.owner, 'code5999z'))[0].text, /code5999z/);
 });
 
-test('HTTP routes: upload, search, current, file; other paths are left to others', async () => {
+test('HTTP routes: upload, search, current, file', async () => {
   const { env, u } = await setup();
-  const call = (method, path, body) => routes(new Request('https://hq.test' + path, { method, body }), env, u.owner);
+  const list = routes();
+  const call = (method, path, body) => {
+    const request = new Request('https://hq.test' + path, { method, body });
+    const hits = list.map((r) => [r, r.method === method && new URL(request.url).pathname.match(r.pattern)]).filter(([, m]) => m);
+    assert.equal(hits.length, 1, path);
+    return hits[0][0].handler(request, env, u.owner, hits[0][1]);
+  };
   const q = `name=${encodeURIComponent('Quotation Q-77 Rev 1.pdf')}&project=${encodeURIComponent(P)}&createProject=1`;
   const up = await call('POST', '/api/documents?' + q, ours(1, '01/12/2026', 70));
-  assert.equal(up.status, 201); const { versionId } = await up.json();
+  assert.equal(up.status, 201); const { versionId, documentId } = await up.json();
   assert.equal((await (await call('GET', '/api/documents/search?q=freezing')).json()).results.length, 1);
   assert.equal((await (await call('GET', '/api/documents/current?kind=our_quotation&project=blue%20valley')).json()).result.versionId, versionId);
   const file = await call('GET', `/api/documents/versions/${versionId}/file`);
   assert.match(file.headers.get('Content-Disposition'), /^attachment;/); assert.equal(file.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), ours(1, '01/12/2026', 70));
   assert.equal((await (await call('GET', '/api/documents')).json()).results.length, 1);
-  assert.equal(await call('GET', '/api/tasks'), null);
+  assert.equal((await (await call('POST', '/api/documents/' + documentId, JSON.stringify({ kind: 'boq' }))).json()).kind, 'boq');
   await assert.rejects(() => call('POST', '/api/documents?name=x.pdf', new Uint8Array(0)), /empty/);
+  assert.ok(list.every((r) => !r.public));
 });

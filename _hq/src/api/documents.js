@@ -1,44 +1,51 @@
-// HTTP routes for documents. Call before anything reads the request body: an upload is the raw file.
+// HTTP routes for documents. An upload is the raw file as the request body.
 import { json, HttpError } from '../lib/util.js';
 import { ingestFile, searchDocuments, currentVersion, getFile, listDocuments, correctDocument, MAX_BYTES } from '../lib/documents/index.js';
 
-/** Returns a Response, or null when the path is not ours. */
-export async function routes(request, env, user) {
-  const url = new URL(request.url);
-  const p = url.pathname;
-  const m = request.method;
-  if (p !== '/api/documents' && !p.startsWith('/api/documents/')) return null;
-  const db = env.HQ_DB;
-  const q = (name) => url.searchParams.get(name) || null;
-  const num = (name, fallback) => { const n = parseInt(q(name), 10); return Number.isFinite(n) ? n : fallback; };
+const params = (request) => {
+  const p = new URL(request.url).searchParams;
+  const q = (name) => p.get(name) || null;
+  q.number = (name, fallback) => { const n = parseInt(p.get(name), 10); return Number.isFinite(n) ? n : fallback; };
+  return q;
+};
 
-  if (p === '/api/documents' && m === 'POST') {
-    if (Number(request.headers.get('Content-Length')) > MAX_BYTES) throw new HttpError(413, 'too_large');
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    return json(await ingestFile(env, user, {
-      bytes, fileName: q('name'), sourcePath: q('path'), projectHint: q('project'), createProject: q('createProject') === '1',
-      visibility: q('visibility'), modifiedAt: q('modifiedAt'),
-    }), 201);
-  }
-  if (p === '/api/documents' && m === 'GET') {
-    return json({ results: await listDocuments(db, user, { project: q('project'), kind: q('kind'), textStatus: q('status'), limit: num('limit', 100), offset: num('offset', 0) }) });
-  }
-  if (p === '/api/documents/search' && m === 'GET') {
-    return json({ results: await searchDocuments(db, user, q('q'), { projectId: q('projectId'), kind: q('kind'), includeOld: q('history') === '1', limit: num('limit', 10) }) });
-  }
-  if (p === '/api/documents/current' && m === 'GET') {
-    return json({ result: await currentVersion(db, user, { project: q('project'), projectId: q('projectId'), kind: q('kind') }) });
-  }
-  let mm = p.match(/^\/api\/documents\/versions\/(\w+)\/file$/);
-  if (mm && m === 'GET') {
-    const f = await getFile(env, user, mm[1]);
-    const name = encodeURIComponent(f.fileName).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-    return new Response(f.body, { headers: {
-      'Content-Type': f.mime, 'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
-      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
-    } });
-  }
-  mm = p.match(/^\/api\/documents\/(\w+)$/);
-  if (mm && m === 'POST') return json(await correctDocument(db, user, mm[1], await request.json().catch(() => ({}))));
-  return json({ error: 'not_found' }, 404);
+async function upload(request, env, user) {
+  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) throw new HttpError(413, 'too_large');
+  const q = params(request);
+  return json(await ingestFile(env, user, {
+    bytes: new Uint8Array(await request.arrayBuffer()), fileName: q('name'), sourcePath: q('path'), projectHint: q('project'),
+    createProject: q('createProject') === '1', visibility: q('visibility'), modifiedAt: q('modifiedAt'),
+  }), 201);
 }
+async function list(request, env, user) {
+  const q = params(request);
+  return json({ results: await listDocuments(env.HQ_DB, user, { project: q('project'), projectId: q('projectId'), kind: q('kind'), textStatus: q('status'), limit: q.number('limit', 100), offset: q.number('offset', 0) }) });
+}
+async function search(request, env, user) {
+  const q = params(request);
+  return json({ results: await searchDocuments(env.HQ_DB, user, q('q'), { projectId: q('projectId'), kind: q('kind'), includeOld: q('history') === '1', limit: q.number('limit', 10) }) });
+}
+async function current(request, env, user) {
+  const q = params(request);
+  return json({ result: await currentVersion(env.HQ_DB, user, { project: q('project'), projectId: q('projectId'), kind: q('kind') }) });
+}
+async function download(request, env, user, match) {
+  const f = await getFile(env, user, match[1]);
+  const name = encodeURIComponent(f.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return new Response(f.bytes, { headers: {
+    'Content-Type': f.mime, 'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
+    'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
+  } });
+}
+async function correct(request, env, user, match) {
+  return json(await correctDocument(env.HQ_DB, user, match[1], await request.json().catch(() => ({}))));
+}
+
+export const routes = () => [
+  { method: 'POST', pattern: /^\/api\/documents$/, handler: upload },
+  { method: 'GET', pattern: /^\/api\/documents$/, handler: list },
+  { method: 'GET', pattern: /^\/api\/documents\/search$/, handler: search },
+  { method: 'GET', pattern: /^\/api\/documents\/current$/, handler: current },
+  { method: 'GET', pattern: /^\/api\/documents\/versions\/(\w+)\/file$/, handler: download },
+  { method: 'POST', pattern: /^\/api\/documents\/(\w+)$/, handler: correct },
+];

@@ -139,7 +139,7 @@ const SELECT = `SELECT v.*, d.title, d.kind, d.kind_confidence, d.kind_evidence,
 const shape = (r) => ({
   documentId: r.document_id, versionId: r.id, title: r.title, fileName: r.file_name, kind: r.kind, kindConfidence: r.kind_confidence,
   kindEvidence: JSON.parse(r.kind_evidence), projectId: r.project_id, projectName: r.project_name, versionLabel: r.version_label,
-  docDate: r.doc_date, dateSource: r.date_source, isCurrent: r.id === r.current_version_id, pages: r.pages, bytes: r.bytes,
+  docDate: r.doc_date, dateSource: r.date_source, isCurrent: r.id === r.current_version_id, pages: r.pages, size: r.bytes,
   textStatus: r.text_status, textNote: r.text_note, sourcePath: r.source_path, addedAt: r.created_at,
 });
 async function describeVersion(db, versionId) {
@@ -226,7 +226,7 @@ export async function listDocuments(db, user, { projectId = null, project = null
     .bind(...args, Math.min(Math.max(limit, 1), 200), Math.max(offset, 0)).all()).results.map(shape);
 }
 
-/** The original file. body is what R2 returns (a stream in the Worker). */
+/** The original file: {bytes, name, mime} plus what is known about it. */
 export async function getFile(env, user, versionId) {
   const db = env.HQ_DB;
   const scope = await requirePermission(db, user, 'document.read');
@@ -236,7 +236,7 @@ export async function getFile(env, user, versionId) {
   const obj = await env.HQ_FILES.get(r.r2_key);
   if (!obj) throw new HttpError(404, 'not_found', 'the stored file is missing');
   await logEvent(db, { actor: userActor(user), type: 'document.opened', subjectKind: 'document', subjectId: r.document_id, data: { versionId: r.id } });
-  return { ...shape(r), mime: r.mime, body: obj.body };
+  return { ...shape(r), name: r.file_name, mime: r.mime, bytes: new Uint8Array(await obj.arrayBuffer()) };
 }
 
 /** A person's word on what a document is or which project it belongs to; it outranks every rule. */

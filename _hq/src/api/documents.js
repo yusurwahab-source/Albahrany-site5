@@ -1,6 +1,6 @@
 // HTTP routes for documents. An upload is the raw file as the request body.
 import { json, HttpError } from '../lib/util.js';
-import { ingestFile, searchDocuments, currentVersion, getFile, listDocuments, correctDocument, MAX_BYTES } from '../lib/documents/index.js';
+import { ingestFile, searchDocuments, currentVersion, getFile, listDocuments, correctDocument, registerEntity, MAX_BYTES } from '../lib/documents/index.js';
 
 const params = (request) => {
   const p = new URL(request.url).searchParams;
@@ -41,11 +41,16 @@ async function correct(request, env, user, match) {
   return json(await correctDocument(env.HQ_DB, user, match[1], await request.json().catch(() => ({}))));
 }
 
+async function register(request, env, user) {
+  return json(await registerEntity(env.HQ_DB, user, await request.json().catch(() => ({}))), 201);
+}
+
 export const routes = () => [
   { method: 'POST', pattern: /^\/api\/documents$/, handler: upload },
   { method: 'GET', pattern: /^\/api\/documents$/, handler: list },
   { method: 'GET', pattern: /^\/api\/documents\/search$/, handler: search },
   { method: 'GET', pattern: /^\/api\/documents\/current$/, handler: current },
   { method: 'GET', pattern: /^\/api\/documents\/versions\/(\w+)\/file$/, handler: download },
-  { method: 'POST', pattern: /^\/api\/documents\/(\w+)$/, handler: correct },
+  { method: 'POST', pattern: /^\/api\/documents\/entities$/, handler: register },
+  { method: 'POST', pattern: /^\/api\/documents\/(doc_\w+)$/, handler: correct },
 ];

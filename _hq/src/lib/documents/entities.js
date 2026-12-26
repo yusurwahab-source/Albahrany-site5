@@ -1,6 +1,7 @@
 // Finding the project, supplier, client or brand a text is about, among the entities the company already has.
-import { newId, nowIso } from '../util.js';
+import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
+import { requirePermission } from '../permissions.js';
 import { searchTerms } from './text.js';
 
 const GENERIC = new Set(['مشروع', 'project']);
@@ -45,4 +46,26 @@ export async function createProject(db, user, name) {
   await db.prepare("INSERT INTO entities (id, kind, name, status, created_at) VALUES (?, 'project', ?, 'registered', ?)").bind(row.id, row.name, nowIso()).run();
   await logEvent(db, { actor: userActor(user), type: 'entity.created', subjectKind: 'entity', subjectId: row.id, data: { kind: 'project', via: 'documents' } });
   return row;
+}
+
+/** Registers a supplier, client or brand and links the documents that already name it. Known names are not added twice. */
+export async function registerEntity(db, user, { kind, name, aliases = [] }) {
+  await requirePermission(db, user, 'document.write');
+  if (!['supplier', 'client', 'brand'].includes(kind)) throw new HttpError(400, 'bad_request', 'kind must be supplier, client or brand');
+  const clean = String(name || '').trim();
+  if (phrase(clean).trim().length < 3) throw new HttpError(400, 'bad_request', 'the name is too short');
+  if (!Array.isArray(aliases)) throw new HttpError(400, 'bad_request', 'aliases must be a list');
+  let entity = (await known(db, [kind])).find((e) => e.names.includes(phrase(clean)));
+  if (!entity) {
+    entity = { id: newId('ent'), kind, name: clean };
+    const other = aliases.map((a) => String(a).trim()).filter(Boolean);
+    await db.prepare("INSERT INTO entities (id, kind, name, aliases, status, created_at) VALUES (?, ?, ?, ?, 'registered', ?)").bind(entity.id, kind, clean, JSON.stringify(other), nowIso()).run();
+    await logEvent(db, { actor: userActor(user), type: 'entity.created', subjectKind: 'entity', subjectId: entity.id, data: { kind, via: 'documents' } });
+    entity.names = [clean, ...other].map(phrase).filter((p) => p.trim().length >= 3);
+  }
+  const match = entity.names.map((n) => `"${n.trim()}"`).join(' OR ');
+  const res = await db.prepare(`INSERT OR IGNORE INTO document_links (document_id, entity_id, confidence, created_at)
+      SELECT DISTINCT v.document_id, ?, 'from_document', ? FROM document_search s JOIN document_versions v ON v.id = s.version_id WHERE document_search MATCH ?`)
+    .bind(entity.id, nowIso(), match).run();
+  return { id: entity.id, kind, name: entity.name, linked: Number(res.meta.changes) };
 }

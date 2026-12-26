@@ -6,10 +6,10 @@ import { requirePermission, visibilityWhere, canUseVisibility } from '../permiss
 import { extractText, mimeOf } from './extract.js';
 import { baseName, chunkUnits, findDate, findRevision, groupKey, indexText, searchTerms } from './text.js';
 import { classify, KINDS } from './classify.js';
-import { createProject as newProject, entitiesIn, findProject } from './entities.js';
+import { createProject as newProject, entitiesIn, findProject, registerEntity } from './entities.js';
 import { newestFirst, judge, explain, compareDocuments } from './versions.js';
 
-export { KINDS };
+export { KINDS, registerEntity };
 export const MAX_BYTES = 30 * 1024 * 1024;        // a Worker has 128 MB of memory for the file and its text
 const ROWS_PER_INSERT = 200;
 
@@ -52,7 +52,8 @@ export async function ingestFile(env, user, input) {
   if (!project && !input.projectHint) project = await findProject(db, sourcePath) || await findProjectNamed(db, baseName(fileName));
 
   const at = nowIso();
-  const addSource = (versionId) => db.prepare('INSERT INTO document_sources (id, version_id, file_name, source_path, added_by, created_at) VALUES (?,?,?,?,?,?)')
+  const addSource = (versionId) => db.prepare(`INSERT INTO document_sources (id, version_id, file_name, source_path, added_by, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE NOT EXISTS (SELECT 1 FROM document_sources WHERE version_id = ?2 AND file_name = ?3 AND source_path IS ?4)`)
     .bind(newId('src'), versionId, fileName, sourcePath, user.id, at);
 
   // The same bytes again: remember the new place, index nothing twice. Only documents this user can see are compared.

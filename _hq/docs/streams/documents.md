@@ -36,26 +36,22 @@ Neither has required dependencies. A Worker with only these routes bundles to 70
 ## Known limits
 - No OCR: scans and pictures are stored, findable by file name and listed as `needs_ocr`. Old `.doc`/`.xls`, `.pptx` and CAD files are stored and marked `unsupported`.
 - Files over 30 MB are refused. Search is by keyword; semantic search (Vectorize) is not built.
-- Suppliers, clients and brands are linked only if already registered as entities, so register them before loading the first set. Adding an entity later does not relink old files.
+- Suppliers, clients and brands are linked only once registered as entities. Offers with a generic name (`offer.pdf`) loaded before that stay separate documents.
 - After a correction, documents already stored separately are not merged; `currentVersion` still compares them by date.
 - PDF pages with two text columns are read line by line across both columns.
 
 ## For the planning thread
 - Backups (T-035): a D1 export that includes full-text tables (core ones too) cannot be imported back into D1, so the plan needs a table-by-table export and a rebuild of `document_search`. Source: developers.cloudflare.com/d1/best-practices/import-export-data/
 
-## Proposal: loading a folder from the owner's computer (T-008)
-Status: **Designed**, nothing built, no real file loaded.
+## Loading a folder from the owner's computer (T-008)
+Status: script **Implemented and Tested** with invented files (`scripts/load-folder.mjs`, Node 20+, no dependencies). Not yet run on real files. Target: production HQ (D-043).
+1. `node load-folder.mjs plan <folder> <workdir>` only reads the folder and writes `plan.json` and `map.json` (top folder to project) in a work folder outside it. Nothing is sent.
+2. The owner confirms the projects; `map.json` gets the names (`null` for no project) and `confirmed: true`.
+3. `cloudflared access login https://albahranygroup.com/workspace` signs her in; the script takes the token itself, sends it as `Cf-Access-Jwt-Assertion` and never writes it anywhere.
+4. `node load-folder.mjs send <folder> <workdir> <HQ address>` sends one file at a time with its relative path. Server errors are retried twice, refusals are listed, a lost sign-in stops the run. Running it again sends only what is missing.
+The work folder holds real file names: it stays on her computer and never enters Git.
 
-Recommended: a small script run on the owner's computer that uses her own sign-in, so no new authentication path and no stored secret is needed.
-1. `cloudflared access login <HQ address>` opens the normal Access page; she signs in once. `cloudflared access token -app=<HQ address>` then gives a short-lived token for her identity, sent as the `cf-access-token` header. Access passes the identity on, so `userFromRequest` should work unchanged (to confirm once Access is in front). Source: developers.cloudflare.com/cloudflare-one/tutorials/cli/
-2. The script only reads the folder. First a dry run: list of files, sizes, types, files over 30 MB, and the project each top folder maps to. The project map is confirmed before anything is sent, and suppliers and clients are registered first.
-3. It sends one file at a time to `POST /api/documents` with `name`, `path` (relative to the chosen folder, never the full local path), `project`, `createProject=1` for confirmed projects only, and `modifiedAt`. A failed file is retried twice, then reported.
-4. Running it again is safe: the same bytes are not indexed twice. It does add another `document_sources` row, so the script keeps a local list of what was sent (or ingestion learns to skip a known version and path pair).
-5. At the end it compares its list with the server: sent, duplicates, `needs_ocr`, `unsupported`, failed. The list has real file names, so it stays on her computer.
-
-Needs: `cloudflared` on her computer (free), Access in front of the target Worker, the three users seeded, and the owner's choice of staging or production.
-
-Alternative: a "choose a folder" page in the workspace (`webkitdirectory`), with nothing to install and reusable by all three users. It belongs to stream E and is better for later loads. An Access service token is not recommended: it carries no person's identity, so `userFromRequest` would need an exception.
+Suppliers, clients and brands: `registerEntity(db, user, {kind, name, aliases})` or `POST /api/documents/entities`. It links documents already stored that name them, so it can be done after loading.
 
 ## Resume point
-T-008 is on hold until the planning thread says the target is protected and the owner has chosen it. Then build the script above against invented files, dry-run, load, and compare the counts with the inventory. Then OCR in the heavy lane and semantic search.
+Run the plan step on the owner's computer, confirm the project map with her, load, compare the counts with the inventory, then register suppliers. Then OCR in the heavy lane and semantic search.

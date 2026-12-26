@@ -78,6 +78,7 @@ Held by code, whatever the model writes:
 - Money figures from documents carry a line with kind, file, project, version, date, page and currency, or say which of these is not written.
 - The word profit is refused for the difference between two offers unless a cited source uses it. Figures under different options of one document are never added. A figure from an annex is added to another document's only when the person asks for the sum.
 - "The latest offer" (rule, no model): newest file, latest draft, last sent and last approved, each apart. A state counts only when the library returns it as proven; otherwise "no recorded proof".
+- "R2 was sent on ..." or "... was approved" (`states.js`, rule, no model): a person's plain statement, never a question, plan or forwarded message. The brain shows the file it understood and records it through `recordState` after the yes, with the person and their words as evidence. Several possible versions: the person chooses. "... was not sent" takes a record back. Recording an approval needs `memory.approve` as well as `document.write`. The model has no tool for this.
 - A file from a private chat is stored as the sender's own. It becomes shared when the message says it is for the company, or later with "شارك الملف ويا الشركة". Files sent in the Workspace or the group are shared as before.
 
 Asked of the model only (not provable by code): no design or pricing hidden in an "information only" text, no sum of alternatives stated in words, scope compared before a difference is judged.

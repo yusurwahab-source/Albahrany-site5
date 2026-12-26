@@ -231,3 +231,57 @@ test('with the real library: private then shared, and "sent" only after a person
   const after = await ask();
   assert.match(after.reply, /آخر نسخة مرسلة: «quotation-nakheel R1\.docx»/); assert.match(after.reply, /معتمدة: ماكو دليل/);
 });
+
+// --- a person confirms that a version was sent or approved ---
+import { parseState } from '../../src/lib/brain/states.js';
+async function withOffers() {
+  const s = await setup({ budget: 0 });
+  await s.say('سجل مشروع مجمع النخيل');
+  for (const [n, d, t] of [['quotation-nakheel R1.docx', '2030-01-05', 1000], ['quotation-nakheel R2.docx', '2030-02-05', 1200]]) {
+    await s.env.HQ_FILES.put('inbox/usr_owner/' + n, docx(['Al Bahrany Group', 'Quotation', 'Date: ' + d, 'Subject: chillers for the project', `Total ${t} USD`]));
+    await s.say('', undefined, { attachments: [{ r2Key: 'inbox/usr_owner/' + n, name: n, mime: 'x' }] });
+  }
+  s.states = async () => (await s.db.prepare("SELECT v.file_name AS f, s.state, s.at, s.evidence, s.added_by FROM document_states s JOIN document_versions v ON v.id = s.version_id WHERE s.withdrawn_at IS NULL ORDER BY s.rowid").all()).results.map((r) => ({ ...r }));
+  return s;
+}
+
+test('only a plain statement about a document counts, never a question, a plan or a wish', () => {
+  const now = new Date('2030-03-10T12:00:00Z');
+  assert.deepEqual(parseState('العرض R2 انرسل للعميل بتاريخ 2030-02-06', now), { state: 'sent', at: '2030-02-06', future: false, withdraw: false });
+  assert.equal(parseState('دزينا عرضنا البارحة', now).at, '2030-03-09');
+  assert.equal(parseState('العقد انعتمد', now).state, 'approved');
+  assert.equal(parseState('العرض R2 ما انرسل', now).withdraw, true);
+  for (const t of ['انرسل العرض؟', 'هل انرسل العرض', 'إذا انرسل العرض ذكرني', 'لازم العرض معتمد قبل الإرسال', 'آخر عرض معتمد لمشروع مجمع النخيل', 'دزيت رسالة لمحمود', 'أريد نسخة معتمدة', 'دز العرض للعميل']) assert.equal(parseState(t, now), null, t);
+});
+
+test('a named version is recorded after a yes, with the person and their words as the proof', async () => {
+  const s = await withOffers();
+  const q = await s.say('العرض R1 انرسل للعميل بتاريخ 2026-01-06');
+  assert.match(q.reply, /«quotation-nakheel R1\.docx» انرسل بتاريخ 2026-01-06/); assert.deepEqual(await s.states(), []);
+  await s.say('نعم');
+  const [st] = await s.states();
+  assert.deepEqual([st.f, st.state, st.at, st.added_by], ['quotation-nakheel R1.docx', 'sent', '2026-01-06', 'usr_owner']); assert.match(st.evidence, /العرض R1 انرسل للعميل/);
+  assert.match((await s.say('شنو آخر عرض؟')).reply, /مرسلة: «quotation-nakheel R1\.docx»/);
+  await s.say('العرض R1 ما انرسل'); await s.say('نعم');
+  assert.deepEqual(await s.states(), []);
+});
+
+test('when the version is not named the person chooses; a no records nothing', async () => {
+  const s = await withOffers();
+  const q = await s.say('عرضنا انرسل اليوم');
+  assert.equal(q.pending[0].options.length, 2); assert.deepEqual(await s.states(), []);
+  const i = q.pending[0].options.findIndex((o) => /R2/.test(o));
+  await s.say(String(i + 1));
+  assert.deepEqual((await s.states()).map((x) => x.f), ['quotation-nakheel R2.docx']);
+  await s.say('quotation-nakheel R1.docx انعتمد'); await s.say('لا');
+  assert.equal((await s.states()).length, 1);
+  assert.equal((await s.say('العرض R7 انرسل')).pending.length, 0, 'a version we do not have is never replaced by another');
+});
+
+test('approval is recorded only by a person who may approve; a forwarded message proves nothing', async () => {
+  const s = await withOffers();
+  const r = await handleMessage(s.env, s.u.partner, { text: 'عرض مشروع مجمع النخيل R2 انعتمد' }, scripted());
+  assert.match(r.reply, /صلاحية الموافقة/); assert.equal(r.pending.length, 0);
+  await s.say('العرض R2 انعتمد', undefined, { envelope: { trust: 'external' } }); await s.say('نعم');
+  assert.deepEqual(await s.states(), []);
+});

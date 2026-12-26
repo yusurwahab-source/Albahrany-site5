@@ -177,7 +177,7 @@ export const TOOLS = {
       // the written explanation names the other files, so in the group it is given only when all of them are shared
       const all = !ctx.group || [v.olderVersions, v.otherDocuments, v.unclassified].flat().filter(Boolean).slice(0, 30).length === older.length + alsoThere.length + unknown.length;
       return { data: { result: { id: item.id, title: item.title, file: item.fileName, date: v.docDate ?? null, why: all ? v.why ?? v.evidence ?? null : null, confidence: v.confidence ?? null, needs_confirmation: !!v.conflict,
-        older_versions: older.map(brief), other_documents: alsoThere.map(brief), kind_not_known: unknown.map(brief) } }, items: [item, ...older, ...alsoThere, ...unknown] };
+        older_versions: older.map(brief), other_documents: alsoThere.map(brief), kind_not_known: unknown.map(brief) } }, items: [{ ...item, unsure: !!v.conflict }, ...older, ...alsoThere, ...unknown] };
     },
   },
   calculate: {

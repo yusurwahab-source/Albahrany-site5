@@ -426,3 +426,14 @@ test('two passages of one file both stay as evidence', async () => {
   const r = await handleMessage(env, u.owner, { text: 'سعة المبردة؟' }, { documents, ...scripted({ tool: 'search_documents', args: { query: 'سعة' } }, { tool: 'search_memory', args: { query: 'سعة المبردة' } }, { reply: '250 طن بالسجل و300 طن بالمواصفات', basis: 'company', sources: [memory.id, 'ver_1'] }) });
   assert.equal(r.pending.length, 1);
 });
+
+test('when the files disagree about which is newest, the answer always asks for confirmation', async () => {
+  const { u, env } = await setup();
+  const documents = { currentVersion: async () => ({ documentId: 'd', versionId: 'ver_1', title: 'عرضنا', fileName: 'offer R2.pdf', visibility: 'shared', why: 'المراجعة أحدث والتاريخ أقدم', conflict: 'revision_and_date_disagree',
+    otherDocuments: [{ versionId: 'ver_2', fileName: 'secret offer.pdf', visibility: 'restricted' }] }) };
+  const play = () => ({ documents, ...scripted({ tool: 'current_document', args: { kind: 'our_quotation' } }, { reply: 'آخر نسخة R2.', basis: 'company', sources: ['ver_1'] }) });
+  assert.match((await handleMessage(env, u.owner, { text: 'شنو آخر عرض؟' }, play())).reply, /R2.*تأكد/s);
+  const group = play();
+  await handleMessage(env, u.owner, { channel: 'telegram_group', externalId: 'g', text: 'شنو آخر عرض؟' }, group);
+  assert.doesNotMatch(JSON.stringify(group.calls), /secret offer|المراجعة أحدث/, 'a restricted file is not named in the group');
+});

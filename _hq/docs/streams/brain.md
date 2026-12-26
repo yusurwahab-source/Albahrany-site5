@@ -44,7 +44,7 @@ HTTP (`src/api/chat.js`, `export const routes`; caller already identified):
 
 ## State (2026-12-26)
 
-Tested = unit tests with scripted model answers; also run once in local `wrangler dev` with real D1 and R2 emulation. No real model has been called (budget 0, D-037), so how well a real model follows the protocol in Iraqi Arabic is **not verified**. Not wired into `index.js`, not deployed.
+Tested = unit tests with scripted model answers; also run once in local `wrangler dev` with real D1 and R2 emulation. No real model has been called (budget 0, D-037), so how well a real model follows the protocol in Iraqi Arabic is **not verified**. Wired on the integration branch.
 
 | Part | State | Where |
 |---|---|---|
@@ -66,20 +66,15 @@ Acceptance through `handleMessage`: Tests 1 (invented files), 3, 4, 5, 8 and T15
 
 Confirmation ("نعم / لا") is required for: budgets, any setting the model proposes, every heavy job (its cost limit is shown), and any change once a document, a forwarded message or an outside tool result has been read in that turn. The person's yes runs the stored action itself, not a new model answer.
 
-## Wiring at merge (planning thread)
-```js
-import { routes as chatRoutes } from './api/chat.js';
-import { handleMessage } from './lib/brain/index.js';
-streamRoutes.push(...chatRoutes);
-channels.handleMessage = handleMessage;
-```
+## Wiring
+Wired in `index.js` by the planning thread (3524bc1).
 `src/lib/brain/documents.js` already points at stream A's library.
 Extra tools (web search, T-022): pass `deps.tools = { name: { description, args, needs: 'internet', run(ctx, args) -> { data, items? } } }`. A tool is offered only when the plan allows it.
 
 ## Known limits
 - Figures written as words ("خمسمية") are not checked; only digits are.
 - Contradictions are found for figures with the same unit about the same words, not for differences in meaning.
-- A person who may not approve cannot replace an approved record: the new statement is saved as a draft with a row in `approvals` (`subject_kind = 'memory_record'`). Whoever records that approval must also call `approveMemory`.
+- A person who may not approve cannot replace an approved record: the new statement is saved as a draft with a row in `approvals` (`subject_kind = 'memory_record'`). The core approvals endpoint calls `approveMemory`.
 - `model.default` works by choosing that model's tier; with two enabled models in one tier, `pickModel` would need to read the setting.
 - `feature.ocr`, `feature.parallel_agents`, `feature.virtual_computer`, `feature.extra_reviews` are stored; the part that owns each function has to read them.
 - Uploads under `inbox/` that are never sent are not cleaned up.
@@ -87,4 +82,4 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 No dependency added.
 
 ## Resume point
-Wire at merge; when a budget exists, run the acceptance tests against a real economy and balanced model and tune the prompt.
+When a budget exists, run the acceptance tests against a real economy and balanced model and tune the prompt.

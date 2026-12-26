@@ -1,6 +1,6 @@
 // HTTP routes for documents. An upload is the raw file as the request body; one over 30 MB also needs sha256=.
 import { json } from '../lib/util.js';
-import { ingestFile, searchDocuments, currentVersion, openFile, listDocuments, correctDocument, reclassifyDocuments, registerEntity, MAX_BYTES } from '../lib/documents/index.js';
+import { ingestFile, searchDocuments, currentVersion, openFile, listDocuments, correctDocument, reclassifyDocuments, storeOcr, rereadVersion, registerEntity, MAX_BYTES } from '../lib/documents/index.js';
 
 const params = (request) => {
   const p = new URL(request.url).searchParams;
@@ -46,6 +46,13 @@ async function reclassify(request, env, user) {
   return json(await reclassifyDocuments(env.HQ_DB, user, await request.json().catch(() => ({}))));
 }
 
+async function addOcr(request, env, user, match) {
+  return json(await storeOcr(env.HQ_DB, user, match[1], await request.json().catch(() => ({}))));
+}
+async function reread(request, env, user, match) {
+  return json(await rereadVersion(env, user, match[1]));
+}
+
 async function register(request, env, user) {
   return json(await registerEntity(env.HQ_DB, user, await request.json().catch(() => ({}))), 201);
 }
@@ -57,6 +64,8 @@ export const routes = () => [
   { method: 'GET', pattern: /^\/api\/documents\/current$/, handler: current },
   { method: 'GET', pattern: /^\/api\/documents\/versions\/(\w+)\/file$/, handler: download },
   { method: 'POST', pattern: /^\/api\/documents\/entities$/, handler: register },
+  { method: 'POST', pattern: /^\/api\/documents\/versions\/(\w+)\/ocr$/, handler: addOcr },
+  { method: 'POST', pattern: /^\/api\/documents\/versions\/(\w+)\/reread$/, handler: reread },
   { method: 'POST', pattern: /^\/api\/documents\/reclassify$/, handler: reclassify },
   { method: 'POST', pattern: /^\/api\/documents\/(doc_\w+)$/, handler: correct },
 ];

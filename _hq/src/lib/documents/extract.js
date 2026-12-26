@@ -3,7 +3,7 @@
 import { readDocx, readXlsx } from './office.js';
 
 const MAX_TEXT = 3_000_000;       // characters indexed per file
-const MIN_PAGE = 15;              // fewer visible characters than this means the page is a picture
+export const MIN_PAGE = 15;              // fewer visible characters than this means the page is a picture
 
 const MIME = {
   pdf: 'application/pdf',
@@ -15,7 +15,7 @@ const MIME = {
 export const extOf = (name) => (String(name || '').match(/\.([a-z0-9]{1,5})$/i)?.[1] || '').toLowerCase();
 export const mimeOf = (name) => MIME[extOf(name)] || 'application/octet-stream';
 
-const visible = (s) => s.replace(/\s/g, '').length;
+export const visible = (s) => s.replace(/\s/g, '').length;
 // PDFs often store Arabic as ready-shaped letters; turn those back into ordinary ones and leave the rest alone.
 // A joined "لا" often comes out swapped; after the article that is unmistakable ("األزرق") and is put right.
 const plainArabic = (s) => s.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, (m) => m.normalize('NFKC'))
@@ -87,16 +87,36 @@ function cellText(items, rtl) {
   return join(rtl ? parts.reverse() : parts, rtl);
 }
 
+/**
+ * Some PDFs store glyph numbers and no letter table. In fonts kept in the usual TrueType order a glyph number is the
+ * letter's code minus 29. A font is restored only when that reading fits all of it; otherwise nothing is guessed,
+ * because a wrong guess would invent figures. Takes and returns the items of every page.
+ */
+export function restoreCodes(pages) {
+  const fonts = new Map();
+  for (const it of pages.flat()) fonts.set(it.fontName, (fonts.get(it.fontName) || '') + it.str);
+  const shifted = new Set();
+  for (const [font, text] of fonts) {
+    if (text.length < 10 || !/[\u0003-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) continue;
+    if (!/^[\u0003-\u0061]+$/.test(text)) continue;
+    const plain = shift(text);
+    if (plain.replace(/[^A-Za-z0-9 ]/g, '').length >= 0.8 * plain.length && !/["#$!]/.test(plain)) shifted.add(font);
+  }
+  return shifted.size ? pages.map((items) => items.map((it) => (shifted.has(it.fontName) ? { ...it, str: shift(it.str) } : it))) : pages;
+}
+const shift = (s) => [...s].map((c) => String.fromCharCode(c.charCodeAt(0) + 29)).join('');
+
 async function readPdf(bytes) {
   const { getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(bytes.slice(), { verbosity: 0 });      // pdf.js takes the buffer over
   try {
-    const units = [];
+    const pages = [];
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
-      units.push({ page: n, text: linesFromItems((await page.getTextContent()).items) });
+      pages.push((await page.getTextContent()).items.filter((i) => i.str));
       page.cleanup();
     }
+    const units = restoreCodes(pages).map((items, i) => ({ page: i + 1, text: linesFromItems(items) }));
     return { pages: pdf.numPages, units, paged: true };
   } finally { await pdf.destroy?.(); }
 }
@@ -110,9 +130,11 @@ function readPlain(bytes) {
 
 const starts = (b, sig) => sig.every((x, i) => b[i] === x);
 
+// Letters outside the scripts our documents use (Latin, Arabic, Greek, Cyrillic, Hebrew, Chinese, Japanese, Korean) come from such fonts too.
+const STRANGE = /[\u0180-\u02AF]|(?![\p{Script=Latin}\p{Script=Arabic}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Hebrew}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}])\p{L}/gu;
 /** Some PDFs give codes instead of letters (their fonts have no letter table). */
 export function unreadable(text) {
-  const broken = (text.match(/[\uE000-\uF8FF\uFFFD\u0001-\u0008\u000B-\u001F]/g) || []).length;
+  const broken = (text.match(/[\uE000-\uF8FF\uFFFD\u0001-\u0008\u000B-\u001F]/g) || []).length + (text.match(STRANGE) || []).length;
   return broken / Math.max(visible(text), 1);
 }
 export const PARTLY_UNREADABLE = 'some letters cannot be read; only part of the text is right';

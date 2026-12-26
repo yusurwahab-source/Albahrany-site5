@@ -3,7 +3,7 @@
 import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { requirePermission, visibilityWhere, canUseVisibility } from '../permissions.js';
-import { extractText, mimeOf, unreadable, PARTLY_UNREADABLE } from './extract.js';
+import { extractText, mimeOf, unreadable, visible, MIN_PAGE, PARTLY_UNREADABLE } from './extract.js';
 import { baseName, chunkUnits, findDate, findRevision, groupKey, indexText, searchTerms } from './text.js';
 import { classify, KINDS } from './classify.js';
 import { createProject as newProject, entitiesIn, findProject, registerEntity } from './entities.js';
@@ -12,6 +12,7 @@ import { newestFirst, judge, explain, compareDocuments } from './versions.js';
 export { KINDS, registerEntity };
 export const MAX_BYTES = 30 * 1024 * 1024;        // a Worker has 128 MB of memory for the file and its text
 export const MAX_STORED = 95 * 1024 * 1024;       // Cloudflare refuses request bodies over 100 MB; these are stored without being read
+const MIN_OCR = 60;                                // OCR pages below this confidence (0-100) are not used
 const ROWS_PER_INSERT = 200;
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -154,7 +155,7 @@ const shape = (r) => ({
   documentId: r.document_id, versionId: r.id, title: r.title, fileName: r.file_name, kind: r.kind, kindConfidence: r.kind_confidence,
   kindEvidence: JSON.parse(r.kind_evidence), projectId: r.project_id, projectName: r.project_name, versionLabel: r.version_label,
   docDate: r.doc_date, dateSource: r.date_source, isCurrent: r.id === r.current_version_id, pages: r.pages, size: r.bytes,
-  textStatus: r.text_status, textNote: r.text_note, sourcePath: r.source_path, addedAt: r.created_at,
+  textStatus: r.text_status, textNote: r.text_note, textSource: r.text_source, sourcePath: r.source_path, addedAt: r.created_at,
 });
 async function describeVersion(db, versionId) {
   const r = await db.prepare(`${SELECT} WHERE v.id = ?`).bind(versionId).first();
@@ -164,7 +165,7 @@ async function describeVersion(db, versionId) {
 
 /**
  * Passages that answer a search, best first, each with its document, version and page. A hit on the file name
- * alone has text null. Old versions are left out unless includeOld. Weak matches are dropped: no result beats a wrong one.
+ * alone has text null. ocrConfidence is set when the passage was read by OCR: its figures need checking. Old versions are left out unless includeOld. Weak matches are dropped: no result beats a wrong one.
  */
 export async function searchDocuments(db, user, query, { projectId = null, kind = null, includeOld = false, limit = 10 } = {}) {
   const scope = await requirePermission(db, user, 'document.read');
@@ -177,15 +178,16 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   if (projectId) { conds.push('d.project_id = ?'); args.push(projectId); }
   if (kind) { conds.push('d.kind = ?'); args.push(kind); }
   if (!includeOld) conds.push('d.current_version_id = v.id');
-  const rows = (await db.prepare(`SELECT hit.rank AS rank, hit.chunk_id, c.text AS passage, c.page, x.* FROM
+  const rows = (await db.prepare(`SELECT hit.rank AS rank, hit.chunk_id, c.text AS passage, c.page, o.confidence AS ocr_confidence, x.* FROM
       (SELECT version_id, chunk_id, bm25(document_search) AS rank FROM document_search WHERE document_search MATCH ?1) hit
       JOIN (${SELECT} WHERE ${renumber(conds.join(' AND '), 2)}) x ON x.id = hit.version_id
-      LEFT JOIN document_chunks c ON c.id = hit.chunk_id ORDER BY hit.rank LIMIT 300`).bind(...args).all()).results;
+      LEFT JOIN document_chunks c ON c.id = hit.chunk_id
+      LEFT JOIN document_ocr o ON o.version_id = c.version_id AND o.page = COALESCE(c.page, 0) ORDER BY hit.rank LIMIT 300`).bind(...args).all()).results;
   const scored = [];
   for (const r of rows) {
     const words = new Set(searchTerms([r.passage, r.file_name, r.project_name, r.project_aliases].filter(Boolean).join(' ')));
     const coverage = terms.filter((t) => words.has(t)).length / terms.length;
-    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, coverage, rank: r.rank });
+    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, coverage, rank: r.rank });
   }
   const withText = new Set(scored.filter((s) => s.chunkId).map((s) => s.versionId));
   return scored.filter((s) => s.chunkId || !withText.has(s.versionId))
@@ -261,15 +263,15 @@ export async function getFile(env, user, versionId) {
 
 /**
  * Judges stored documents again after the rules improved, from the text already stored. What a person confirmed is
- * left alone. Works in pages: call again with after = next until next is null.
+ * left alone. Works in pages: call again with after = next until next is null. `only` limits it to one document.
  */
-export async function reclassifyDocuments(db, user, { after = '', limit = 40 } = {}) {
+export async function reclassifyDocuments(db, user, { after = '', limit = 40, only = null } = {}) {
   const scope = await requirePermission(db, user, 'document.write');
   const v = visibilityWhere(scope, user, 'd');
   const size = Math.min(Math.max(Number(limit) || 40, 1), 100);
-  const docs = (await db.prepare(`SELECT d.*, v.file_name, v.source_path, v.text_status, v.text_note, e.name AS project_name FROM documents d
+  const docs = (await db.prepare(`SELECT d.*, v.file_name, v.source_path, v.text_status, v.text_note, v.text_source, e.name AS project_name FROM documents d
       JOIN document_versions v ON v.id = d.current_version_id LEFT JOIN entities e ON e.id = d.project_id
-      WHERE d.id > ? AND d.kind_confidence <> 'verified' AND ${v.sql} ORDER BY d.id LIMIT ?`).bind(String(after || ''), ...v.args, size).all()).results;
+      WHERE d.id > ? AND (? IS NULL OR d.id = ?) AND d.kind_confidence <> 'verified' AND ${v.sql} ORDER BY d.id LIMIT ?`).bind(String(after || ''), only, only, ...v.args, size).all()).results;
   const byVersion = new Map();
   const chunks = await db.prepare('SELECT version_id, text FROM document_chunks WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY version_id, seq')
     .bind(JSON.stringify(docs.map((d) => d.current_version_id))).all();
@@ -286,6 +288,7 @@ export async function reclassifyDocuments(db, user, { after = '', limit = 40 } =
         .bind([PARTLY_UNREADABLE, d.text_note].filter(Boolean).join('; '), d.current_version_id));
     }
     const now = classify({ fileName: d.file_name, text, sourcePath: d.source_path || '' });
+    if (d.text_source === 'ocr' && now.confidence === 'from_document') { now.confidence = 'inferred'; now.evidence.push('the text was read by OCR'); }
     const evidence = JSON.stringify(now.evidence);
     if (now.kind === d.kind && now.confidence === d.kind_confidence && evidence === d.kind_evidence) continue;
     const key = versionKey(now.kind, groupKey(d.file_name, d.project_name), suppliers.filter((s) => s.document_id === d.id).map((s) => s.entity_id));
@@ -323,4 +326,84 @@ export async function correctDocument(db, user, documentId, { kind = null, proje
   await logEvent(db, { actor: userActor(user), type: 'document.corrected', subjectKind: 'document', subjectId: documentId,
     data: { from: { kind: doc.kind, projectId: doc.project_id }, to: { kind: kind || doc.kind, projectId: target ? target.id : doc.project_id } } });
   return describeVersion(db, doc.current_version_id);
+}
+
+/** Replaces the whole text of a version. A chunk that already has an id keeps it. */
+function replaceText(db, version, projectName, chunks) {
+  const rows = chunks.map((c, seq) => ({ ...c, id: c.id || newId('chk'), seq }));
+  return [
+    // the core search table has no rule for deleted chunks, so its rows are taken out first
+    db.prepare("INSERT INTO document_chunks_fts(document_chunks_fts, rowid, text) SELECT 'delete', rowid, text FROM document_chunks WHERE version_id = ?").bind(version.id),
+    db.prepare('DELETE FROM document_chunks WHERE version_id = ?').bind(version.id),
+    db.prepare('DELETE FROM document_search WHERE version_id = ?').bind(version.id),
+    ...insertMany(db, 'document_chunks', ['id', 'version_id', 'seq', 'page', 'text'], rows.map((c) => [c.id, version.id, c.seq, c.page, c.text])),
+    ...insertMany(db, 'document_search', ['text', 'version_id', 'chunk_id'], [nameRow(version.id, version.file_name, projectName), ...rows.map((c) => [indexText(c.text), version.id, c.id])]),
+  ];
+}
+async function versionToWrite(db, user, versionId) {
+  const scope = await requirePermission(db, user, 'document.write');
+  const v = visibilityWhere(scope, user, 'd');
+  const r = await db.prepare(`${SELECT} WHERE v.id = ? AND ${v.sql}`).bind(String(versionId), ...v.args).first();
+  if (!r) throw new HttpError(404, 'not_found');
+  return r;
+}
+
+/**
+ * Adds text that an OCR program read from the pages of a scan or picture: {engine, pages: [{page, text, confidence, check}]}.
+ * check lists figures that two readings of the page disagree on.
+ * Pages under MIN_OCR are not used and stay unread. The stored file is untouched, and every passage keeps its confidence.
+ */
+export async function storeOcr(db, user, versionId, { engine, pages } = {}) {
+  const r = await versionToWrite(db, user, versionId);
+  if (r.text_status !== 'needs_ocr' && r.text_source !== 'ocr') throw new HttpError(409, 'conflict', 'this file has its own text');
+  if (typeof engine !== 'string' || !engine.trim()) throw new HttpError(400, 'bad_request', 'engine is required');
+  const count = r.pages || 0;                                              // 0: a picture
+  const valid = (p) => p && typeof p.text === 'string' && typeof p.confidence === 'number' && p.confidence >= 0 && p.confidence <= 100
+    && (count ? Number.isInteger(p.page) && p.page >= 1 && p.page <= count : p.page === null || p.page === undefined || p.page === 0);
+  if (!Array.isArray(pages) || !pages.length || !pages.every(valid) || new Set(pages.map((p) => p.page || 0)).size !== pages.length) {
+    throw new HttpError(400, 'bad_request', 'pages must name pages of this file once each, with text and a confidence from 0 to 100');
+  }
+  const good = pages.filter((p) => p.confidence >= MIN_OCR && visible(p.text) >= MIN_PAGE);
+  if (!good.length) return { ...await describeVersion(db, r.id), pagesUsed: 0 };
+
+  const at = nowIso();
+  const taken = new Set(good.map((p) => p.page || 0));
+  const kept = (await db.prepare('SELECT id, page, text FROM document_chunks WHERE version_id = ? ORDER BY seq').bind(r.id).all()).results.filter((c) => !taken.has(c.page || 0));
+  const added = chunkUnits(good.map((p) => ({ page: p.page || null, text: p.text.replace(/\u0000/g, '').trim() })));
+  const chunks = [...kept, ...added].sort((a, b) => (a.page || 0) - (b.page || 0));
+  const before = (await db.prepare('SELECT page, confidence FROM document_ocr WHERE version_id = ?').bind(r.id).all()).results.filter((o) => !taken.has(o.page));
+  const all = [...before, ...good.map((p) => ({ page: p.page || 0, confidence: p.confidence }))];
+  const read = new Set(all.map((o) => o.page));
+  const unread = Array.from({ length: count }, (_, i) => i + 1).filter((n) => !read.has(n));
+  const doubtful = good.filter((p) => Array.isArray(p.check) && p.check.length).map((p) => p.page || 1);
+  const note = [`read by OCR (${engine.trim().slice(0, 60)}), lowest page confidence ${Math.floor(Math.min(...all.map((o) => o.confidence)))} of 100`,
+    unread.length ? 'pages not read: ' + unread.join(', ') : null, doubtful.length ? 'check the figures on pages: ' + doubtful.join(', ') : null].filter(Boolean).join('; ');
+  await db.batch([
+    ...replaceText(db, r, r.project_name, chunks),
+    ...good.map((p) => db.prepare(`INSERT INTO document_ocr (version_id, page, confidence, engine, added_by, created_at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT (version_id, page) DO UPDATE SET confidence = excluded.confidence, engine = excluded.engine, added_by = excluded.added_by, created_at = excluded.created_at`)
+      .bind(r.id, p.page || 0, p.confidence, engine.trim().slice(0, 60), user.id, at)),
+    db.prepare("UPDATE document_versions SET text_source = 'ocr', text_status = ?, text_note = ? WHERE id = ?").bind(unread.length ? 'needs_ocr' : 'extracted', note, r.id),
+  ]);
+  await logEvent(db, { actor: userActor(user), type: 'document.ocr_added', subjectKind: 'document', subjectId: r.document_id, data: { versionId: r.id, engine: engine.trim().slice(0, 60), pages: [...taken], unread } });
+  if (r.id === r.current_version_id) await reclassifyDocuments(db, user, { only: r.document_id });
+  return { ...await describeVersion(db, r.id), pagesUsed: good.length };
+}
+
+/** Reads a stored file again after the reader improved. Text added by OCR is not thrown away: that is refused. */
+export async function rereadVersion(env, user, versionId) {
+  const db = env.HQ_DB;
+  const r = await versionToWrite(db, user, versionId);
+  if (r.text_source === 'ocr') throw new HttpError(409, 'conflict', 'this file has OCR text');
+  if (r.bytes > MAX_BYTES) throw new HttpError(413, 'too_large', 'the file is too large to be read');
+  const obj = await env.HQ_FILES.get(r.r2_key);
+  if (!obj) throw new HttpError(404, 'not_found', 'the stored file is missing');
+  const text = await extractText(new Uint8Array(await obj.arrayBuffer()), r.file_name);
+  await db.batch([
+    ...replaceText(db, r, r.project_name, chunkUnits(text.units)),
+    db.prepare('UPDATE document_versions SET text_status = ?, text_note = ?, pages = ? WHERE id = ?').bind(text.status, text.note ?? null, text.pages ?? r.pages, r.id),
+  ]);
+  await logEvent(db, { actor: userActor(user), type: 'document.reread', subjectKind: 'document', subjectId: r.document_id, data: { versionId: r.id, from: r.text_status, to: text.status } });
+  if (r.id === r.current_version_id) await reclassifyDocuments(db, user, { only: r.document_id });
+  return describeVersion(db, r.id);
 }

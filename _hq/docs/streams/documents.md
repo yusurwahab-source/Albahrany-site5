@@ -34,7 +34,7 @@ Files written by LibreOffice, openpyxl, python-docx and Chromium. This found and
 Neither has required dependencies. A Worker with only these routes bundles to 700 KB gzipped. Not used: SheetJS (`xlsx` on npm is 0.18.5 and large), mammoth (eight dependencies), Workers AI (would send documents to a provider that is not enabled).
 
 ## Known limits
-- No OCR: scans and pictures are stored, findable by file name and listed as `needs_ocr`. Old `.doc`/`.xls`, `.pptx` and CAD files are stored and marked `unsupported`.
+- The Worker does no OCR: scans and pictures are stored, findable by file name and listed as `needs_ocr` until text is added (see "Reading scans"). Old `.doc`/`.xls`, `.pptx` and CAD files are stored and marked `unsupported`.
 - Files over 30 MB are stored without being read; files over 95 MB are refused. Search is by keyword; semantic search (Vectorize) is not built.
 - Suppliers, clients and brands are linked only once registered as entities. Offers with a generic name (`offer.pdf`) loaded before that stay separate documents.
 - After a correction, documents already stored separately are not merged; `currentVersion` still compares them by date.
@@ -64,32 +64,34 @@ What the real files showed, and what changed:
 
 Done in production on 2026-12-26 after the owner's approval: 42 of 111 documents reclassified and 7 larger files loaded, no failures. Checked in the production database: 130 places, 127 distinct files, 116 documents; sizes and checksums of the 7 match the originals. The 616 MB DXF stays out; its ZIP is loaded. One bill of quantities with a long title became `spec`; the rule is fixed, and `reclassify` after the next release puts it right.
 
-## Proposal: reading the 22 `needs_ocr` files at zero cost
-Status: **Proposed**, 2026-12-26. Nothing built, no company file read or sent anywhere for this.
+## Reading scans and PDFs with broken fonts
+Status 2026-12-26: **Implemented and Tested** with invented files only, also tried in the local Workers runtime. Not released, not run on any company file, nothing installed on the owner's computer. Both need her approval.
 
-**The set** (production database): 7 scanned PDFs (17 pages), 9 pictures, and 6 PDFs (18 pages) that are not scans but have fonts without a letter table. 44 pages in all. At least half are drawings or photos, where OCR yields labels and dimensions, not sentences.
+**The set** (production database): 7 scanned PDFs (17 pages), 9 pictures, and 6 PDFs (18 pages) that are not scans but have fonts without a letter table. At least half of the 44 pages are drawings or photos, where OCR yields labels and dimensions, not sentences.
 
-| Way | Files leave the current places? | Cost | Judgement |
+**Broken fonts, no OCR.** Where a font stores glyph numbers in the usual TrueType order, the letter code is the number plus 29. `restoreCodes` applies this to a font only when the reading fits all of it; otherwise nothing is guessed. Files already stored need `POST /api/documents/versions/:id/reread`. Letters of scripts our documents never use now count as unreadable, so such files are marked `needs_ocr` instead of passing as text. How many of the six real files this restores is not known until they are reread; the rest go to OCR.
+
+**OCR on the computer that holds the files**, `scripts/ocr-folder.mjs` (install line in its header, exact versions). Only text goes to our HQ; no picture goes to any provider; cost 0.
+1. `node ocr-folder.mjs read <folder> <workdir> <HQ address>` asks HQ for the `needs_ocr` list, matches each file by path and size, reads it here and writes `ocr.json`. Nothing is sent.
+2. A person compares a sample with the originals, prices and dates first. `skip: true` leaves a file out; `confirmed: true` allows sending.
+3. `node ocr-folder.mjs send <workdir> <HQ address>`. Running it again sends only what is missing.
+
+Every page is read at least twice with different thresholds. **A high confidence does not mean the figures are right:** a tilted, grey test page read "30" as "0" at confidence 92. Figures the readings disagree on are listed in `check` and the pages are named in `textNote`. Two readings can also agree on a wrong figure, so step 2 stays necessary.
+
+**In HQ** (migration `0101_document_ocr.sql`, additive): `POST /api/documents/versions/:id/ocr {engine, pages: [{page, text, confidence, check}]}`. Pages under confidence 60 are not used and the file stays `needs_ocr`. OCR text never replaces a file's own complete text. Results carry `textSource` (`file` or `ocr`), search passages carry `ocrConfidence`, and a kind judged from OCR text is at most `inferred`. The stored file is never changed. Sending a file's pages in several calls keeps only the last call's list of doubtful pages in the note; the script sends them in one.
+
+**Tried:** an invented Arabic and English scan, a tilted grey page and a JPEG: 1 to 8 s a page in this container. Real scans, phone photos, tables, stamps and handwriting are not measured and will be worse.
+
+**Development-side packages, not in the Worker** (for SKILLS_REGISTRY):
+| Package | Version | Licence | Source |
 |---|---|---|---|
-| **A. `tesseract.js` 7.0.0 in the loader, on the owner's computer** | No: the originals are already there; only the text goes to our HQ | 0 | **Recommended first** |
-| B. Workers AI vision model (such as `gemma-4-26b-a4b-it`) | Goes from our R2 to Cloudflare's models. Cloudflare states no retention and no training | 0 within 10,000 neurons a day, shared by the whole account (the workspace's transcription uses it too). Above that a Workers Paid account is billed | Second choice, for pages A reads badly; needs the owner's approval and a hard page cap |
-| C. The heavy lane's sandbox | Yes, to the model provider | Paid | Not for this |
+| tesseract.js (with tesseract.js-core) | 7.0.0 | Apache-2.0 | github.com/naptha/tesseract.js |
+| @tesseract.js-data/ara, /eng | 1.0.0 | MIT package; licence of the trained data itself not confirmed | github.com/naptha/tessdata |
+| @napi-rs/canvas | 1.2.1 | MIT | github.com/Brooooooklyn/canvas |
 
-Workers AI `toMarkdown` is not a substitute: for pictures it returns a description, not a transcription.
+**For the planning thread:** the brain should present a passage with `ocrConfidence` as unverified and ask for a look at the original before using its prices or dates (`src/lib/brain/tools.js` is not in this stream).
 
-**What was tried:** one invented page with Arabic, English, dates and prices, rendered in a browser and read by A in this container: no wrong character, in a sharp picture and in a small compressed JPEG, 0.6 s or less each. That is the easy case. Real scans, phone photos, tables and stamps are not measured and will be worse.
-
-**Rough use of B** (assumed 3,000 tokens in and 2,000 out per page, not measured): about 80 neurons a page, 3,600 for all 44.
-
-**Steps for A**
-1. The six PDFs with broken fonts first: three look like letter codes moved by a fixed amount, which code can undo exactly. If that holds, they need no OCR.
-2. `load-folder.mjs ocr <folder> <workdir>`: render the PDF pages, read them, and write text with a confidence per page to the work folder. Nothing is sent.
-3. Check a sample by eye against the originals, above all prices and dates.
-4. A route that accepts text for a stored version (`text_note`: "read by OCR, confidence N"). Such text is searchable, but a price or date taken from it must be shown as unverified. Pages under an agreed confidence stay `needs_ocr`.
-
-**Needs:** new dev-side dependencies `tesseract.js` (Apache-2.0), Arabic and English language data (npm `@tesseract.js-data/*`, MIT package; the licence of the data itself is to be confirmed) and a PDF renderer, installed in the loader's folder on her computer and not in the Worker. The owner's approval is needed to run it there and to write the text into production, and the route needs a production release.
-
-Sources: developers.cloudflare.com/workers-ai/platform/pricing/, /workers-ai/platform/data-usage/, /workers-ai/features/markdown-conversion/
+If some pages stay unread: a Workers AI vision model is the second choice. It sends pictures from our R2 to Cloudflare's models and shares the account's 10,000 free neurons a day, so it needs the owner's approval and a page cap.
 
 ## Resume point
-After the next release: call `reclassify` once. Then register suppliers from the loaded offers, then OCR in the heavy lane and semantic search.
+After the next release: call `reclassify` once. Then register suppliers from the loaded offers, then semantic search. In the same release: reread the broken-font PDFs, then run the OCR script (see "Reading scans").

@@ -15,8 +15,8 @@ const SIGN_IN = 'https://albahranygroup.com/workspace';      // HQ trusts the wo
 const JUNK = /^(~\$|\.)|^(thumbs\.db|desktop\.ini)$|\.(tmp|lnk|crdownload)$/i;
 const ROOT = '(files outside any folder)';
 
-const readJson = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
-const writeJson = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2));
+export const readJson = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
+export const writeJson = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2));
 
 function scan(root) {
   const files = [];
@@ -37,7 +37,7 @@ function scan(root) {
   return { files, skipped };
 }
 
-function workdir(root, out) {
+export function workdir(root, out) {
   const rel = relative(resolve(root), resolve(out));
   if (!rel || (!rel.startsWith('..') && !isAbsolute(rel))) throw new Error('the work folder must be outside the folder being loaded');
 }
@@ -54,7 +54,7 @@ export function plan(root, out) {
   return found;
 }
 
-function accessToken() {
+export function accessToken() {
   try { return execFileSync('cloudflared', ['access', 'token', '-app=' + SIGN_IN], { encoding: 'utf8' }).trim(); }
   catch { throw new Error('please sign in first: cloudflared access login ' + SIGN_IN); }
 }

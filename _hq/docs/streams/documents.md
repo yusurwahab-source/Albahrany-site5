@@ -1,6 +1,6 @@
 # Stream A: documents (T-007, T-009; prepares T-008)
 
-Status 2026-12-26: **Implemented and Tested** at library and route level, also tried in the local Workers runtime (workerd, local D1 and R2). Not integrated (routes not wired), not deployed. No company file was used: all fixtures are invented.
+Status 2026-12-26: **Implemented and Tested** at library and route level, also tried in the local Workers runtime (workerd, local D1 and R2). Integrated at b612e35 (PR 41). No company file was used: all fixtures are invented.
 
 ## Integration steps (planning thread)
 1. `package.json` dependencies: `unpdf` 3.1.0 and `fflate` 0.8.4. The document tests cannot start without them.
@@ -43,5 +43,19 @@ Neither has required dependencies. A Worker with only these routes bundles to 70
 ## For the planning thread
 - Backups (T-035): a D1 export that includes full-text tables (core ones too) cannot be imported back into D1, so the plan needs a table-by-table export and a rebuild of `document_search`. Source: developers.cloudflare.com/d1/best-practices/import-export-data/
 
+## Proposal: loading a folder from the owner's computer (T-008)
+Status: **Designed**, nothing built, no real file loaded.
+
+Recommended: a small script run on the owner's computer that uses her own sign-in, so no new authentication path and no stored secret is needed.
+1. `cloudflared access login <HQ address>` opens the normal Access page; she signs in once. `cloudflared access token -app=<HQ address>` then gives a short-lived token for her identity, sent as the `cf-access-token` header. Access passes the identity on, so `userFromRequest` should work unchanged (to confirm once Access is in front). Source: developers.cloudflare.com/cloudflare-one/tutorials/cli/
+2. The script only reads the folder. First a dry run: list of files, sizes, types, files over 30 MB, and the project each top folder maps to. The project map is confirmed before anything is sent, and suppliers and clients are registered first.
+3. It sends one file at a time to `POST /api/documents` with `name`, `path` (relative to the chosen folder, never the full local path), `project`, `createProject=1` for confirmed projects only, and `modifiedAt`. A failed file is retried twice, then reported.
+4. Running it again is safe: the same bytes are not indexed twice. It does add another `document_sources` row, so the script keeps a local list of what was sent (or ingestion learns to skip a known version and path pair).
+5. At the end it compares its list with the server: sent, duplicates, `needs_ocr`, `unsupported`, failed. The list has real file names, so it stays on her computer.
+
+Needs: `cloudflared` on her computer (free), Access in front of the target Worker, the three users seeded, and the owner's choice of staging or production.
+
+Alternative: a "choose a folder" page in the workspace (`webkitdirectory`), with nothing to install and reusable by all three users. It belongs to stream E and is better for later loads. An Access service token is not recommended: it carries no person's identity, so `userFromRequest` would need an exception.
+
 ## Resume point
-Next: T-008, load the first set after integration (register projects and suppliers, then `ingestFile` per file with its folder as `projectHint`), then compare the counts with the inventory. Then OCR in the heavy lane and semantic search.
+T-008 is on hold until the planning thread says the target is protected and the owner has chosen it. Then build the script above against invented files, dry-run, load, and compare the counts with the inventory. Then OCR in the heavy lane and semantic search.

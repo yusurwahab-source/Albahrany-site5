@@ -377,3 +377,63 @@ test('memory never stores a figure nobody gave', async () => {
   await handleMessage(env, u.owner, { text: 'خزن السعر اللي حچينا عليه' }, scripted({ tool: 'save_memory', args: { type: 'fact', title: 'السعر', body: 'السعر 7300 دولار' } }, { reply: 'شكد السعر؟', basis: 'chat' }));
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM memory_records').first()).n, 0);
 });
+
+// --- with the real documents library (stream A) ---
+import { docx, fakeR2 } from './documents.fixtures.mjs';
+async function withFiles() {
+  const s = await setup();
+  s.env.HQ_FILES = fakeR2();
+  const send = async (name, blocks, text = '') => {
+    const key = `inbox/usr_owner/${name}`;
+    await s.env.HQ_FILES.put(key, typeof blocks === 'string' ? new TextEncoder().encode(blocks) : docx(blocks));
+    return handleMessage(s.env, s.u.owner, { conversationId: s.cnv, text, attachments: [{ r2Key: key, name, mime: 'x' }] }, scripted());
+  };
+  s.cnv = (await handleMessage(s.env, s.u.owner, { text: 'سجل مشروع مجمع النخيل' })).conversationId;
+  return { ...s, send };
+}
+
+test('Test 1: files sent in chat are filed under the project, and the latest of ours is named with its evidence and handed over', async () => {
+  const f = await withFiles();
+  await f.send('quotation-nakheel R1.docx', ['Al Bahrany Group', 'Quotation', 'Date: 2030-01-05', 'Subject: chillers for the project', 'Total 1000 USD']);
+  const second = await f.send('quotation-nakheel R2.docx', ['Al Bahrany Group', 'Quotation', 'Date: 2030-02-05', 'Subject: chillers for the project', 'Total 1200 USD']);
+  assert.match(second.reply, /مجمع النخيل/);
+  const kind = (await f.db.prepare('SELECT kind FROM documents').first()).kind;
+  const r = await handleMessage(f.env, f.u.owner, { conversationId: f.cnv, text: 'شنو آخر نسخة من عرضنا؟' }, scripted({ tool: 'current_document', args: { kind } },
+    (q) => { const t = lastContent(q); assert.match(t, /"why":/); assert.match(t, /R1/); return { reply: 'آخر نسخة هي R2.', basis: 'company', sources: [second.files[0].versionId], files: [second.files[0].versionId] }; }));
+  assert.deepEqual(r.files, [{ versionId: second.files[0].versionId, name: 'quotation-nakheel R2.docx' }]);
+});
+
+test('a file already stored, or one that cannot be read, is said plainly', async () => {
+  const f = await withFiles();
+  await f.send('notes.docx', ['Meeting notes about pumps']);
+  assert.match((await f.send('notes copy.docx', ['Meeting notes about pumps'])).reply, /موجود/);
+  assert.match((await f.send('plan.dwg', 'binary')).reply, /ما أكدر أقرا/);
+});
+
+test('without a budget a question is answered from the documents too, word for word', async () => {
+  const f = await withFiles();
+  const d = await f.send('spec.docx', ['The compressor warranty period is 18 months from delivery']);
+  await setSetting(f.db, f.u.owner, 'budget.monthly_usd', 0);
+  const r = await handleMessage(f.env, f.u.owner, { text: 'compressor warranty' }, scripted());
+  assert.match(r.reply, /18 months/); assert.equal(r.sources[0].id, d.files[0].versionId);
+});
+
+test('two passages of one file both stay as evidence', async () => {
+  const { u, env } = await setup();
+  const row = (page, text) => ({ documentId: 'd', versionId: 'ver_1', title: 'مواصفات', page, text, visibility: 'shared' });
+  const documents = { searchDocuments: async () => [row(1, 'سعة المبردة الرئيسية 300 طن'), row(2, 'ضمان الضواغط سنتين')] };
+  const memory = await saveMemory(env.HQ_DB, u.owner, { type: 'fact', title: 'سعة', body: 'سعة المبردة الرئيسية 250 طن', approve: true });
+  const r = await handleMessage(env, u.owner, { text: 'سعة المبردة؟' }, { documents, ...scripted({ tool: 'search_documents', args: { query: 'سعة' } }, { tool: 'search_memory', args: { query: 'سعة المبردة' } }, { reply: '250 طن بالسجل و300 طن بالمواصفات', basis: 'company', sources: [memory.id, 'ver_1'] }) });
+  assert.equal(r.pending.length, 1);
+});
+
+test('when the files disagree about which is newest, the answer always asks for confirmation', async () => {
+  const { u, env } = await setup();
+  const documents = { currentVersion: async () => ({ documentId: 'd', versionId: 'ver_1', title: 'عرضنا', fileName: 'offer R2.pdf', visibility: 'shared', why: 'المراجعة أحدث والتاريخ أقدم', conflict: 'revision_and_date_disagree',
+    otherDocuments: [{ versionId: 'ver_2', fileName: 'secret offer.pdf', visibility: 'restricted' }] }) };
+  const play = () => ({ documents, ...scripted({ tool: 'current_document', args: { kind: 'our_quotation' } }, { reply: 'آخر نسخة R2.', basis: 'company', sources: ['ver_1'] }) });
+  assert.match((await handleMessage(env, u.owner, { text: 'شنو آخر عرض؟' }, play())).reply, /R2.*تأكد/s);
+  const group = play();
+  await handleMessage(env, u.owner, { channel: 'telegram_group', externalId: 'g', text: 'شنو آخر عرض؟' }, group);
+  assert.doesNotMatch(JSON.stringify(group.calls), /secret offer|المراجعة أحدث/, 'a restricted file is not named in the group');
+});

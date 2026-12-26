@@ -120,7 +120,7 @@ async function respond(ctx, text, attachments, deps) {
 
 /** Files are stored and indexed, nothing more (Register Only is the default). */
 async function fileAttachments(ctx, attachments) {
-  const items = [], problems = [];
+  const items = [], problems = [], known = [], unread = [];
   const project = ctx.projects.find((p) => p.id === ctx.conv.project_id);
   for (const a of attachments) {
     if (!ctx.documents.ingestFile) { problems.push(a.name); continue; }
@@ -129,11 +129,14 @@ async function fileAttachments(ctx, attachments) {
       if (!obj) throw new Error('missing object');
       const r = await ctx.documents.ingestFile(ctx.env, ctx.user, { bytes: new Uint8Array(await obj.arrayBuffer()), fileName: a.name, sourcePath: a.r2Key, projectHint: project?.name || null });
       const item = await documentItem(ctx, { ...r, fileName: a.name, title: a.name });
+      if (r.duplicate) known.push(a.name);
+      else if (r.textStatus && r.textStatus !== 'extracted') unread.push(a.name);
       items.push(item || { kind: 'document', id: r.versionId, title: a.name, fileName: a.name });
       if (item && item.visibility !== 'shared') ctx.visibility = 'restricted';
     } catch (e) { console.error('ingest failed', e && e.message); problems.push(a.name); }
   }
-  const note = problems.length ? `\nوصلت بس بعدها ما مفهرسة: ${problems.join('، ')}.` : '';
+  const note = (known.length ? `\nموجود عندي من قبل: ${known.join('، ')}.` : '') + (unread.length ? `\nمحفوظ بس ما أكدر أقرا محتواه هسه: ${unread.join('، ')}.` : '')
+    + (problems.length ? `\nوصل بس ما انحفظ بفهرس المستندات: ${problems.join('، ')}.` : '');
   return { items, note, reply: ((items.length ? `حفظت ${items.length === 1 ? 'الملف' : items.length + ' ملفات'}${project ? ` ضمن ${project.name}` : ''}: ${items.map((i) => i.fileName).join('، ')}.` : '') + note).trim() };
 }
 
@@ -394,6 +397,7 @@ async function think(ctx, text, deps, files) {
   else {
     out = { ...r, calm: r.basis !== 'unknown' };
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
+    if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
     if (r.basis === 'unknown') await recordGap(db, user, { question: text });
   }
   out.level = plan.level;
@@ -436,7 +440,11 @@ async function withoutModel(ctx, text, reason) {
     if (ctx.group) rows = rows.filter((r) => r.visibility === 'shared');
     found = rows.map((r) => ({ kind: 'memory_record', id: r.id, title: r.title, text: r.body, visibility: r.visibility, date: r.created_at.slice(0, 10), status: r.status }));
   }
-  found = found.slice(0, 3);
+  if (terms && ctx.documents.searchDocuments && !ctx.evidence.size && (await scopeFor(ctx.db, ctx.user, 'document.read'))) {
+    const rows = await ctx.documents.searchDocuments(ctx.db, ctx.user, terms, { limit: 3 });
+    found.push(...(await Promise.all(rows.map((r) => documentItem(ctx, r)))).filter((i) => i?.text).map((i) => ({ ...i, text: `${i.fileName}${i.page ? ` (صفحة ${i.page})` : ''}: ${i.text}` })));
+  }
+  found = found.slice(0, 5);
   if (found.some((f) => f.visibility && f.visibility !== 'shared')) ctx.visibility = 'restricted';
   if (!found.length) return { basis: 'unknown', failed: reason, reply: `ما عندي شي مسجل عن هذا. ${why}` };
   return { basis: 'company', failed: reason, sources: found, reply: `${why}\nأقرب شي مسجل عندي:\n${found.map((f) => `- ${f.text.slice(0, 400)}${f.date ? ` (${f.date}${f.status === 'draft' ? '، مسودة' : ''})` : ''}`).join('\n')}` };

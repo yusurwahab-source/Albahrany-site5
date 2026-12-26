@@ -86,8 +86,9 @@ CREATE TABLE exec_refs (
   PRIMARY KEY (runtime, key)
 );
 
--- Heavy jobs cost money, so staff can see shared jobs but not start them (KG-01 may change this).
+-- Everybody sees the same company jobs (owner decision D-038); a private job stays with its owner.
+-- Heavy jobs cost money, so staff do not start them (KG-01 may change this). For job.run, scope
+-- 'all' also means cancelling somebody else's job.
 INSERT INTO permissions (role, action, scope) VALUES
- ('owner','job.run','all'), ('owner','job.read','all'),
- ('partner','job.run','shared'), ('partner','job.read','shared'),
- ('staff','job.read','shared');
+ ('owner','job.run','all'), ('partner','job.run','restricted'),
+ ('owner','job.read','all'), ('partner','job.read','all'), ('staff','job.read','all');

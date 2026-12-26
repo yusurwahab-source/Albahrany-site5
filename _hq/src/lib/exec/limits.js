@@ -20,7 +20,7 @@ export function normalizeNetwork(input) {
 
 /** File names come from outside: keep the last path part, no control characters, never empty. */
 export function safeName(name, fallback = 'file') {
-  const s = String(name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').split(/[\\/]/).pop().trim().slice(0, 200);
+  const s = String(name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').split(/[\\/]/).pop().trim().slice(0, 200).toWellFormed();
   return !s || s === '.' || s === '..' ? fallback : s;
 }
 

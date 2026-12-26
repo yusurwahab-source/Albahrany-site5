@@ -5,6 +5,7 @@ import { makeDb, seedUsers } from '../helpers.mjs';
 import { startJob, jobStatus, cancelJob, advanceJobs, listJobs, getArtifact } from '../../src/lib/exec/index.js';
 import { createMockRuntime } from '../../src/lib/exec/mock.js';
 import { setSetting } from '../../src/lib/settings.js';
+import { routes } from '../../src/api/execution.js';
 import { spend } from '../../src/lib/resources.js';
 
 const MIN = 60000;
@@ -148,18 +149,21 @@ test('a file the user may not read cannot be passed in, and a raw storage key is
   const s = await setup({ steps: THREE });
   await addDocument(s, { id: 'secret', visibility: 'restricted' });
   await addDocument(s, { id: 'personal', visibility: 'private', ownerId: 'usr_owner' });
-  await assert.rejects(() => startJob(s.env, s.u.partner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_secret' }] }, s.at(0)), /file not found/);
   await assert.rejects(() => startJob(s.env, s.u.partner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_personal' }] }, s.at(0)), /file not found/);
   await assert.rejects(() => startJob(s.env, s.u.owner, { goal: 'g', budgetUsd: 1, files: [{ r2Key: 'docs/secret' }] }, s.at(0)), /versionId/);
   assert.equal(s.runtime.started.length, 0);
+  // company files are open to the three users (D-038), and the matrix can narrow that again
+  assert.equal((await startJob(s.env, s.u.partner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_secret' }] }, s.at(0))).visibility, 'restricted');
+  s.db.raw.exec("UPDATE permissions SET scope = 'shared' WHERE role = 'partner' AND action = 'document.read'");
+  await assert.rejects(() => startJob(s.env, s.u.partner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_secret' }] }, s.at(0)), /file not found/);
 });
 
 test('a job is as private as its most private file, for its status, list and results', async () => {
   const s = await setup({ steps: [THREE[2]] });
-  await addDocument(s, { id: 'secret', visibility: 'restricted' });
-  const job = await startJob(s.env, s.u.owner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_secret' }] }, s.at(0));
+  await addDocument(s, { id: 'personal', visibility: 'private', ownerId: 'usr_owner' });
+  const job = await startJob(s.env, s.u.owner, { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_personal' }] }, s.at(0));
   const end = await jobStatus(s.env, s.u.owner, job.id, s.at(1));
-  assert.equal(end.visibility, 'restricted');
+  assert.equal(end.visibility, 'private');
   await assert.rejects(() => jobStatus(s.env, s.u.partner, job.id, s.at(1)), /not found/);
   await assert.rejects(() => getArtifact(s.env, s.u.partner, end.artifacts[0].id), /not found/);
   assert.equal((await listJobs(s.env, s.u.partner)).length, 0);
@@ -302,4 +306,30 @@ test('an unknown cost is flagged and booked at the full budget, never as zero', 
   const end = await jobStatus(s.env, s.u.owner, job.id, s.at(2));
   assert.equal(end.status, 'done'); assert.equal(end.usd, 1); assert.equal(end.costKnown, false);
   assert.equal((await spend(s.db)).month, 1);
+});
+
+test('HTTP routes: start, read, cancel and download as an attachment; raw bytes and outsiders are refused', async () => {
+  const s = await setup({ steps: THREE });
+  await addDocument(s, { id: 'given' });
+  s.registry.claude_managed_agents = s.runtime;
+  const call = async (user, method, path, body) => {
+    const request = new Request('https://hq.test' + path, { method, body: body && JSON.stringify(body) });
+    const r = routes(s.registry).find((x) => x.method === method && path.match(x.pattern));
+    assert.ok(r, method + ' ' + path);
+    return r.handler(request, s.env, user, path.match(r.pattern));
+  };
+  const made = await call(s.u.owner, 'POST', '/api/jobs', { goal: 'g', budgetUsd: 1, files: [{ versionId: 'v_given' }] });
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call(s.u.staff, 'GET', '/api/jobs')).json()).results.length, 1);
+  assert.equal((await (await call(s.u.owner, 'GET', '/api/jobs/' + id)).json()).id, id);
+  assert.equal((await (await call(s.u.owner, 'POST', `/api/jobs/${id}/cancel`)).json()).id, id);
+  await assert.rejects(() => call(s.u.owner, 'POST', '/api/jobs', { goal: 'g', budgetUsd: 1, files: [{ name: 'x', bytes: [1] }] }), /versionId/);
+  await assert.rejects(() => call(s.u.staff, 'POST', '/api/jobs', { goal: 'g' }), /not allowed/);
+  await s.env.HQ_FILES.put('k', enc('<script>'));
+  s.db.raw.prepare("INSERT INTO exec_artifacts VALUES ('art_1',?,'r','تقرير \"1\".html','text/html','k',8,'x',0,'2026')").run(id);
+  const f = await call(s.u.owner, 'GET', '/api/jobs/files/art_1');
+  assert.equal(f.headers.get('Content-Type'), 'application/octet-stream');
+  assert.equal(f.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.match(f.headers.get('Content-Disposition'), /^attachment; filename\*=UTF-8''%D8%AA/);
 });

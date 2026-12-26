@@ -4,19 +4,28 @@ import { json, HttpError } from './lib/util.js';
 import { userFromRequest } from './lib/identity.js';
 import { logEvent } from './lib/events.js';
 import { saveMemory, searchMemory, approveMemory, correctMemory } from './lib/memory.js';
+// Workstream routers. Each exports `routes`: [{ method, pattern: RegExp, handler(request, env, user, match) }].
+// They are matched before the body is read, so a stream can take uploads or raw webhooks.
+// `public: true` marks a route that authenticates itself (for example the Telegram webhook secret).
+export const streamRoutes = [];
+
 import { createTask, listTasks, addTaskUpdate, runFollowUps, dueReminders } from './lib/tasks.js';
 
 async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
   if (p === '/health') return json({ ok: true, env: env.ENVIRONMENT });
-  if (!p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
+
+  const hit = (r) => r.method === request.method && p.match(r.pattern);
+  for (const r of streamRoutes) { const mt = r.public && hit(r); if (mt) return r.handler(request, env, null, mt); }
 
   const user = await userFromRequest(request, env);
   if (!user) {
+    if (!p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
     await logEvent(env.HQ_DB, { type: 'access.denied', data: { path: p, reason: 'unknown_caller' } });
     return json({ error: 'unauthorized' }, 401);
   }
+  for (const r of streamRoutes) { const mt = !r.public && hit(r); if (mt) return r.handler(request, env, user, mt); }
   const db = env.HQ_DB;
   const body = request.method === 'GET' ? {} : await request.json().catch(() => ({}));
   const m = request.method;

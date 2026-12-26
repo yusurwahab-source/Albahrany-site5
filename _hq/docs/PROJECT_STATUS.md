@@ -1,12 +1,11 @@
 # PROJECT STATUS
 
-Last updated: 2026-12-26 (night)
+Last updated: 2026-12-26 (late night). This file in the repository is the source of truth; the owner's local folder holds a mirror plus the company-private notes.
 
-- Plan approved in full by the owner (D-023). Development started. Final-approval directions recorded as D-024..D-034.
-- Completed tasks: 1 of 38 (T-003). In progress: T-001, T-002, T-004, T-006, T-010, T-038.
-- Works now (tested in unit tests only, not yet on staging): data model, identity and permissions, audit log, company memory (save, recall, approve, correct, history, Arabic keyword search), tasks with follow-up and escalation, reminders. 10 of 10 tests pass (commit b320e6c).
-- Exists on Cloudflare: empty D1 databases and R2 buckets for HQ (production and staging names). No Worker deployed yet. Website untouched. No company file uploaded. Actual cost so far: 0.
-- Needs the owner: (1) create an empty private GitHub repository `albahrany-ai-hq` and add it to the project (creation from the session was refused by the platform); later: model API key and Telegram bot token entered as Cloudflare secrets; mail setup (KG-02).
-- Scheduling: every 3 hours, next run 2026-12-27 00:57 UTC (DEVELOPMENT_SESSIONS.md).
-- Resume point: see DEVELOPMENT_SESSIONS.md.
-- The 3D virtual office and digital employees are confirmed core deliverables (D-035, T-037).
+- Plan approved in full (D-023); final directions D-024..D-035 (3D office and digital employees are core).
+- Completed and verified: T-001 (code home), T-002 (staging resources and deploy), T-003 (data model). Tested at library level: T-004, T-005, T-006 (keyword part), T-010. 18 of 18 unit tests pass.
+- Running on staging: Worker `albahrany-hq-staging` (health ok), database migrated. No users, secrets, model key or company data there yet. Production not deployed. Actual cost: 0.
+- Parallel build threads (Opus): A documents, B brain, C channels, D execution; E workspace UI starts on B's chat contract. Rules: COORDINATION.md.
+- Deploy path: a push to the integration branch touching `_hq/` builds, tests, migrates and deploys staging through Cloudflare Workers Builds. `main` still deploys only the website and only with the owner.
+- Needs the owner (none of it blocks current work): model API key as a Cloudflare secret and a monthly AI budget; Telegram bot token; who may see what (KG-01); mail setup (KG-02).
+- Scheduling: planning and integration session every 3 hours, next run 2026-12-27 00:57 UTC.

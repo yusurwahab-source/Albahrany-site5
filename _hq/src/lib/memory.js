@@ -64,6 +64,8 @@ export async function correctMemory(db, user, oldId, input) {
   const old = await getMemory(db, user, oldId);
   if (!old) throw new HttpError(404, 'not_found');
   if (old.status === 'superseded') throw new HttpError(409, 'conflict', 'already superseded by ' + old.superseded_by);
+  // an approved record is replaced only by someone who may approve; others propose a draft instead
+  if (old.status === 'approved') await requirePermission(db, user, 'memory.approve');
   const fresh = await saveMemory(db, user, {
     type: old.type, title: input.title || old.title, body: input.body, visibility: old.visibility,
     entityId: old.entity_id, sourceKind: input.sourceKind || 'user_message', sourceRef: input.sourceRef || null,

@@ -73,7 +73,8 @@ test('T18: a disabled model or provider is never picked; pausing work stops call
   await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry), /no enabled provider/);
   db.raw.exec("UPDATE providers SET enabled = 1 WHERE name = 'anthropic'");
   await setSetting(db, u.owner, 'work.background_paused', true);
-  await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry), /paused/);
+  await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x'), background: true }, registry), /paused/);
+  assert.ok((await runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry)).text);   // a live chat is still answered
 });
 
 test('T21/T22/T23: changing model or provider keeps memory, and restricted data never goes to a shared-only provider', async () => {

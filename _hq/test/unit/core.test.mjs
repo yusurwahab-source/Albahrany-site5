@@ -108,3 +108,33 @@ test('HTTP: unknown callers get 401 and are logged; health is open', async () =>
   assert.equal((await worker.fetch(new Request('https://hq.test/api/me', { headers: { 'Cf-Access-Jwt-Assertion': 'a.b.c' } }), env)).status, 401);
   assert.equal((await events(db, 'access.denied')).length, 2);
 });
+
+test('core rules reported by the brain stream', async () => {
+  const db = makeDb(); const u = await seedUsers(db);
+  const { setSetting } = await import('../../src/lib/settings.js');
+  // 1. follow-ups respect the project switch
+  const at = new Date().toISOString();
+  await db.prepare("INSERT INTO entities (id, kind, name, created_at) VALUES ('prj_q', 'project', 'Quiet', ?)").bind(at).run();
+  const t0 = Date.now();
+  await createTask(db, u.owner, { title: 'quiet', assigneeId: 'usr_staff', projectId: 'prj_q', followUpAt: new Date(t0 + 1000).toISOString() });
+  await setSetting(db, u.owner, 'feature.auto_followups', false, { projectId: 'prj_q' });
+  assert.deepEqual(await runFollowUps(db, t0 + 3600e3), []);
+  await setSetting(db, u.owner, 'feature.auto_followups', true, { projectId: 'prj_q' });
+  assert.equal((await runFollowUps(db, t0 + 3600e3)).length, 2);
+  // 3. an approved record is corrected only by an approver
+  const rec = await saveMemory(db, u.owner, { type: 'fact', title: 'حقيقة', body: 'معتمدة من المالكة', approve: true });
+  await assert.rejects(() => correctMemory(db, u.staff, rec.id, { body: 'تغيير بدون صلاحية' }), /not allowed/);
+  const draft = await saveMemory(db, u.staff, { title: 'مسودة', body: 'نص أولي' });
+  assert.equal((await correctMemory(db, u.staff, draft.id, { body: 'نص مصحح' })).supersedes, draft.id);
+});
+
+test('stream routes are matched before the body is read; public ones skip identity', async () => {
+  const db = makeDb(); await seedUsers(db);
+  const { streamRoutes } = await import('../../src/index.js');
+  streamRoutes.push({ method: 'POST', pattern: /^\/hook\/x$/, public: true, handler: async (req) => new Response(await req.text()) });
+  streamRoutes.push({ method: 'POST', pattern: /^\/api\/private$/, handler: async () => new Response('in') });
+  const env = { HQ_DB: db, ENVIRONMENT: 'test' };
+  assert.equal(await (await worker.fetch(new Request('https://hq.test/hook/x', { method: 'POST', body: 'raw' }), env)).text(), 'raw');
+  assert.equal((await worker.fetch(new Request('https://hq.test/api/private', { method: 'POST', body: 'x' }), env)).status, 401);
+  streamRoutes.length = 0;
+});

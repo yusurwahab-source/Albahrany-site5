@@ -1,0 +1,138 @@
+// Natural-language control (D-026): turns plain instructions into settings and lookups by rule, with
+// no model call. A clause counts as a command only when nothing else is left in it, so a sentence
+// that merely mentions a command goes to the conversation instead of being executed.
+import { fold, clauses, numbers } from './text.js';
+
+const OFF = '(?:وقفي?|اوقفي?|عطلي?|طفي|اطفي|الغي|لا تشغلي?|لا تستخدمي?|لا تسوي|بدون|stop|pause|disable|turn off|switch off)';
+const ON = '(?:رجعي? شغلي?|رجعي?|شغلي?|فعلي?|كملي?|استانفي?|enable|turn on|switch on|resume|start)';
+const WHO = '(?:(?:كل|جميع|اي|موظف|موظفين|قسم|وظيفه|all|the) )*';
+
+/** Optional functions a person can switch. */
+export const FEATURES = [
+  { key: 'work.background_paused', label: 'الشغل بالخلفية', inverted: true, re: '(?:ال)?(?:شغل|عمل|اعمال) (?:ب|في )(?:ال)?خلفيه|background work' },
+  { key: 'feature.heavy_tasks', label: 'الأعمال الثقيلة', re: '(?:ال)?(?:اعمال|مهام|شغل) (?:ال)?ثقيله?|heavy (?:tasks|work)' },
+  { key: 'feature.automations', label: 'المهام المجدولة', re: '(?:ال)?(?:مهام|اعمال) (?:ال)?(?:مجدوله|تلقاييه)|(?:ال)?اتمته|automations|scheduled tasks' },
+  { key: 'feature.auto_followups', label: 'المتابعة', re: '(?:ال)?متابع(?:ه|ات)(?: التلقاييه)?|follow-?ups?' },
+  { key: 'feature.notifications', label: 'الإشعارات', re: '(?:ال)?(?:اشعارات|تنبيهات)|notifications' },
+  { key: 'feature.deep_research', label: 'البحث المعمق', re: '(?:ال)?بحث (?:ال)?(?:معمق|عميق)|deep research' },
+  { key: 'feature.internet_research', label: 'البحث بالإنترنت', re: '(?:ال)?بحث (?:ب|في |علي )(?:ال)?(?:انترنت|نت)|(?:ال)?بحث (?:ال)?خارجي|(?:ال)?انترنت|internet(?: research)?' },
+  { key: 'feature.ocr', label: 'قراءة الملفات المصورة', re: 'قراءه (?:ال)?(?:صور|ملفات المصوره)|ocr' },
+  { key: 'feature.virtual_computer', label: 'الكمبيوتر الافتراضي', re: '(?:ال)?كمبيوتر (?:ال)?افتراضي|virtual computer' },
+  { key: 'feature.parallel_agents', label: 'العمل المتوازي', re: '(?:ال)?(?:عمل|شغل) (?:ال)?متوازي|parallel agents' },
+  { key: 'feature.extra_reviews', label: 'المراجعات الإضافية', re: '(?:ال)?مراجعات (?:ال)?اضافيه|additional reviews' },
+];
+/** Everyday names for digital employees, and the requests that need each one. Other roles are matched by
+ *  their registry title. "Cancel the contracts" is about contracts, so ambiguous nouns need the word employee. */
+export const ROLES = [
+  { name: 'quotation_specialist', re: '(?:موظف|قسم) (?:ال)?عروض(?: (?:ال)?اسعار)?|(?:ال)?تسعير|quotations?', asks: /عرض سعر|عرض اولي|عروض اسعار|quotation|proposal/ },
+  { name: 'marketing_agent', re: '(?:ال)?تسويق|marketing', asks: /تسويق|اعلان|منشور|marketing/ },
+  { name: 'procurement_specialist', re: '(?:موظف|قسم) (?:ال)?(?:مشتريات|موردين)|procurement', asks: /قارن.*(?:موردين|مجهزين)|مقارنه (?:ال)?(?:موردين|مجهزين)|compare suppliers/ },
+  { name: 'financial_analyst', re: '(?:موظف|قسم) (?:ال)?ماليه|(?:ال)?تحليل (?:ال)?مالي', asks: /تحليل مالي|دراسه ماليه|هامش|financial analysis/ },
+  { name: 'contract_reviewer', re: '(?:موظف|قسم) (?:ال)?عقود', asks: /(?:راجع|دقق|لخص).* (?:ال)?عقد|contract review/ },
+];
+export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || null; };
+
+export const QUALITY = { economy: 'اقتصادي', balanced: 'متوازن', maximum: 'أعلى جودة' };
+export const featureByKey = (key) => FEATURES.find((f) => f.key === key);
+
+const W = (re) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${re})(?![\\p{L}\\p{N}])`, 'u');
+const THIS_PROJECT = W('(?:ب|علي |ل)?(?:هذا المشروع|هالمشروع|هل المشروع|المشروع|للمشروع)|عليه|this project|on it');
+const THIS_TOPIC = W('(?:ب|في |علي )?(?:هذا|هاي|هذه|هل)? ?(?:ال)?(?:موضوع|محادثه|طلب)|this (?:topic|subject|chat)');
+const FILLER = new Set(('حاليا هسه هسا الان الحين فقط بس رجاء رجاءا لطفا كل شي الي علي ب من خلي خليه خليها خليك خليج خلينا صير استخدم اريد اريدك تكون يكون الجوده الوضع النظام الاستهلاك بالاستهلاك '
+  + 'هذا هذه الشهر اليوم الذكاء الاصطناعي ذكاء اصطناعي ai اللي دا تشتغل نشتغل عليها عليهم عندي عندنا عندك الحاليه المفتوحه مشروع لمشروع now please this month on for the are you is we mode project').split(' '));
+
+const COMMANDS = [
+  { re: W(`${OFF} ${WHO}(?:ال)?(?:مراجعات|مراجعه|صلاحيات|امان|حمايه|موافقات|سجل النشاط)(?: (?:ال)?الزاميه)?`), make: () => ({ do: 'protected' }) },
+  { re: W('(?:لا تبحثي?|لا تدوري?) (?:ب|في |علي )?(?:ال)?(?:انترنت|نت)|(?:استخدمي? )?ملفاتنا(?: فقط| بس)|no internet|(?:use )?our files only'), make: () => ({ do: 'set', key: 'feature.internet_research', value: false, modifier: 'بدون إنترنت' }) },
+  ...FEATURES.flatMap((f) => [
+    { re: W(`${OFF} ${WHO}(?:${f.re})`), make: () => ({ do: 'set', key: f.key, value: !!f.inverted }) },
+    { re: W(`${ON} ${WHO}(?:${f.re})`), make: () => ({ do: 'set', key: f.key, value: !f.inverted }) },
+  ]),
+  { re: W('(?:لا تسوي|لا تشتغلي?|وقفي?|اوقفي?|ما اريد)(?: اي| كل)* (?:ال)?(?:شغل|عمل|اعمال|شي)|stop all work'), make: () => ({ do: 'halt' }) },
+  { re: W(`${ON}(?: كل)? (?:ال)?(?:شغل|عمل|اعمال)|resume work`), make: () => ({ do: 'resume' }) },
+  { re: W('(?:علي )?(?:ال)?تسجيل (?:فقط|بس)|register only'), make: () => ({ do: 'set', key: 'work.default_level', value: 'register_only' }) },
+  { re: W('اقتصادي|economy'), make: () => ({ do: 'set', key: 'quality.mode', value: 'economy', modifier: 'اقتصادي' }) },
+  { re: W('افضل (?:امكانياتك|امكانيات|ما عندك)|(?:ب)?اعلي (?:جوده|شي)|maximum quality|best quality'), make: () => ({ do: 'set', key: 'quality.mode', value: 'maximum', modifier: 'أفضل إمكانياتك' }) },
+  { re: W('متوازن|(?:ال)?وضع (?:ال)?(?:عادي|طبيعي)|balanced'), make: () => ({ do: 'set', key: 'quality.mode', value: 'balanced' }) },
+  { re: W('(?:رجعي? |خلي )?(?:اختيار )?(?:ال)?موديل (?:ال)?تلقايي(?:ا)?|automatic model'), make: () => ({ do: 'set', key: 'model.auto', value: true }) },
+  { re: W('(?:شكد|كم|جم|شنو|how much)(?: did we| have we)? (?:صرفنا|صرفت|صرفتوا|كلفنا|المصروف|مصروف|التكلفه|تكلفه|spent|spend)'), make: () => ({ do: 'spend' }) },
+  { re: W('(?:شنو|شكو|وين|what)(?: are| is)? (?:(?:ال)?مهام|(?:the )?(?:open )?tasks|(?:you )?working on)|شنو دا تسوي'), make: () => ({ do: 'tasks' }) },
+  { re: W('(?:شنو|كم|شكد) (?:ال)?(?:اعدادات|ميزانيه(?: (?:ال)?شهريه)?)|(?:show )?settings'), make: () => ({ do: 'settings' }) },
+];
+
+const roleCommands = (roles) => [...ROLES, ...roles.map((r) => ({ name: r.name, re: fold(r.title).split(' ').map((w) => `(?:ال)?${w.replace(/^ال/, '')}`).join(' ') }))].flatMap((r) => [
+  { re: W(`${OFF} ${WHO}(?:${r.re})`), make: () => ({ do: 'role', name: r.name, value: false }) },
+  { re: W(`${ON} ${WHO}(?:${r.re})`), make: () => ({ do: 'role', name: r.name, value: true }) },
+]);
+
+/** The project a text names: a registered name, or "this project" for the one being discussed. */
+export function findProject(foldedText, projects, focusId) {
+  for (const p of projects) {
+    const n = fold(p.name);
+    if (n.length < 3) continue;
+    const m = foldedText.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:ل|ب|و)?(?:ال)?مشروع )?${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'));
+    if (m) return { project: p, rest: foldedText.replace(m[0], ' ') };
+  }
+  const t = foldedText.match(THIS_PROJECT);
+  return t ? { project: projects.find((p) => p.id === focusId) || null, missing: !focusId, rest: foldedText.replace(t[0], ' ') } : { project: null, rest: foldedText };
+}
+
+function one(clause, ctx) {
+  const f = fold(clause);
+  // choosing the AI model: by id or by a part of it, otherwise the choices are offered ("change the chiller's model" is not this)
+  const model = f.match(/^و?(?:غيري?|بدلي?|خلي|استخدمي?|change|use)(?: the)? (?:(?:ال)?موديل|(?:default )?model)(?: (?:ال)?افتراضي)?(?: مال (?:ال)?ذكاء(?: (?:ال)?اصطناعي)?)?(?: (?:الي|علي|يصير|to))?(?:\s+(.+))?$/u);
+  if (model) {
+    const want = model[1] || '';
+    const hits = want ? ctx.models.filter((m) => want.includes(m.id) || m.id.split(/[^a-z]+/).some((w) => w.length > 3 && w !== 'claude' && want.includes(w))) : [];
+    if (hits.length === 1) return { do: 'model', id: hits[0].id };
+    if (!want || hits.length) return { do: 'models' };
+  }
+  if (/ميزاني|budget/.test(f) && /^(?:و)?(?:خلي|حددي?|غيري?|ارفعي?|نزلي?|set)/.test(f)) {
+    const n = numbers(f);
+    if (n.length === 1) { const p = findProject(f, ctx.projects, ctx.focusId); return { do: 'budget', usd: Number(n[0].value), project: p.project, needsProject: p.missing, dinar: /دينار|iqd/.test(f) }; }
+  }
+  const p = findProject(f, ctx.projects, ctx.focusId);
+  const topic = p.rest.match(THIS_TOPIC);
+  const body = (topic ? p.rest.replace(topic[0], ' ') : p.rest).replace(/\s+/g, ' ').trim();
+  for (const c of [...COMMANDS, ...roleCommands(ctx.roles || [])]) {
+    const m = body.match(c.re);
+    if (!m) continue;
+    const left = body.replace(m[0], ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w && w !== 'و' && !FILLER.has(w) && !(w[0] === 'و' && FILLER.has(w.slice(1))));
+    if (left.length) continue;
+    return { ...c.make(), project: p.project, needsProject: !!p.missing, topic: !!topic };
+  }
+  return null;
+}
+
+/** Splits a message into commands and what is left for the conversation. */
+export function parseControl(text, ctx) {
+  const commands = []; const rest = [];
+  for (const c of clauses(text)) { const cmd = one(c, ctx); if (cmd) commands.push(cmd); else rest.push(c); }
+  // In "…, no internet" the instruction belongs to this request only, unless it names a project.
+  const modifiers = rest.length ? commands.filter((c) => c.modifier && !c.project && !c.needsProject) : [];
+  const once = new Map(commands.filter((c) => !modifiers.includes(c)).map((c) => [JSON.stringify(c), c]));
+  return { commands: [...once.values()], modifiers: modifiers.map((c) => c.modifier), rest };
+}
+
+const TYPES = { 'قرار': 'decision', decision: 'decision', 'معلومه': 'fact', 'حقيقه': 'fact', fact: 'fact', 'ملاحظه': 'note', note: 'note', 'راي': 'opinion', 'اقتراح': 'suggestion', 'درس': 'lesson', 'اجراء': 'procedure' };
+/** "Record a decision: ..." -> { type, body }, the body in the person's own words. */
+export function parseRecord(text) {
+  const m = fold(text).match(/^(?:و)?(?:سجلي?|احفظي?|تذكري?|save|remember|record)(?: (?:لي|هاي|هذا|هذه|هل|this|a|the))*(?: (?:ال)?(قرار|معلومه|ملاحظه|حقيقه|راي|اقتراح|درس|اجراء|decision|note|fact))?(\s*[:：]\s*| (?:انه|ان|that) |\s+)(?=\S)/u);
+  if (!m || (!m[1] && !m[2].trim())) return null;
+  const body = text.slice(m[0].length).trim();
+  return body ? { type: TYPES[m[1]] || 'note', body } : null;
+}
+
+/** "Register project X" -> { name, rest }. name is null when the message does not say it. */
+export function parseRegister(text) {
+  const [first, ...others] = clauses(text);
+  if (!first) return null;
+  const m = fold(first).match(/^(?:و)?(?:سجلي?|ضيفي?|اضيفي?|افتحي?|register)(?: لي| new)?( هذا| هل| this)? ?(ال)?(?:مشروع|project)(?: جديد)?(?: (?:اسمه|باسم|named))?(\s*:)?(?=\s|$)\s*/u);
+  if (!m) return null;
+  let name = first.slice(m[0].length).trim();
+  const next = fold(name).match(/ و(?=(?:جهز|انطي|راجع|ادرس|لخص|سوي|حلل|قارن|دور|ابحث|اكتب|حضر|ذكر|لا )\p{L}*)/u);
+  if (next) { others.unshift(name.slice(next.index + 2).trim()); name = name.slice(0, next.index).trim(); }
+  while (/(?:^|\s)(?:فقط|بس|حاليا|هسه|only)$/.test(fold(name))) name = name.replace(/\s*\S+$/, '');
+  if (name && (m[1] || m[2]) && !m[3]) return null;          // "register this project with ..." is a sentence, not a name
+  return { name: name.replace(/^["«]|["»]$/g, '') || null, rest: others };
+}

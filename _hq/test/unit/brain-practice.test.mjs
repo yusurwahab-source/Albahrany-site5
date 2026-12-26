@@ -6,7 +6,7 @@ import { docx, fakeR2 } from './documents.fixtures.mjs';
 import { handleMessage } from '../../src/lib/brain/index.js';
 import { requestLimits, registerBody, parseLatest } from '../../src/lib/brain/control.js';
 import { setSetting } from '../../src/lib/settings.js';
-import { searchDocuments } from '../../src/lib/documents/index.js';
+import { searchDocuments, recordState } from '../../src/lib/documents/index.js';
 
 function scripted(...steps) {
   const calls = [];
@@ -209,4 +209,25 @@ test('OCR text keeps its warning when a second passage of the file was not scann
   const documents = { searchDocuments: async () => rows };
   assert.match((await say('شنو سعة الجهاز؟', { documents, ...scripted(search, { reply: 'السعة 300 طن.', basis: 'company', sources: ['v'] }) })).reply, /مقروء من صورة/);
   assert.match((await (await setup({ budget: 0 })).say('سعة الجهاز', { documents })).reply, /مقروء من صورة/);
+});
+
+test('with the real library: private then shared, and "sent" only after a person recorded it', async () => {
+  const { db, u, env } = await setup({ budget: 0 });
+  const send = (text, name) => handleMessage(env, u.owner, { channel: 'telegram_private', externalId: '7', externalMessageId: String(Math.random()), text, attachments: name ? [{ r2Key: 'inbox/usr_owner/' + name, name, mime: 'x' }] : [] }, scripted());
+  await send('سجل مشروع مجمع النخيل');
+  for (const [n, d, t] of [['quotation-nakheel R1.docx', '2030-01-05', 1000], ['quotation-nakheel R2.docx', '2030-02-05', 1200]]) await env.HQ_FILES.put('inbox/usr_owner/' + n, docx(['Al Bahrany Group', 'Quotation', 'Date: ' + d, 'Subject: chillers for the project', `Total ${t} USD`]));
+  await send('للشركة', 'quotation-nakheel R1.docx');
+  await send('', 'quotation-nakheel R2.docx');
+  const find = async () => (await searchDocuments(db, u.partner, 'chillers project')).map((r) => r.fileName);
+  assert.deepEqual(await find(), ['quotation-nakheel R1.docx']);
+  assert.match((await send('شارك الملف ويا الشركة')).reply, /صار مشترك/);
+  assert.deepEqual(await find(), ['quotation-nakheel R2.docx'], 'the newer version is now the current one for everybody');
+
+  const ask = () => handleMessage(env, u.partner, { text: 'شنو آخر عرض لمجمع النخيل؟' }, scripted());
+  const before = await ask();
+  assert.match(before.reply, /أحدث ملف: «quotation-nakheel R2\.docx»/); assert.match(before.reply, /مرسلة: ماكو دليل/);
+  const r1 = (await db.prepare("SELECT id FROM document_versions WHERE file_name LIKE '%R1%'").first()).id;
+  await recordState(db, u.owner, r1, { state: 'sent', at: '2030-01-06' });
+  const after = await ask();
+  assert.match(after.reply, /آخر نسخة مرسلة: «quotation-nakheel R1\.docx»/); assert.match(after.reply, /معتمدة: ماكو دليل/);
 });

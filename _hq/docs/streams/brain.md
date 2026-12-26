@@ -12,7 +12,7 @@ message = {
   externalMessageId?,         // channel's own message id: the same id is processed once
   replyTo?,
   text,
-  attachments?: [{ r2Key, name, mime }],
+  attachments?: [{ r2Key, name, mime, kind? }],   // kind 'voice' | 'video_note': kept with the message, never filed as a document
   envelope?: { trust, replyTo?: { text, fromBrain } }   // trust 'external' = forwarded words: stored, never obeyed
 }
 result = {
@@ -53,6 +53,7 @@ Tested = unit tests with scripted model answers; also run once in local `wrangle
 | Conversation loop, evidence checks, fallback without a budget | Tested | `loop.js`, `index.js` |
 | Tools: memory, tasks, reminders, projects, arithmetic, settings, skills, heavy jobs | Tested | `tools.js` |
 | Heavy jobs name library skills (at most 3): only those switched on, and in production approved, are listed and accepted; the person sees them before the yes | Tested with a stand-in for the job runner | `tools.js`, `index.js` |
+| Working rules of D-048 (T-040), see below | Tested with invented files and scripted answers | `control.js`, `offers.js`, `mail.js` |
 | Digital employees started and finished as real events, switched off by name | Tested | `index.js` |
 | Knowledge gaps and contradictions (T-018) | Tested | `gaps.js` |
 | Documents: files sent in chat are filed, searched, latest version with its reason, handed over | Tested with stream A's real library | `documents.js`, `tools.js` |
@@ -67,6 +68,20 @@ Acceptance through `handleMessage`: Tests 1 (invented files), 3, 4, 5, 8 and T15
 
 Confirmation ("نعم / لا") is required for: budgets, any setting the model proposes, every heavy job (its cost limit and skills are shown), and any change once a document, a forwarded message or an outside tool result has been read in that turn. The person's yes runs the stored action itself, not a new model answer.
 
+## Working rules (D-048)
+Held by code, whatever the model writes:
+- "Register only": the words or the file are stored and the turn ends; no model, search, job or message.
+- "The information only": only the four reading tools exist in that request.
+- "Preliminary": the answer starts with a line that says so.
+- A letter or e-mail is a draft and says so. There is no sending tool. One added later must carry `sends: true`: it then waits for the person every time, and is not offered when a draft was asked for. An address that appears nowhere in the conversation is refused. A text that mentions an attachment without a file is pointed out.
+- "The same CC": taken from the quoted message, or from the only CC line in the last 50 messages of the conversation, and the source is named. None or several: the brain asks, then continues the original request.
+- Money figures from documents carry a line with kind, file, project, version, date, page and currency, or say which of these is not written.
+- The word profit is refused for the difference between two offers unless a cited source uses it. Figures under different options of one document are never added. A figure from an annex is added to another document's only when the person asks for the sum.
+- "The latest offer" (rule, no model): newest file, latest draft, last sent and last approved, each apart. A state counts only when the library returns it as proven; otherwise "no recorded proof".
+- A file from a private chat is stored as the sender's own. It becomes shared when the message says it is for the company, or later with "شارك الملف ويا الشركة". Files sent in the Workspace or the group are shared as before.
+
+Asked of the model only (not provable by code): no design or pricing hidden in an "information only" text, no sum of alternatives stated in words, scope compared before a difference is judged.
+
 ## Wiring
 Wired in `index.js` by the planning thread (3524bc1).
 `src/lib/brain/documents.js` already points at stream A's library.
@@ -78,6 +93,9 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - A person who may not approve cannot replace an approved record: the new statement is saved as a draft with a row in `approvals` (`subject_kind = 'memory_record'`). The core approvals endpoint calls `approveMemory`.
 - `model.default` works by choosing that model's tier; with two enabled models in one tier, `pickModel` would need to read the setting.
 - `feature.ocr`, `feature.parallel_agents`, `feature.virtual_computer`, `feature.extra_reviews` are stored; the part that owns each function has to read them.
+- "The same CC" looks in the conversation only, not in stored e-mail files.
+- Alternatives are recognised by the words option or alternative (خيار، بديل) before the figures.
+- Files filed as shared from private chats before this change keep their visibility.
 - Uploads under `inbox/` that are never sent are not cleaned up.
 
 No dependency added.

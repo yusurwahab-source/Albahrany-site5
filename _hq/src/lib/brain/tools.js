@@ -176,7 +176,7 @@ export const TOOLS = {
       const item = v && await documentItem(ctx, v);
       if (!item) return { data: { result: null } };
       const others = async (list) => (await Promise.all((list || []).slice(0, 10).map((r) => documentItem(ctx, r)))).filter(Boolean);
-      const [older, alsoThere, unknown] = await Promise.all([others(v.olderVersions), others(v.otherDocuments), others(v.unclassified)]);
+      const [older, alsoThere, unknown, languages, copies] = await Promise.all([v.olderVersions, v.otherDocuments, v.unclassified, v.otherLanguages, v.archiveCopies].map(others));
       ctx.states = states;
       const proven = Object.values(states).filter(Boolean).map((s) => s.item);
       const told = (s) => (s ? { id: s.item.id, file: s.item.fileName, date: s.date, evidence: s.evidence } : 'not known');
@@ -185,7 +185,9 @@ export const TOOLS = {
       const all = !ctx.group || [v.olderVersions, v.otherDocuments, v.unclassified].flat().filter(Boolean).slice(0, 30).length === older.length + alsoThere.length + unknown.length;
       return { data: { result: { id: item.id, title: item.title, file: item.fileName, date: v.docDate ?? null, why: all ? v.why ?? v.evidence ?? null : null, confidence: v.confidence ?? null, needs_confirmation: !!v.conflict,
         latest_draft: told(states.draft), last_sent: told(states.sent), last_approved: told(states.approved),
-        older_versions: older.map(brief), other_documents: alsoThere.map(brief), kind_not_known: unknown.map(brief) } }, items: [{ ...item, unsure: !!v.conflict }, ...proven.filter((i) => i.id !== item.id), ...older, ...alsoThere, ...unknown] };
+        ...(v.alternatives ? { alternatives: 'this document offers prices to choose from; never add them up' } : {}),
+        ...(v.differences ? { differences: v.differences } : {}), other_languages: languages.map(brief), archive_copies_not_further_deals: copies.map(brief),
+        older_versions: older.map(brief), other_documents: alsoThere.map(brief), kind_not_known: unknown.map(brief) } }, items: [{ ...item, unsure: !!v.conflict }, ...proven.filter((i) => i.id !== item.id), ...older, ...alsoThere, ...unknown, ...languages, ...copies] };
     },
   },
   calculate: {

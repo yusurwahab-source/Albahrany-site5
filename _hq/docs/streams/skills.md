@@ -31,7 +31,11 @@ Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629
 |---|---|---|---|---|---|---|
 
 - **Identity apart from content.** An identity is one JSON file plus its pictures: letterhead, footer, margins, colours, font. Any other entry (client, price, date, signature, stamp) is refused when it is loaded, and so are a draft and a variant that is `only_for` somebody else. `neutral` ships with the skill and holds no company name or picture.
-- **No logo is in the repository.** The company identity is passed to a job as files. Open: where HQ keeps it and how a job picks it up (planning thread; storing it in HQ is an upload and follows the owner's rules).
+- **No logo is in the repository.** The company identity is kept in private HQ storage (table `document_identities`, migration 0403; pictures in R2 under `identities/`) and reaches a job as files, listed in `exec_job_files` like every other file. Code: `src/lib/skills/identities.js`.
+  - `POST /api/identities` `{ identity, pictures: [{ name, base64 }] }` stores a draft, `POST /api/identities/:id/approve` approves it (both owner only), `GET /api/identities` lists. A new version replaces the old one only when approved.
+  - `startJob(..., { skills: ['company_docs'], identity })`: a name, `'neutral'`, or nothing for the usual one (the first approved general identity). An `only_for` variant is sent only when named. Without an approved identity the job gets none and the skill uses `neutral`.
+  - **No real identity is stored yet.** Doing so is an upload and waits for the owner's yes.
+  - Needed from stream B: an optional `"identity"` in `start_heavy_job`, so that a conversation can ask for the neutral version or another letterhead. Until then a conversation always gets the usual one.
 - **Signatures and stamps** are never placed; only empty places are drawn.
 - **Prices** (`scripts/quote.py`, standard library): totals are computed and never stored; a missing price gives no total; "change the price only" returns the new offer and the list of changed figures. A test compares every other field.
 - Checked by eye on rendered pages with invented content: Arabic and English, mixed numbers and units, a table over a page break, the signature block. Rendered with LibreOffice, not opened in Word itself.

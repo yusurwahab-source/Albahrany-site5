@@ -7,6 +7,7 @@ import { requirePermission, visibilityWhere, canUseVisibility } from '../permiss
 import { getSetting } from '../settings.js';
 import { checkBudget } from '../resources.js';
 import { loadSkills, logSkillUse } from '../skills/index.js';
+import { identityFiles } from '../skills/identities.js';
 import { runtimes as builtIn } from './runtimes.js';
 import { normalizeNetwork, safeName, mostPrivate, sha256, MAX_FILES, MAX_FILE_BYTES, VISIBILITY_ORDER } from './limits.js';
 
@@ -27,8 +28,9 @@ const short = (e) => String(e && e.message || e).slice(0, 300);
 
 /**
  * Start a heavy job. input: { goal, files: [{ versionId } | { name, bytes, mime }], budgetUsd, maxMinutes,
- * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], projectId, taskRef, visibility }.
- * Only the files listed here reach the sandbox.
+ * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], identity, projectId, taskRef, visibility }.
+ * Only the files listed here reach the sandbox, and with the company_docs skill the company identity
+ * (identity: its name, 'neutral', or left out for the usual one).
  */
 export async function startJob(env, user, input, { registry = builtIn, now = Date.now() } = {}) {
   const db = env.HQ_DB;
@@ -50,6 +52,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
 
   const skills = await loadSkills(env, input.skills || [], scope);
   const { files, levels } = await resolveFiles(env, user, input.files || []);
+  files.push(...await identityFiles(env, skills.map((s) => s.name), input.identity));
   if (input.visibility && !VISIBILITY_ORDER.includes(input.visibility)) throw bad('unknown visibility');
   const visibility = mostPrivate([input.visibility || 'shared', ...levels]);
   if (!canUseVisibility(runScope, visibility)) throw new HttpError(403, 'forbidden', 'not allowed at this visibility');

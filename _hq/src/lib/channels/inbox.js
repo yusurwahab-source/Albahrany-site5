@@ -64,6 +64,14 @@ async function storeFile(env, tg, user, f, nowMs) {
   return { r2Key: row.r2_key, name: f.name, mime: f.mime, kind: f.kind, bytes: row.bytes, sha256: row.sha256 };
 }
 
+/** The brain lists the files it has just filed; the sender has those already, so they are not sent back. */
+async function notJustSent(db, files, attachments) {
+  if (!files.length || !attachments.length) return files;
+  const own = await db.prepare(`SELECT id FROM document_versions WHERE sha256 IN (${attachments.map(() => '?').join(',')})`).bind(...attachments.map((a) => a.sha256)).all();
+  const ids = new Set((own.results || []).map((r) => r.id));
+  return files.filter((f) => !ids.has(f.versionId));
+}
+
 async function tellAdmins(db, notice, exceptId = null) {
   const admins = await db.prepare("SELECT u.id FROM users u JOIN permissions p ON p.role = u.role AND p.action = 'admin.users' WHERE u.active = 1").all();
   for (const a of admins.results || []) {
@@ -238,7 +246,7 @@ async function processRow(env, deps, row, leaseMs, nowMs) {
     });
     // A duplicate answer is safe to queue: the outbox key lets it out only if it never left before.
     const reply = [notice, replyText(result || {})].filter(Boolean).join('\n\n');
-    await finish('done', say(reply, result?.files || []));
+    await finish('done', say(reply, await notJustSent(db, result?.files || [], attachments)));
     await logEvent(db, { actor: userActor(user), type: 'channel.message', subjectKind: 'conversation', subjectId: result?.conversationId || null, data: { channel: 'telegram', group: !isPrivate, attachments: attachments.length } });
     mail = { user: { id: user.id, name: user.name }, channel: 'telegram', sentAt: row.sent_at, text, reply, attachments };
   } catch (e) {

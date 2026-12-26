@@ -315,6 +315,22 @@ test('when the first part of a reply waits, the next parts wait behind it', asyn
   assert.deepEqual(s.tg.sent().map((x) => x.text[0]), ['أ', 'ب']);
 });
 
+test('a file the sender has just sent is not sent back; other files in the reply are', async () => {
+  const s = await setup({
+    handleMessage: async (env, user, m) => {
+      const db = env.HQ_DB;                                   // the brain files the attachment and names it in its result
+      await db.prepare("INSERT INTO documents (id, title, visibility, created_at) VALUES ('d1', 'voice', 'shared', 'x')").run();
+      await db.prepare("INSERT INTO document_versions (id, document_id, r2_key, file_name, sha256, bytes, created_at) VALUES ('own', 'd1', 'k', ?, ?, 1, 'x')").bind(m.attachments[0].name, m.attachments[0].sha256).run();
+      return { reply: 'حفظت الملف', files: [{ versionId: 'own', name: m.attachments[0].name }, { versionId: 'other', name: 'offer.pdf' }] };
+    },
+    getFile: async () => ({ bytes: new TextEncoder().encode('pdf'), name: 'offer.pdf', mime: 'application/pdf' }),
+  });
+  s.tg.files.V = { body: 'v' };
+  await s.post(msg({ text: undefined, voice: { file_id: 'V', file_unique_id: 'uv', mime_type: 'audio/ogg', duration: 3 } }));
+  assert.deepEqual((await s.rows("SELECT file FROM channel_outbox WHERE kind = 'file'")).map((r) => JSON.parse(r.file).versionId), ['other']);
+  assert.match(s.tg.sent()[0].text, /حفظت الملف/);
+});
+
 test('files in a reply are sent as documents; a failure is explained', async () => {
   const s = await setup({
     handleMessage: async () => ({ reply: 'تفضل', files: [{ versionId: 'v1', name: 'offer.pdf' }, { versionId: 'v2', name: 'gone.pdf' }] }),

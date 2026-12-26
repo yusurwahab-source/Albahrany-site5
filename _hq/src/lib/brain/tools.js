@@ -168,7 +168,7 @@ export const TOOLS = {
     },
   },
   current_document: {
-    documents: 'currentVersion', description: 'Which file of a kind is the latest in a project, and why. When needs_confirmation is true, say that a person must confirm it.', args: '{"kind": "our_quotation"|"supplier_offer"|"draft_contract"|"signed_contract"|"boq"|"spec"|"drawing"|"report", "project"?: string}',
+    documents: 'currentVersion', description: 'Which file of a kind is the latest in a project, and why. When needs_confirmation is true, say that a person must confirm it.', args: '{"kind": "our_quotation"|"supplier_offer"|"price_request"|"draft_contract"|"signed_contract"|"boq"|"spec"|"drawing"|"report", "project"?: string}',
     async run(ctx, a) {
       const v = await ctx.documents.currentVersion(ctx.db, ctx.user, { projectId: await projectNamed(ctx, a.project), kind: a.kind });
       const item = v && await documentItem(ctx, v);

@@ -12,7 +12,7 @@ Interfaces every stream can rely on (all in `_hq/src/lib/`):
 - Bindings: `env.HQ_DB` (D1), `env.HQ_FILES` (R2).
 
 ## A. Documents (T-007, T-009; prepares T-008)
-- Owns: `_hq/src/lib/documents/`, `_hq/src/api/documents.js`, `_hq/test/unit/documents*.test.mjs`, migrations 0100-0199, `docs/streams/documents.md`.
+- Owns: `_hq/src/lib/documents/`, `_hq/src/api/documents.js`, `_hq/test/unit/documents*.test.mjs`, `_hq/scripts/`, migrations 0100-0199, `docs/streams/documents.md`.
 - Builds: store a file in R2 with hash and source path; text extraction for text PDFs, Excel, Word (research a Workers-compatible library first; scans are marked `needs_ocr`); chunking into `document_chunks`; classification of kind (supplier offer, our quotation, draft contract, signed contract, BOQ, spec, drawing, report) with a stated confidence; linking to project, client, supplier, brand entities; duplicate and version grouping by hash, name and dates; the document-control answer "which is the latest of ours and why".
 - Exposes: `ingestFile(env, user, {bytes, fileName, sourcePath, projectHint})`, `searchDocuments(db, user, query, {projectId, kind})` returning chunks with document, version, page; `currentVersion(db, user, {projectId, kind})` with its evidence; `getFile(env, user, versionId)`.
 - Acceptance: synthetic fixtures reproduce the Test 1 situation (supplier offer and two revisions of our quotation for one project) and the right one is named with evidence; unknown project returns nothing.

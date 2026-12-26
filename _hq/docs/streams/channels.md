@@ -34,7 +34,7 @@ Until `handleMessage` is passed, incoming messages are stored and wait.
 
 ## Behaviour
 - **Once:** the key is (chat, message id), not `update_id`, which Telegram may restart at random after a quiet week. A message is stored before Telegram gets its 200.
-- **Order:** one message at a time per chat. An album becomes one brain message.
+- **Order:** one message at a time per chat, oldest first among those that have arrived; one that arrives late waits for the one being handled. An album becomes one brain message.
 - **Retry:** three attempts, then the sender is told. A 4xx refusal from the brain is not retried.
 - **Who:** only active users with a matching `telegram_id`. Bots, channels and anonymous admins are ignored (loop guard). Unknown senders: text not stored, one log entry per sender per hour.
 - **Groups:** silent until an administrator (`admin.users`) writes `/connect` in the group; `/disconnect` stops it. Then it answers only a mention of the bot or a reply to it. Notices and briefs go to private chats only.

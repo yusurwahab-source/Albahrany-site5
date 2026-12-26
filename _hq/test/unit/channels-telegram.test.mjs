@@ -190,11 +190,29 @@ test('an album becomes one brain message with all its files', async () => {
   assert.equal((await s.rows("SELECT * FROM telegram_inbox WHERE status = 'done'")).length, 2);
 });
 
-test('messages of one chat are handled in order, one at a time', async () => {
+/** Posts the updates while the first is still being handled, each stored before the next arrives. */
+async function duringFirst(updates) {
+  let release; const gate = new Promise((r) => { release = r; });
   const order = []; let running = 0, peak = 0;
-  const s = await setup({ handleMessage: async (_e, _u, m) => { peak = Math.max(peak, ++running); await new Promise((r) => setTimeout(r, 10)); running--; order.push(m.text); return { reply: 'ok' }; } });
-  await Promise.all(['1', '2', '3'].map((t) => s.post(msg({ text: t }))));
-  assert.deepEqual(order, ['1', '2', '3']); assert.equal(peak, 1);
+  const s = await setup({ handleMessage: async (_e, _u, m) => { peak = Math.max(peak, ++running); order.push(m.text); await gate; running--; return { reply: 'ok' }; } });
+  const until = async (ready) => { while (!await ready()) await new Promise((r) => setImmediate(r)); };
+  const posts = [];
+  for (const [i, u] of updates.entries()) {
+    posts.push(s.post(u));
+    await until(async () => (await s.row('SELECT COUNT(*) AS n FROM telegram_inbox')).n === i + 1 && order.length > 0);
+  }
+  await Promise.all(posts.slice(1));                        // they leave their message to the run in progress
+  release(); await posts[0];
+  return { order, peak };
+}
+
+test('messages of one chat are handled in order, one at a time', async () => {
+  assert.deepEqual(await duringFirst(['1', '2', '3'].map((text) => msg({ text }))), { order: ['1', '2', '3'], peak: 1 });
+});
+
+test('an older message that arrives late waits for the one being handled', async () => {
+  const [older, newer] = [msg({ text: 'older' }), msg({ text: 'newer' })];
+  assert.deepEqual(await duringFirst([newer, older]), { order: ['newer', 'older'], peak: 1 });
 });
 
 test('a failing brain is retried by the scheduler, then the sender is told', async () => {

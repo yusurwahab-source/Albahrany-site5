@@ -126,7 +126,8 @@ export async function acceptUpdate(env, update, nowMs = Date.now()) {
 }
 
 const DUE = `((i.status = 'received' AND (i.next_attempt_at IS NULL OR i.next_attempt_at <= ?1)) OR (i.status = 'processing' AND i.lease_until <= ?1))
-  AND NOT EXISTS (SELECT 1 FROM telegram_inbox p WHERE p.chat_id = i.chat_id AND p.message_id < i.message_id AND p.status IN ('received','processing'))`;
+  AND NOT EXISTS (SELECT 1 FROM telegram_inbox p WHERE p.chat_id = i.chat_id AND p.message_id <> i.message_id
+    AND ((p.message_id < i.message_id AND p.status IN ('received','processing')) OR (p.status = 'processing' AND p.lease_until > ?1)))`;
 
 /** Takes the next due message (of one chat, or any), so that each chat is handled in order, one at a time. */
 async function claimNext(db, chatId, leaseMs, nowMs) {

@@ -12,6 +12,7 @@ import { handleOverview } from './workspace-overview.js';
 import { handleFiles, applyIndex, readIndex, forgetStmt } from './workspace-files.js';
 import { handleAgenda, agendaMeta } from './workspace-agenda.js';
 import { handleMemory, memoryMeta } from './workspace-memory.js';
+import { handleHq } from './workspace-hq.js';
 import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
@@ -105,6 +106,8 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (overview) return overview;
   const chat = await handleChat(request, env, user, path);
   if (chat) return chat;
+  const hq = await handleHq(request, env, user, path);
+  if (hq) return hq;
   const ai = await handleAi(request, env, user, path);
   if (ai) return ai;
   if ((r = path.match(/^contacts(?:\/(\d+))?$/))) {

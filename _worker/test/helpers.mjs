@@ -28,6 +28,8 @@ export function token({ email = ADMIN, aud = AUD, iss = 'https://' + TEAM, exp =
   return head + '.' + body + '.' + sig;
 }
 export const otherKey = other.privateKey;
+/** The test sign-in keys, for a stand-in of another Worker that verifies the same tokens. */
+export const JWKS = JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] });
 
 /** extraEnv: more NAME=value lines for the worker; scheduled: allow /__scheduled (the daily cron) in tests. */
 export async function startWorker({ port: fixedPort, extraEnv = [], scheduled = false } = {}) {
@@ -41,14 +43,14 @@ export async function startWorker({ port: fixedPort, extraEnv = [], scheduled = 
     'ADMIN_EMAILS=' + ADMIN + ', second@example.com',
     'WORKSPACE_ADMIN_EMAILS=' + ADMIN + ', wsadmin@example.com',
     'HASH_SALT=test-salt',
-    "ACCESS_TEST_JWKS='" + JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] }) + "'",
+    "ACCESS_TEST_JWKS='" + JWKS + "'",
     ...extraEnv,
   ].join('\n') + '\n');
   // Run Wrangler's own script with this Node, so it also works on Windows (no npx shell shim needed).
   execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'albahrany-db', '--local', '--persist-to', join(dir, 'state')], { cwd: ROOT, stdio: 'ignore' });
   const port = fixedPort || 18000 + Math.floor(Math.random() * 1000);
   const proc = spawn(process.execPath, [WRANGLER, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(dir, 'state'), '--env-file', envFile,
-    '--show-interactive-dev-session=false', ...(scheduled ? ['--test-scheduled'] : [])], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
+    '--show-interactive-dev-session=false', '--local', ...(scheduled ? ['--test-scheduled'] : [])], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
   let log = '';
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });

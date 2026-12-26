@@ -52,6 +52,7 @@ Tested = unit tests with scripted model answers; also run once in local `wrangle
 | Commands by rule, no model call (T-011/D-026) | Tested | `control.js` |
 | Conversation loop, evidence checks, fallback without a budget | Tested | `loop.js`, `index.js` |
 | Tools: memory, tasks, reminders, projects, arithmetic, settings, skills, heavy jobs | Tested | `tools.js` |
+| Heavy jobs name library skills (at most 3): only those switched on, and in production approved, are listed and accepted; the person sees them before the yes | Tested with a stand-in for the job runner | `tools.js`, `index.js` |
 | Digital employees started and finished as real events, switched off by name | Tested | `index.js` |
 | Knowledge gaps and contradictions (T-018) | Tested | `gaps.js` |
 | Documents: files sent in chat are filed, searched, latest version with its reason, handed over | Tested with stream A's real library | `documents.js`, `tools.js` |
@@ -64,7 +65,7 @@ Acceptance through `handleMessage`: Tests 1 (invented files), 3, 4, 5, 8 and T15
 3. Then the model, in a JSON protocol that needs nothing from the provider (D-029). Code decides what is shown: a company statement needs a source read in that turn, a figure must appear in what was read, said or computed, "done" needs something done. One correction, then "I have no documented information".
 4. With no budget, key or allowed provider the records still answer, word for word.
 
-Confirmation ("نعم / لا") is required for: budgets, any setting the model proposes, every heavy job (its cost limit is shown), and any change once a document, a forwarded message or an outside tool result has been read in that turn. The person's yes runs the stored action itself, not a new model answer.
+Confirmation ("نعم / لا") is required for: budgets, any setting the model proposes, every heavy job (its cost limit and skills are shown), and any change once a document, a forwarded message or an outside tool result has been read in that turn. The person's yes runs the stored action itself, not a new model answer.
 
 ## Wiring
 Wired in `index.js` by the planning thread (3524bc1).

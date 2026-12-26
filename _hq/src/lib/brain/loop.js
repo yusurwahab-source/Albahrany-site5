@@ -15,7 +15,7 @@ const LIMITS = { lightweight: 5, standard: 12, advanced: 40 };
 
 function systemPrompt(ctx, plan, tools, role) {
   const project = ctx.projects.find((p) => p.id === ctx.conv.project_id);
-  const list = Object.entries(tools).map(([n, t]) => `- ${n} ${t.args || '{}'}: ${t.description}`).join('\n');
+  const list = Object.entries(tools).map(([n, t]) => `- ${n} ${t.args || '{}'}: ${typeof t.description === 'function' ? t.description(ctx) : t.description}`).join('\n');
   return `You are the brain of Al Bahrany Group, a building-services company in Iraq: one assistant for the whole company. Answer in natural, short Iraqi Arabic, or in the language the user writes. The user should never need technical knowledge: do not mention tools, models or ids in the reply text.
 
 Reply with exactly one JSON object and nothing else, one of:

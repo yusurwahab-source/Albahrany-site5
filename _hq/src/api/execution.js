@@ -1,7 +1,13 @@
 // HTTP routes of the heavy lane. Thin: every rule is in lib/exec/. Wired by the planning thread as
 // streamRoutes.push(...routes()).
-import { json } from '../lib/util.js';
+import { json, HttpError } from '../lib/util.js';
 import { startJob, jobStatus, listJobs, cancelJob, getArtifact } from '../lib/exec/index.js';
+import { saveIdentity, approveIdentity, listIdentities } from '../lib/skills/identities.js';
+
+function fromBase64(text) {
+  try { return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); }
+  catch { throw new HttpError(400, 'bad_request', 'a picture is not valid base64'); }
+}
 
 export const routes = (registry) => {
   const opts = registry ? { registry } : {};
@@ -10,8 +16,8 @@ export const routes = (registry) => {
       const b = await request.json().catch(() => null) || {};
       // over HTTP a file is always a stored document version, so its permissions are checked
       const files = Array.isArray(b.files) ? b.files.map((f) => ({ versionId: f && f.versionId })) : [];
-      const { goal, budgetUsd, maxMinutes, network, tier, skills, projectId, taskRef, visibility } = b;
-      return json(await startJob(env, user, { goal, budgetUsd, maxMinutes, network, tier, skills, projectId, taskRef, visibility, files }, opts), 201);
+      const { goal, budgetUsd, maxMinutes, network, tier, skills, identity, projectId, taskRef, visibility } = b;
+      return json(await startJob(env, user, { goal, budgetUsd, maxMinutes, network, tier, skills, identity, projectId, taskRef, visibility, files }, opts), 201);
     } },
     { method: 'GET', pattern: /^\/api\/jobs$/, async handler(request, env, user) {
       return json({ results: await listJobs(env, user, { activeOnly: new URL(request.url).searchParams.get('active') === '1' }) });
@@ -26,5 +32,13 @@ export const routes = (registry) => {
     } },
     { method: 'GET', pattern: /^\/api\/jobs\/(\w+)$/, handler: async (request, env, user, m) => json(await jobStatus(env, user, m[1], opts)) },
     { method: 'POST', pattern: /^\/api\/jobs\/(\w+)\/cancel$/, handler: async (request, env, user, m) => json(await cancelJob(env, user, m[1], opts)) },
+    // the company's letterheads: { identity: {...}, pictures: [{ name, base64 }] }
+    { method: 'GET', pattern: /^\/api\/identities$/, handler: async (request, env, user) => json({ results: await listIdentities(env, user) }) },
+    { method: 'POST', pattern: /^\/api\/identities$/, async handler(request, env, user) {
+      const b = await request.json().catch(() => null) || {};
+      const pictures = Array.isArray(b.pictures) ? b.pictures.map((p) => ({ name: p && p.name, bytes: fromBase64(p && p.base64) })) : [];
+      return json(await saveIdentity(env, user, b.identity, pictures), 201);
+    } },
+    { method: 'POST', pattern: /^\/api\/identities\/(\w+)\/approve$/, handler: async (request, env, user, m) => json(await approveIdentity(env, user, m[1])) },
   ];
 };

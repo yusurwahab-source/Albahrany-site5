@@ -1,4 +1,5 @@
 // Builders for small synthetic files. Every name, price and project here is invented.
+import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -66,7 +67,13 @@ export function fakeR2() {
   return {
     store,
     puts: 0,
-    async put(key, bytes, opts) { this.puts++; store.set(key, { bytes: new Uint8Array(bytes), opts }); },
+    async put(key, body, opts) {
+      const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+      // The real binding refuses a body that does not match the stated checksum.
+      if (opts?.sha256 && createHash('sha256').update(bytes).digest('hex') !== opts.sha256) throw new Error('put: The SHA-256 checksum you specified did not match what we received. (10037)');
+      this.puts++; store.set(key, { bytes, opts });
+      return { key, size: bytes.length };
+    },
     async head(key) { return store.has(key) ? { key } : null; },
     async get(key) { const o = store.get(key); return o ? { body: o.bytes, async arrayBuffer() { return o.bytes.slice().buffer; } } : null; },
   };

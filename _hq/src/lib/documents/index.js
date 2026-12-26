@@ -3,14 +3,15 @@
 import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { requirePermission, visibilityWhere, canUseVisibility } from '../permissions.js';
-import { extractText, mimeOf } from './extract.js';
+import { extractText, mimeOf, unreadable, PARTLY_UNREADABLE } from './extract.js';
 import { baseName, chunkUnits, findDate, findRevision, groupKey, indexText, searchTerms } from './text.js';
 import { classify, KINDS } from './classify.js';
-import { createProject as newProject, entitiesIn, findProject } from './entities.js';
+import { createProject as newProject, entitiesIn, findProject, registerEntity } from './entities.js';
 import { newestFirst, judge, explain, compareDocuments } from './versions.js';
 
-export { KINDS };
+export { KINDS, registerEntity };
 export const MAX_BYTES = 30 * 1024 * 1024;        // a Worker has 128 MB of memory for the file and its text
+export const MAX_STORED = 95 * 1024 * 1024;       // Cloudflare refuses request bodies over 100 MB; these are stored without being read
 const ROWS_PER_INSERT = 200;
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -29,6 +30,7 @@ const nameRow = (versionId, fileName, projectName) => [indexText(baseName(fileNa
 
 /**
  * Stores a file once, reads it and files it. Input: bytes, fileName, sourcePath, projectHint (id or name),
+ * A file over MAX_BYTES comes as stream, size and sha256 instead of bytes: storage checks the checksum, and the text is not read.
  * createProject (register an unknown projectHint), visibility, modifiedAt (the file's own time, ISO).
  */
 export async function ingestFile(env, user, input) {
@@ -40,19 +42,23 @@ export async function ingestFile(env, user, input) {
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes || 0);
   const fileName = String(input.fileName || '').split(/[\\/]/).pop().trim();
   if (!fileName) throw new HttpError(400, 'bad_request', 'fileName is required');
-  if (!bytes.length) throw new HttpError(400, 'bad_request', 'the file is empty');
+  const large = input.stream ? { size: Number(input.size), sha: String(input.sha256 || '').toLowerCase() } : null;
+  if (large && !/^[0-9a-f]{64}$/.test(large.sha)) throw new HttpError(413, 'too_large', 'a file larger than ' + MAX_BYTES / 1048576 + ' MB needs its sha256');
+  if (large && !(large.size > 0 && large.size <= MAX_STORED)) throw new HttpError(413, 'too_large', 'the file is larger than ' + MAX_STORED / 1048576 + ' MB');
+  if (!large && !bytes.length) throw new HttpError(400, 'bad_request', 'the file is empty');
   if (bytes.length > MAX_BYTES) throw new HttpError(413, 'too_large', 'the file is larger than ' + MAX_BYTES / 1048576 + ' MB');
   const sourcePath = input.sourcePath || null;
   const modified = input.modifiedAt ? new Date(input.modifiedAt) : null;
   if (modified && Number.isNaN(modified.getTime())) throw new HttpError(400, 'bad_request', 'modifiedAt is not a date');
 
-  const sha = hex(await crypto.subtle.digest('SHA-256', bytes));
+  const sha = large ? large.sha : hex(await crypto.subtle.digest('SHA-256', bytes));
   let project = input.projectHint ? await findProject(db, input.projectHint, { exact: !!input.createProject }) : null;
   if (!project && input.projectHint && input.createProject) project = await newProject(db, user, input.projectHint);
   if (!project && !input.projectHint) project = await findProject(db, sourcePath) || await findProjectNamed(db, baseName(fileName));
 
   const at = nowIso();
-  const addSource = (versionId) => db.prepare('INSERT INTO document_sources (id, version_id, file_name, source_path, added_by, created_at) VALUES (?,?,?,?,?,?)')
+  const addSource = (versionId) => db.prepare(`INSERT INTO document_sources (id, version_id, file_name, source_path, added_by, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE NOT EXISTS (SELECT 1 FROM document_sources WHERE version_id = ?2 AND file_name = ?3 AND source_path IS ?4)`)
     .bind(newId('src'), versionId, fileName, sourcePath, user.id, at);
 
   // The same bytes again: remember the new place, index nothing twice. Only documents this user can see are compared.
@@ -68,7 +74,7 @@ export async function ingestFile(env, user, input) {
     return { ...await describeVersion(db, twin.id), duplicate: true, unresolvedProject: unresolved(input, project) };
   }
 
-  const text = await extractText(bytes, fileName);
+  const text = large ? { status: 'unsupported', note: 'larger than ' + MAX_BYTES / 1048576 + ' MB: stored, its text is not read', units: [] } : await extractText(bytes, fileName);
   const full = text.units.map((u) => u.text).join('\n');
   const head = full.slice(0, 20000);
   if (!project && !input.projectHint) project = await findProjectNamed(db, head);
@@ -83,9 +89,7 @@ export async function ingestFile(env, user, input) {
   const written = findDate(full);
   const docDate = written || findDate(baseName(fileName));
   const group = groupKey(fileName, project?.name);
-  const suppliers = links.filter((l) => l.kind === 'supplier').map((l) => l.entityId).sort().join('+');
-  // "offer.pdf" from two suppliers must not look like two versions of one offer.
-  const key = kind === 'supplier_offer' ? (group.generic && !suppliers ? null : suppliers + '|' + group.key) : group.key;
+  const key = versionKey(kind, group, links.filter((l) => l.kind === 'supplier').map((l) => l.entityId));
 
   const siblings = project && key && !['unknown', 'other'].includes(kind)
     ? (await db.prepare(`SELECT v.* FROM document_versions v JOIN documents d ON d.id = v.document_id
@@ -95,11 +99,16 @@ export async function ingestFile(env, user, input) {
   const documentId = siblings[0]?.document_id || newId('doc');
   const row = {
     id: newId('ver'), document_id: documentId, r2_key: `documents/${sha.slice(0, 2)}/${sha}`, file_name: fileName, source_path: sourcePath, sha256: sha,
-    bytes: bytes.length, mime: mimeOf(fileName), doc_date: docDate, date_source: written ? 'document' : docDate ? 'file_name' : null,
+    bytes: large ? large.size : bytes.length, mime: mimeOf(fileName), doc_date: docDate, date_source: written ? 'document' : docDate ? 'file_name' : null,
     version_label: revision?.label ?? null, revision: revision?.rank ?? null, modified_at: modified ? modified.toISOString() : null,
     text_status: text.status, text_note: text.note ?? null, pages: text.pages ?? null, added_by: user.id, created_at: at,
   };
-  if (!await env.HQ_FILES.head(row.r2_key)) await env.HQ_FILES.put(row.r2_key, bytes, { httpMetadata: { contentType: row.mime } });
+  if (large) {
+    // Always sent to storage, even if the key exists: a checksum alone must never open a file the sender does not have.
+    const stored = await env.HQ_FILES.put(row.r2_key, input.stream, { sha256: sha, httpMetadata: { contentType: row.mime } })
+      .catch((e) => { throw /checksum|10037/i.test(String(e?.message)) ? new HttpError(400, 'bad_request', 'the file does not match its sha256') : e; });
+    row.bytes = stored.size;
+  } else if (!await env.HQ_FILES.head(row.r2_key)) await env.HQ_FILES.put(row.r2_key, bytes, { httpMetadata: { contentType: row.mime } });
 
   const chunks = chunkUnits(text.units).map((c, seq) => ({ id: newId('chk'), seq, ...c }));
   const current = newestFirst([...siblings, row])[0];
@@ -116,6 +125,11 @@ export async function ingestFile(env, user, input) {
   ]);
   await logEvent(db, { actor: userActor(user), type: 'document.ingested', subjectKind: 'document', subjectId: documentId, data: { versionId: row.id, kind, confidence, textStatus: text.status, visibility } });
   return { ...await describeVersion(db, row.id), duplicate: false, unresolvedProject: unresolved(input, project) };
+}
+/** "offer.pdf" from two suppliers must not look like two versions of one offer. */
+function versionKey(kind, group, supplierIds) {
+  const suppliers = [...supplierIds].sort().join('+');
+  return kind === 'supplier_offer' ? (group.generic && !suppliers ? null : suppliers + '|' + group.key) : group.key;
 }
 const unresolved = (input, project) => (input.projectHint && !project ? String(input.projectHint) : null);
 
@@ -226,8 +240,8 @@ export async function listDocuments(db, user, { projectId = null, project = null
     .bind(...args, Math.min(Math.max(limit, 1), 200), Math.max(offset, 0)).all()).results.map(shape);
 }
 
-/** The original file: {bytes, name, mime} plus what is known about it. */
-export async function getFile(env, user, versionId) {
+/** The original file as storage holds it: {object, name, mime} plus what is known about it. */
+export async function openFile(env, user, versionId) {
   const db = env.HQ_DB;
   const scope = await requirePermission(db, user, 'document.read');
   const v = visibilityWhere(scope, user, 'd');
@@ -236,7 +250,55 @@ export async function getFile(env, user, versionId) {
   const obj = await env.HQ_FILES.get(r.r2_key);
   if (!obj) throw new HttpError(404, 'not_found', 'the stored file is missing');
   await logEvent(db, { actor: userActor(user), type: 'document.opened', subjectKind: 'document', subjectId: r.document_id, data: { versionId: r.id } });
-  return { ...shape(r), name: r.file_name, mime: r.mime, bytes: new Uint8Array(await obj.arrayBuffer()) };
+  return { ...shape(r), name: r.file_name, mime: r.mime, object: obj };
+}
+/** The same with the bytes in memory, for files up to MAX_BYTES. */
+export async function getFile(env, user, versionId) {
+  const { object, ...f } = await openFile(env, user, versionId);
+  if (f.size > MAX_BYTES) throw new HttpError(413, 'too_large', 'the file is too large to send this way');
+  return { ...f, bytes: new Uint8Array(await object.arrayBuffer()) };
+}
+
+/**
+ * Judges stored documents again after the rules improved, from the text already stored. What a person confirmed is
+ * left alone. Works in pages: call again with after = next until next is null.
+ */
+export async function reclassifyDocuments(db, user, { after = '', limit = 40 } = {}) {
+  const scope = await requirePermission(db, user, 'document.write');
+  const v = visibilityWhere(scope, user, 'd');
+  const size = Math.min(Math.max(Number(limit) || 40, 1), 100);
+  const docs = (await db.prepare(`SELECT d.*, v.file_name, v.source_path, v.text_status, v.text_note, e.name AS project_name FROM documents d
+      JOIN document_versions v ON v.id = d.current_version_id LEFT JOIN entities e ON e.id = d.project_id
+      WHERE d.id > ? AND d.kind_confidence <> 'verified' AND ${v.sql} ORDER BY d.id LIMIT ?`).bind(String(after || ''), ...v.args, size).all()).results;
+  const byVersion = new Map();
+  const chunks = await db.prepare('SELECT version_id, text FROM document_chunks WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY version_id, seq')
+    .bind(JSON.stringify(docs.map((d) => d.current_version_id))).all();
+  for (const c of chunks.results) byVersion.set(c.version_id, [...(byVersion.get(c.version_id) || []), c.text]);
+  const suppliers = (await db.prepare(`SELECT l.document_id, l.entity_id FROM document_links l JOIN entities e ON e.id = l.entity_id
+      WHERE e.kind = 'supplier' AND l.document_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(docs.map((d) => d.id))).all()).results;
+
+  const batch = [];
+  const changed = [];
+  for (const d of docs) {
+    const text = (byVersion.get(d.current_version_id) || []).join('\n');
+    if (d.text_status === 'extracted' && unreadable(text) > 0.01) {
+      batch.push(db.prepare("UPDATE document_versions SET text_status = 'needs_ocr', text_note = ? WHERE id = ?")
+        .bind([PARTLY_UNREADABLE, d.text_note].filter(Boolean).join('; '), d.current_version_id));
+    }
+    const now = classify({ fileName: d.file_name, text, sourcePath: d.source_path || '' });
+    const evidence = JSON.stringify(now.evidence);
+    if (now.kind === d.kind && now.confidence === d.kind_confidence && evidence === d.kind_evidence) continue;
+    const key = versionKey(now.kind, groupKey(d.file_name, d.project_name), suppliers.filter((s) => s.document_id === d.id).map((s) => s.entity_id));
+    batch.push(db.prepare("UPDATE documents SET kind = ?, kind_confidence = ?, kind_evidence = ?, group_key = ? WHERE id = ? AND kind_confidence <> 'verified'")
+      .bind(now.kind, now.confidence, evidence, key, d.id));
+    if (now.kind !== d.kind) changed.push({ documentId: d.id, fileName: d.file_name, from: d.kind, to: now.kind, confidence: now.confidence });
+  }
+  if (batch.length) await db.batch(batch);
+  if (changed.length) {
+    await logEvent(db, { actor: userActor(user), type: 'document.reclassified', subjectKind: 'document', subjectId: changed[0].documentId,
+      data: { changed: changed.map(({ documentId, from, to }) => ({ documentId, from, to })) } });
+  }
+  return { checked: docs.length, changed, next: docs.length === size ? docs[docs.length - 1].id : null };
 }
 
 /** A person's word on what a document is or which project it belongs to; it outranks every rule. */

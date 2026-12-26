@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
 import { pdf, docx, xlsx, fakeR2 } from './documents.fixtures.mjs';
-import { ingestFile, searchDocuments, currentVersion, getFile, listDocuments, correctDocument } from '../../src/lib/documents/index.js';
+import { ingestFile, searchDocuments, currentVersion, getFile, listDocuments, correctDocument, reclassifyDocuments, MAX_BYTES } from '../../src/lib/documents/index.js';
 import { routes } from '../../src/api/documents.js';
 
 const P = 'Blue Valley Cold Store';
@@ -202,4 +202,54 @@ test('HTTP routes: upload, search, current, file', async () => {
   assert.equal((await (await call('POST', '/api/documents/' + documentId, JSON.stringify({ kind: 'boq' }))).json()).kind, 'boq');
   await assert.rejects(() => call('POST', '/api/documents?name=x.pdf', new Uint8Array(0)), /empty/);
   assert.ok(list.every((r) => !r.public));
+});
+
+const sha = async (b) => Buffer.from(await crypto.subtle.digest('SHA-256', b)).toString('hex');
+const call = async (env, user, method, path, body, headers = {}) => {
+  const request = new Request('https://hq.test' + path, { method, body, headers, duplex: 'half' });
+  for (const r of routes()) { const m = r.method === method && new URL(request.url).pathname.match(r.pattern); if (m) return r.handler(request, env, user, m); }
+};
+
+test('a file too large to read is stored as a stream, checked, found by name and returned whole', async () => {
+  const { env, u, r2, db } = await setup();
+  const big = new Uint8Array(MAX_BYTES + 5).fill(7); const sum = await sha(big);
+  const size = { 'Content-Length': String(big.length) };
+  const to = (q) => '/api/documents?name=plans.zip&project=' + encodeURIComponent(P) + '&createProject=1' + q;
+  await assert.rejects(() => call(env, u.owner, 'POST', to(''), big, size), (e) => e.status === 413 && /sha256/.test(e.message));
+  await assert.rejects(() => call(env, u.owner, 'POST', to('&sha256=' + 'a'.repeat(64)), big, size), (e) => e.status === 400);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM documents').first()).n, 0); assert.equal(r2.store.size, 0);
+  const doc = await (await call(env, u.owner, 'POST', to('&sha256=' + sum), big, size)).json();
+  assert.equal(doc.textStatus, 'unsupported'); assert.match(doc.textNote, /30 MB/); assert.equal(doc.size, big.length);
+  assert.equal((await searchDocuments(db, u.owner, 'plans blue valley'))[0].versionId, doc.versionId);
+  const back = await call(env, u.owner, 'GET', `/api/documents/versions/${doc.versionId}/file`);
+  assert.equal(await sha(await back.arrayBuffer()), sum);
+  await assert.rejects(() => getFile(env, u.owner, doc.versionId), (e) => e.status === 413);
+  assert.equal((await (await call(env, u.owner, 'POST', to('&sha256=' + sum), big, size)).json()).duplicate, true);
+});
+
+test('naming the checksum of a hidden file does not open it', async () => {
+  const { env, u } = await setup();
+  const big = new Uint8Array(MAX_BYTES + 5).fill(9);
+  const sum = await sha(big);
+  await ingestFile(env, u.owner, { stream: new Response(big).body, size: big.length, sha256: sum, fileName: 'mine.zip', visibility: 'private' });
+  await assert.rejects(() => ingestFile(env, u.partner, { stream: new Response(new Uint8Array(MAX_BYTES + 5)).body, size: big.length, sha256: sum, fileName: 'x.zip' }), (e) => e.status === 400);
+});
+
+test('stored documents are judged again by better rules; what a person confirmed stays', async () => {
+  const { env, u, db } = await setup();
+  const rfq = pdf([['Al Bahrany Group', 'Request for quotation', 'One cooling tower']]);
+  const add = (bytes, fileName) => ingestFile(env, u.owner, { bytes, fileName, projectHint: P, createProject: true });
+  const a = await add(rfq, 'tower.pdf'); const b = await add(ours(1, '05/12/2026', 1), 'Quotation Q-77 Rev 1.pdf'); const c = await add(supplierOffer(), 'offer.pdf');
+  await db.prepare("UPDATE documents SET kind = 'our_quotation' WHERE id = ?").bind(a.documentId).run();       // as the first rules had it
+  await correctDocument(db, u.owner, c.documentId, { kind: 'other' });
+  const first = await reclassifyDocuments(db, u.owner, { limit: 1 });
+  assert.equal(first.checked, 1); assert.ok(first.next);
+  const rest = await reclassifyDocuments(db, u.owner, { after: first.next });
+  const changed = [...first.changed, ...rest.changed];
+  assert.deepEqual(changed.map((x) => [x.documentId, x.from, x.to]), [[a.documentId, 'our_quotation', 'price_request']]);
+  assert.equal(rest.next, null); assert.equal(first.checked + rest.checked, 2);
+  const kind = async (d) => (await db.prepare('SELECT kind FROM documents WHERE id = ?').bind(d.documentId).first()).kind;
+  assert.equal(await kind(b), 'our_quotation'); assert.equal(await kind(c), 'other');
+  assert.equal((await events(db, 'document.reclassified')).length, 1);
+  assert.equal((await (await call(env, u.owner, 'POST', '/api/documents/reclassify', '{}')).json()).changed.length, 0);
 });

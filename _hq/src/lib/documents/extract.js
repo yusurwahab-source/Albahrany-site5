@@ -110,6 +110,13 @@ function readPlain(bytes) {
 
 const starts = (b, sig) => sig.every((x, i) => b[i] === x);
 
+/** Some PDFs give codes instead of letters (their fonts have no letter table). */
+export function unreadable(text) {
+  const broken = (text.match(/[\uE000-\uF8FF\uFFFD\u0001-\u0008\u000B-\u001F]/g) || []).length;
+  return broken / Math.max(visible(text), 1);
+}
+export const PARTLY_UNREADABLE = 'some letters cannot be read; only part of the text is right';
+
 export async function extractText(bytes, fileName) {
   const ext = extOf(fileName);
   const none = (status, note) => ({ status, note, pages: null, units: [] });
@@ -127,8 +134,8 @@ export async function extractText(bytes, fileName) {
   }
   for (const u of r.units) u.text = u.text.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const all = r.units.map((u) => u.text).join('');
-  const broken = (all.match(/[\uE000-\uF8FF\uFFFD\u0001-\u0008]/g) || []).length;
-  if (broken > 0.3 * visible(all) && broken) return { ...none('needs_ocr', 'the fonts in the file do not map to letters'), pages: r.pages };
+  const broken = unreadable(all);
+  if (broken > 0.3) return { ...none('needs_ocr', 'the fonts in the file do not map to letters'), pages: r.pages };
   const empty = r.paged ? r.units.filter((u) => visible(u.text) < MIN_PAGE).map((u) => u.page) : [];
   if (r.paged ? empty.length === r.units.length : !visible(all)) {
     return { ...none(r.paged || r.hasImages ? 'needs_ocr' : 'extracted', r.paged || r.hasImages ? 'scan' : 'the file is empty'), pages: r.pages };
@@ -143,5 +150,6 @@ export async function extractText(bytes, fileName) {
     left -= u.text.length;
   }
   if (left < 0) notes.push('very long file: only the first ' + MAX_TEXT + ' characters are indexed');
-  return { status: 'extracted', pages: r.pages, units, note: notes.join('; ') || null };
+  if (broken > 0.01) notes.unshift(PARTLY_UNREADABLE);
+  return { status: broken > 0.01 ? 'needs_ocr' : 'extracted', pages: r.pages, units, note: notes.join('; ') || null };
 }

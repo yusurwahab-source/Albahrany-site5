@@ -1,0 +1,173 @@
+// Browser test (Playwright + Chromium) of the company brain inside the workspace, on a phone and a
+// desktop: conversation, attachments, dictation, a lost answer, approvals, settings, and people without
+// access. The brain's own code stands behind it with a scripted conversation (hq-stand-in.mjs).
+// Screenshots go to .webdev-studio/v2/e2e/ (git-ignored).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { startWorker, token, ADMIN, STAFF, WS_AUD } from '../helpers.mjs';
+import { startHq } from '../hq-stand-in.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const SHOTS = '.webdev-studio/v2/e2e/';
+const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 860 };
+let w, hq, stt, browser;
+
+async function open(viewport, email = ADMIN) {
+  const ctx = await browser.newContext({
+    viewport, deviceScaleFactor: 2, isMobile: viewport.width < 768, hasTouch: viewport.width < 768, locale: 'ar-IQ', timezoneId: 'Asia/Baghdad', permissions: ['microphone'],
+    extraHTTPHeaders: { 'Cf-Access-Jwt-Assertion': token({ email, aud: WS_AUD }) },
+  });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  return page;
+}
+const go = async (page, hash) => { await page.goto(w.base + '/workspace/#' + hash); await page.waitForLoadState('networkidle'); };
+const shot = (page, name) => page.screenshot({ path: SHOTS + 'hq-' + name + '.png' });
+const say = async (page, text) => { await page.getByLabel('رسالتك').fill(text); await page.getByRole('button', { name: 'إرسال', exact: true }).click(); };
+const noOverflow = async (page) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+
+before(async () => {
+  mkdirSync(SHOTS, { recursive: true });
+  hq = await startHq({ owner: ADMIN, staff: STAFF });
+  stt = createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ text: 'شنو المهام المفتوحة', transcription_info: { language: 'ar', language_probability: 0.95 } })); }); });
+  await new Promise((r) => stt.listen(0, '127.0.0.1', r));
+  w = await startWorker({ extraEnv: ['HQ_TEST_URL=' + hq.url, 'STT_TEST_URL=http://127.0.0.1:' + stt.address().port] });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+});
+after(async () => { if (browser) await browser.close(); if (w) w.stop(); if (hq) hq.close(); if (stt) stt.close(); });
+
+test('phone: from Home to a conversation, answered by a tap; it is still there after a reload', async () => {
+  const page = await open(PHONE);
+  await go(page, '/');
+  assert.ok(await page.locator('#navBrain').isVisible());
+  assert.ok(!(await page.locator('#navMaha').isVisible()), 'ست مها moves to «المزيد»');
+  await page.getByText('طلب واحد بانتظار موافقتك').waitFor();
+  await shot(page, 'phone-home');
+  await page.locator('a.ai-entry').click();
+  await page.getByText('كيف أساعدك').waitFor();
+  await noOverflow(page);
+  await shot(page, 'phone-welcome');
+  await say(page, 'سجل مشروع برج تجريبي');
+  await page.getByRole('button', { name: 'نعم' }).click();
+  await page.getByText('فهمت طلبك: نعم').waitFor();
+  assert.equal(await page.locator('.hq-ask').count(), 0, 'an answered question offers no buttons');
+  assert.equal(hq.state.chats[1].conversationId, hq.state.chats[1].conversationId && (await page.evaluate(() => localStorage.getItem('ab-hq-conv'))));
+  await page.reload();
+  await page.getByText('فهمت طلبك: نعم').waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
+test('desktop: a file with the message; sources and output shown; markup in an answer stays text', async () => {
+  const page = await open(DESK);
+  await go(page, '/brain');
+  await page.getByRole('button', { name: 'محادثة جديدة' }).click();
+  await page.locator('.composer input[type=file]').setInputFiles({ name: 'مخطط الطابق.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+  await page.locator('.hq-tray li', { hasText: 'مخطط الطابق.png' }).waitFor();
+  await say(page, 'اعطني ملخص عن المشروع');
+  await page.getByText('المشروع في مرحلة التسعير').waitFor();
+  assert.equal(hq.state.chats.at(-1).attachments[0].name, 'مخطط الطابق.png');
+  assert.equal(await page.evaluate(() => window.__xss), undefined);
+  assert.equal(await page.locator('.hq-msg img').count(), 0);
+  await page.getByText('المصادر (').click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.hq-files a').click()]);
+  assert.match(dl.url(), /hq\/files\/ver_1$/); // its Arabic name is checked in the integration test (headless Chromium under a C locale drops it)
+  await shot(page, 'desktop-chat');
+  await page.getByRole('button', { name: 'المحادثات السابقة' }).click();
+  await page.locator('dialog .list button', { hasText: 'سجل مشروع برج' }).click();
+  await page.getByText('فهمت طلبك: نعم').waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
+test('an answer lost on the way: sending again does not run the request twice', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain');
+  const n = hq.state.chats.length;
+  hq.state.fail = 'lost';
+  await say(page, 'أضف مهمة');
+  await page.getByRole('button', { name: 'إعادة الإرسال' }).click();
+  await page.getByText('فهمت طلبك: أضف مهمة').waitFor();
+  assert.equal(hq.state.chats.length, n + 1);
+  assert.equal(await page.locator('.msg.mine').count(), 1);
+});
+
+test('leaving while it works: the answer is there on return', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain');
+  hq.state.delay = 1500;
+  await say(page, 'سؤال طويل');
+  await page.getByText('يعمل على طلبك').waitFor();
+  await page.getByRole('link', { name: 'الأعمال' }).click();
+  await page.getByText('بانتظار موافقتك').waitFor();
+  await page.getByText('وصل رد عقل البحراني').waitFor();
+  hq.state.delay = 0;
+  await page.getByRole('link', { name: 'المحادثة' }).click();
+  await page.getByText('فهمت طلبك: سؤال طويل').waitFor();
+});
+
+test('phone: a recording becomes text to check, and is not sent by itself', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain');
+  const n = hq.state.chats.length;
+  await page.getByRole('button', { name: 'تسجيل رسالة صوتية' }).click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'إرسال الرسالة الصوتية' }).click();
+  await page.getByText('راجع النص ثم أرسله').waitFor();
+  assert.equal(await page.getByLabel('رسالتك').inputValue(), 'شنو المهام المفتوحة');
+  assert.equal(hq.state.chats.length, n);
+  await shot(page, 'phone-voice');
+  assert.deepEqual(page.errors, []);
+});
+
+test('work: approve, stop a long task, finish a task', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/work');
+  await page.getByText('أيام استلام المواد').first().waitFor();
+  await page.getByText('٠٫٣٥ دولار').or(page.getByText('٠,٣٥ دولار')).waitFor();
+  await noOverflow(page);
+  await page.screenshot({ path: SHOTS + 'hq-phone-work.png', fullPage: true });
+  await page.getByRole('button', { name: 'موافقة' }).click();
+  await page.getByText('لا شيء ينتظر موافقتك').waitFor();
+  await page.getByRole('button', { name: 'إيقاف' }).click();
+  await page.getByText('أُوقف بطلب').waitFor();
+  await page.getByLabel('إنجاز: مراجعة جدول الكميات').check();
+  await page.getByText('لا مهام مفتوحة').waitFor();
+  assert.equal((await hq.state.db.prepare("SELECT status FROM tasks").first()).status, 'done');
+  assert.deepEqual(page.errors, []);
+});
+
+test('settings: the owner changes them, staff only look and see no amounts', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/settings');
+  await page.getByText('لم تُحدد ميزانية بعد').waitFor();
+  await page.getByLabel('الميزانية الشهرية بالدولار').fill('15');
+  await page.getByRole('button', { name: 'حفظ' }).click();
+  await page.locator('.hq-cost', { hasText: '١٥' }).waitFor();
+  await page.getByText('اقتصادي').click();
+  await page.getByRole('switch', { name: 'الأعمال الثقيلة' }).click();
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({ path: SHOTS + 'hq-phone-settings.png', fullPage: true });
+  await page.reload();
+  assert.equal(await page.getByRole('radio', { name: 'اقتصادي' }).isChecked(), true);
+  assert.equal(await page.getByRole('switch', { name: 'الأعمال الثقيلة' }).isChecked(), false);
+  const other = await open(DESK, STAFF);
+  await go(other, '/brain/settings');
+  await other.getByText('يغيّر هذه الإعدادات صاحب الشركة فقط').waitFor();
+  assert.equal(await other.getByText('الكلفة').count(), 0);
+  assert.ok(await other.getByRole('switch', { name: 'الأتمتة' }).isDisabled());
+  await shot(other, 'desktop-settings-staff');
+  assert.deepEqual(page.errors.concat(other.errors), []);
+});
+
+test('someone the brain does not know sees the workspace exactly as before', async () => {
+  const page = await open(PHONE, 'colleague@example.com');
+  await go(page, '/');
+  assert.ok(!(await page.locator('#navBrain').isVisible()));
+  assert.ok(await page.locator('#navMaha').isVisible());
+  assert.equal(await page.locator('a.ai-entry').count(), 0);
+  await go(page, '/brain');
+  await page.getByText('حسابك غير مضاف').waitFor();
+});

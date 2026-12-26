@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
-import { planWork, pickModel, runModel, spend } from '../../src/lib/resources.js';
+import { planWork, pickModel, runModel, spend, checkBudget } from '../../src/lib/resources.js';
 import { setSetting, getSetting } from '../../src/lib/settings.js';
 import { saveMemory, searchMemory } from '../../src/lib/memory.js';
 import { providers } from '../../src/lib/providers.js';
@@ -73,7 +73,8 @@ test('T18: a disabled model or provider is never picked; pausing work stops call
   await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry), /no enabled provider/);
   db.raw.exec("UPDATE providers SET enabled = 1 WHERE name = 'anthropic'");
   await setSetting(db, u.owner, 'work.background_paused', true);
-  await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry), /paused/);
+  await assert.rejects(() => runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x'), background: true }, registry), /paused/);
+  assert.ok((await runModel({ HQ_DB: db }, u.owner, { plan, messages: msg('x') }, registry)).text);   // a live chat is still answered
 });
 
 test('T21/T22/T23: changing model or provider keeps memory, and restricted data never goes to a shared-only provider', async () => {
@@ -88,4 +89,17 @@ test('T21/T22/T23: changing model or provider keeps memory, and restricted data 
   assert.equal((await runModel(env, u.owner, { plan, messages: msg('x') }, registry)).provider, 'workers_ai');
   await assert.rejects(() => runModel(env, u.owner, { plan, messages: msg('x'), visibility: 'restricted' }, registry), /no enabled provider/);
   assert.equal(await count(db, 'model.refused'), 1);
+});
+
+test('money reserved by a running heavy job cannot be used by a chat call', async () => {
+  const db = makeDb(); const users = await seedUsers(db);
+  await setSetting(db, users.owner, 'budget.monthly_usd', 5);
+  assert.equal((await checkBudget(db, 1)).ok, true);
+  await db.prepare("UPDATE exec_runtimes SET enabled = 1 WHERE name = 'mock'").run();
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, usd, deadline_at, created_at)
+    VALUES ('job_t', ?, 'g', 'running', 'mock', 'm', '{"mode":"none"}', 4.5, 0.5, '2099-01-01T00:00:00Z', '2026-12-26T00:00:00Z')`).bind(users.owner.id).run();
+  assert.equal((await checkBudget(db, 1.5)).reason, 'monthly_budget_reached');   // 4 still reserved
+  const sp = await spend(db); assert.equal(sp.spent, 0); assert.equal(sp.reserved, 4); assert.equal(sp.month, 4);
+  await db.prepare("UPDATE exec_jobs SET status = 'done' WHERE id = 'job_t'").run();
+  assert.equal((await checkBudget(db, 1.5)).ok, true);
 });

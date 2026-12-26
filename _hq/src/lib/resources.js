@@ -60,10 +60,16 @@ export async function pickModel(db, tier, { visibility = 'shared' } = {}) {
 export async function spend(db, { projectId = null, taskRef = null, nowMs = Date.now() } = {}) {
   const month = nowIso(nowMs).slice(0, 7);
   const one = async (sql, ...args) => (await db.prepare(sql).bind(...args).first()).s;
+  // Money that running heavy jobs may still spend is counted as spent, so a chat call cannot use it.
+  const held = (where) => `SELECT COALESCE(SUM(MAX(budget_usd - usd, 0)), 0) s FROM exec_jobs WHERE status IN ('queued','running','stopping') ${where}`;
+  const spentMonth = await one("SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE substr(at, 1, 7) = ?", month);
+  const reserved = await one(held(''));
   return {
-    month: await one("SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE substr(at, 1, 7) = ?", month),
-    project: projectId ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE project_id = ?', projectId) : 0,
-    task: taskRef ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE task_ref = ?', taskRef) : 0,
+    // month, project and task are what the limits compare: spent plus reserved.
+    // To tell a person what was spent, use `spent`, and show `reserved` beside it.
+    month: spentMonth + reserved, spent: spentMonth, reserved,
+    project: projectId ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE project_id = ?', projectId) + await one(held('AND project_id = ?'), projectId) : 0,
+    task: taskRef ? await one('SELECT COALESCE(SUM(usd), 0) s FROM costs WHERE task_ref = ?', taskRef) + await one(held('AND task_ref = ?'), taskRef) : 0,
   };
 }
 
@@ -88,10 +94,11 @@ export async function checkBudget(db, estimateUsd, scope = {}) {
 const usd = (m, inTok, outTok, cacheTok = 0) => (inTok * m.input_usd_mtok + outTok * m.output_usd_mtok + cacheTok * m.input_usd_mtok * 0.1) / 1e6;
 
 /** One model call under the plan, the data policy and the budgets. Records the real cost. */
-export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, visibility = 'shared', projectId = null, taskRef = null, skill = null }, registry = builtIn) {
+export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, visibility = 'shared', projectId = null, taskRef = null, skill = null, background = false }, registry = builtIn) {
   const db = env.HQ_DB;
   if (!plan.needsAi) throw new HttpError(400, 'bad_request', 'this request does not need a model');
-  if (await getSetting(db, 'work.background_paused', { projectId, taskId: taskRef }, false)) throw new HttpError(409, 'paused', 'work is paused');
+  // the pause stops scheduled and background work only; a person talking to the brain is still answered
+  if (background && await getSetting(db, 'work.background_paused', { projectId, taskId: taskRef }, false)) throw new HttpError(409, 'paused', 'work is paused');
   const model = await pickModel(db, plan.tier, { visibility });
   if (!model) {
     await logEvent(db, { actor: userActor(user), type: 'model.refused', data: { reason: 'no_allowed_provider', visibility } });
@@ -110,6 +117,6 @@ export async function runModel(env, user, { plan, system = '', messages, maxToke
   const cost = usd(model, out.inputTokens, out.outputTokens, out.cacheReadTokens);
   await db.prepare(`INSERT INTO costs (id, at, kind, provider, model, input_tokens, output_tokens, cache_read_tokens, usd, user_id, task_ref, skill, project_id)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(newId('cst'), nowIso(), 'model', model.provider, model.id, out.inputTokens, out.outputTokens, out.cacheReadTokens, cost, user.id, taskRef, skill, projectId).run();
-  if (budget.alert) await logEvent(db, { type: 'budget.alert', data: { month: (await spend(db)).month } });
+  if (budget.alert) await logEvent(db, { type: 'budget.alert', data: await spend(db).then((x) => ({ month: x.month, spent: x.spent, reserved: x.reserved })) });
   return { text: out.text, model: model.id, provider: model.provider, usd: cost };
 }

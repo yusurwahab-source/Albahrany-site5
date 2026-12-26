@@ -43,7 +43,7 @@ Until `handleMessage` is passed, incoming messages are stored and wait.
 - **Retry:** three attempts, then the sender is told. A 4xx refusal from the brain is not retried.
 - **Who:** only active users with a matching `telegram_id`. Bots, channels and anonymous admins are ignored (loop guard). Unknown senders: text not stored, one log entry per sender per hour.
 - **Groups:** silent until an administrator (`admin.users`) writes `/connect` in the group; `/disconnect` stops it. Then it answers only a mention of the bot or a reply to it. Notices and briefs go to private chats only.
-- **Files:** `inbox/<user id>/telegram/<file id>`, once per person. Over 20 MB Telegram gives bots no download, so the sender is told to use the workspace. Files over 50 MB cannot be sent out. A file the sender has just sent is not sent back with the reply.
+- **Files:** `inbox/<user id>/telegram/<file id>`, once per person. Over 20 MB Telegram gives bots no download, so the sender is told to use the workspace. Files over 50 MB cannot be sent out. A file the sender has just sent is not sent back with the reply. Voice notes are not supported (owner decision, 2026-12-26): the sender is told to write instead, and the note is neither stored nor filed.
 - **Outbound is at least once:** if Telegram accepts a message but its answer is lost, it is sent again. A blocked bot is not retried; the notice stays in the workspace.
 - **Message text** is removed from `telegram_inbox` once processed. Replies and notices stay in `channel_outbox` and `notices`; a retention rule is still to be decided.
 - **Settings:** `feature.notifications` off keeps notices in the workspace only; `feature.automations` off or `work.background_paused` stops briefs; `feature.email_archive` is off unless set.
@@ -60,4 +60,4 @@ Until `handleMessage` is passed, incoming messages are stored and wait.
 - **Planning:** the webhook gives a brain call about 80 seconds, then the scheduler repeats it. If real answers take longer, move `processInbox` to a Cloudflare Queue consumer (15 minutes); that is a new resource.
 
 ## Resume point
-After the bot exists: open the owner's link, then try text, voice, file, album, group connect and a reminder with a real phone. The Telegram limits here come from the Bot API page and one third-party article (rate limits), not from a live test.
+After the bot exists: open the owner's link, then try text, file, album, group connect and a reminder with a real phone. The Telegram limits here come from the Bot API page and one third-party article (rate limits), not from a live test.

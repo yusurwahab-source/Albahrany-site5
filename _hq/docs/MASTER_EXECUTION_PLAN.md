@@ -312,6 +312,30 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Tests: Test 9 + injection suite.
 - Results: none yet
 
+## T-039 Document identity templates (letterhead from existing files)
+- Status: `[~]` Assigned to stream D on 2026-12-26
+- Dependencies: T-020
+- Implementation: Find the logos and letterheads in the owner's two local folders (read-only); show her a short visual preview of the really different options with a recommendation and the source name; after her single choice, extract header, footer, margins, heading and table styles and empty signature places as reusable templates, separate from project content; keep client-specific variants apart and a neutral version; nothing inherited from examples (D-048).
+- Acceptance criteria: Owner chose once; Arabic, English, mixed numbers and units and page breaks checked by eye on rendered pages; no example data in any template.
+- Tests: Render each template with invented content in both languages and inspect the pictures.
+- Results:
+
+## T-040 Correspondence register and real-case tests
+- Status: `[~]` Assigned to streams A and B on 2026-12-26
+- Dependencies: T-008, T-009
+- Implementation: A small register (kept in HQ, not in the repo) matching files of the second local folder with their counterparts in HQ by checksum, project, version and reading state, without duplicate records for several paths; unread kept apart from unknown kind; documents that change a decision or a price first. Local tests with invented fixtures that mirror the owner's real cases: two same-named requests that differ in one scope line; an offer and its separate installation annex; one request in two languages; one offer with two alternatives; offer versus contract versus archive copy; "change the price only"; "register only".
+- Acceptance criteria: The real cases answer correctly on production HQ, checked by reading (no model, budget 0); the eight former misfiled requests never appear as our offers.
+- Tests: Unit tests with invented files; a read-only check list against production recorded in TEST_RESULTS.md.
+- Results:
+
+## T-041 Document direction and state (draft, sent, approved)
+- Status: `[~]` Assigned to stream A on 2026-12-26
+- Dependencies: T-007
+- Implementation: Classification by sender, receiver and scope; separate notions of latest draft, last sent version and last approved version, each needing its own evidence (a draft is never proof of sending).
+- Acceptance criteria: `currentVersion` can answer each of the three and says "not known" where no evidence exists.
+- Tests: Unit tests.
+- Results:
+
 ## T-037 3D virtual office with digital employees (required, D-035)
 - Status: `[ ]`
 - Dependencies: T-024, T-031 (events log already exists from T-003)

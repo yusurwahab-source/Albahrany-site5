@@ -17,6 +17,7 @@ import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asks
 import { recordGap, nextGap, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
+import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
@@ -173,6 +174,8 @@ async function rules(ctx, text, deps) {
     return register(ctx, reg.name, reg.rest, deps);
   }
 
+  const stated = ctx.documents.recordState && parseState(text);
+  if (stated) { const r = await documentState(ctx, text, stated); if (r) return r; }
   if (asksShare(text)) {
     const last = (await store.recentMessages(ctx.db, ctx.conv, ctx.messageId, 20)).reverse().find((m) => m.sender_id === ctx.user.id && JSON.parse(m.attachments || '[]').some((a) => !a.kind));
     if (!last || ctx.group) return null;
@@ -200,6 +203,23 @@ async function rules(ctx, text, deps) {
   if (!parsed.rest.length) return out;
   const more = await think(ctx, [...parsed.rest, ...parsed.modifiers].join('. '), deps, { items: [] });
   return { ...more, reply: `${out.reply}\n\n${more.reply}`, pending: more.pending?.length ? more.pending : out.pending, sources: [...sources, ...(more.sources || [])] };
+}
+
+/** A person says a document was sent or approved. The version found is shown, and recorded after their yes. */
+async function documentState(ctx, text, stated) {
+  const before = (await store.recentMessages(ctx.db, ctx.conv, ctx.messageId, 6)).reverse().find((m) => m.direction === 'out');
+  const list = await statedVersions(ctx, text, stated, JSON.parse(before?.meta || '{}').files || []);
+  if (!list.length) return null;
+  if (!(await mayState(ctx, stated.state))) return { basis: 'chat', reply: stated.state === 'approved' ? 'الاعتماد يسجله صاحب صلاحية الموافقة فقط.' : 'تسجيل حالة الملفات يحتاج صلاحية ما مفعلة لحسابك.' };
+  if (stated.future) return { basis: 'chat', reply: 'التاريخ اللي كتبته بعده ما صار. شنو التاريخ الصحيح؟' };
+  if (list.some((i) => i.visibility !== 'shared')) ctx.visibility = 'restricted';
+  const what = `${stated.withdraw ? 'ما ' : ''}${stateWords[stated.state]}`;
+  const payload = { type: 'state', ...stated, words: text.slice(0, 300), choices: list.slice(0, 8).map((i) => ({ id: i.id, name: i.fileName })) };
+  const one = list.length === 1;
+  const title = one ? `أسجل إن «${list[0].fileName}» ${what}${stated.at && !stated.withdraw ? ` بتاريخ ${stated.at}` : ''}؟` : `ياهي النسخة اللي ${what}؟`;
+  const options = one ? ['نعم', 'لا'] : payload.choices.map((c, i) => `${c.name}${list[i].docDate ? ` (${list[i].docDate})` : ''}`);
+  return { basis: 'chat', reply: one ? `${title} (نعم / لا)` : [title, ...options.map((o, i) => `${i + 1}. ${o}`), ...(list.length > 8 ? ['إذا مو وحدة من هاي، اكتب اسم الملف.'] : [])].join('\n'),
+    pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: one ? 'confirmation' : 'question', title, options, payload })] };
 }
 
 /** "The latest offer" answered from the library: the newest file, and what is proven sent or approved. */
@@ -356,6 +376,7 @@ async function answerOpen(ctx, open, text) {
 
   if (open.kind === 'confirmation') {
     if (i === 1) return { basis: 'chat', reply: 'تمام، ما سويت شي.' };
+    if (p.type === 'state') return recordStated(ctx, p, p.choices[0]);
     if (p.type === 'setting') { await setSetting(ctx.db, ctx.user, p.key, p.value, p.scope); return { basis: 'action', reply: `تم: ${open.title.replace(/؟$/, '')}.` }; }
     ctx.support(JSON.stringify(p.actions.map((a) => a.args)));   // the person saw and accepted these words
     const failed = [];
@@ -367,6 +388,7 @@ async function answerOpen(ctx, open, text) {
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
   }
   const option = open.options[i];
+  if (p.type === 'state') return recordStated(ctx, p, p.choices[i]);
   if (p.type === 'model') return setModel(ctx, option);
   if (p.type === 'conflict') {
     ctx.support(p.input.body);
@@ -382,6 +404,11 @@ async function answerOpen(ctx, open, text) {
   else record = (await saveStatement(ctx, { type: 'fact', title: open.title.slice(0, 100), body: change?.body || `${open.title} ${option}`, visibility: p.visibility || 'shared', force: true })).record;
   await answerGap(ctx.db, ctx.user, p.gapId, option, record.id);
   return { basis: 'action', reply: record.status === 'approved' ? 'شكراً، انحفظت بذاكرة الشركة.' : 'شكراً، انحفظت كمسودة تنتظر الموافقة.', sources: [{ kind: 'memory_record', id: record.id, title: record.title }] };
+}
+
+async function recordStated(ctx, p, choice) {
+  await saveState(ctx, choice.id, p);
+  return { basis: 'action', reply: `تسجل: «${choice.name}» ${p.withdraw ? 'ما ' : ''}${stateWords[p.state]}${p.at && !p.withdraw ? ` بتاريخ ${p.at}` : ''}.` };
 }
 
 async function askGap(ctx, out, startedAt) {

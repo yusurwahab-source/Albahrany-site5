@@ -2,7 +2,7 @@
 // confidence: from_document (read in its text), inferred (file or folder name only), unverified (a guess to confirm).
 import { normalizeText, baseName } from './text.js';
 
-export const KINDS = ['supplier_offer', 'our_quotation', 'price_request', 'draft_contract', 'signed_contract', 'boq', 'spec', 'drawing', 'report', 'other', 'unknown'];
+export const KINDS = ['supplier_offer', 'our_quotation', 'price_request', 'draft_contract', 'signed_contract', 'boq', 'spec', 'drawing', 'report', 'annex', 'comparison', 'other', 'unknown'];
 
 const OFFER = 'quotation|(?<![a-z])quote(?![a-z])|price offer|(?<![a-z])offer(?![a-z])|proforma|pro-forma|proposal|عرض سعر|عرض اسعار|عرض السعر|عرض الاسعار|عرض فني|عرض تجاري|عرض تجهيز|تسعيره';
 const PATTERNS = {
@@ -13,6 +13,8 @@ const PATTERNS = {
   boq: '(?<![a-z])b\\.?o\\.?q(?![a-z])|bills? of quantit|(?:جدول|كشف|جداول) (?:ال)?كميات',
   spec: 'specification|(?<![a-z])specs?(?![a-z])|مواصفات|data ?sheet',
   drawing: '(?<![a-z])drawings?(?![a-z])|(?<!\\p{L})(?:ال)?مخططا?ت?(?!\\p{L})',
+  annex: '(?<![a-z])(?:annex(?:e|ure)?|addendum|supplement)(?![a-z])|(?<!\\p{L})(?:ال)?ملحق(?!\\p{L})',
+  comparison: '(?<![a-z])comparison(?![a-z])|(?<!\\p{L})(?:ال)?مقارنه(?!\\p{L})',
   report: '(?<![a-z])report(?![a-z])|(?<![a-z])calculations?(?![a-z])|(?:المذكره|مذكره) (?:ال)?حسابيه|حساب (?:ال)?احمال|(?<!\\p{L})(?:ال)?تقرير(?!\\p{L})',
 };
 // In a file name the bare word "عرض" means an offer; in running text it is too common.
@@ -37,6 +39,10 @@ const US = /al[\s-]*bahran[iy]|البحراني/;
 const TO = '(?:^|[^\\p{L}])(?:to|attn|attention|messrs|m/s|dear|client|customer|buyer|الساده|السيد|الي|ايل|حضره|الزبون|العميل|المشتري)';
 const TO_NEAR = new RegExp(TO + '(?:[^\\p{L}][^\\n]{0,40})?$', 'u');
 const TO_ALONE = new RegExp(TO + '\\s*[:.،,/-]*$', 'u');
+// A supplier's form often names us in a customer field. That counts only when another company's address stands in the text.
+const CUSTOMER_FIELD = /^(?:company(?: name)?|firm|firma|اسم الشركه)[\s|:.]*$/;
+const PUBLIC_MAIL = /^(?:gmail|yahoo|hotmail|outlook|live|icloud)\./;
+const foreignAddress = (text) => [...text.matchAll(/(?:www\.|@)([a-z0-9-]+(?:\.[a-z0-9-]+)+)/g)].some((m) => !m[1].startsWith('albahranygroup.') && !PUBLIC_MAIL.test(m[1]));
 const isAddressed = (line, above) => {
   const m = US.exec(line);
   return TO_NEAR.test(line.slice(0, m.index)) || /المحترم/.test(line.slice(m.index)) || (above.length < 25 && TO_ALONE.test(above));
@@ -50,7 +56,8 @@ const OTHER_PARTY = new RegExp(TO + '(?!\\p{L})', 'u');
 /** Who issued an offer, from where our own name stands in it. */
 function issuer(lines) {
   const at = lines.map((l, i) => (US.test(l) ? i : -1)).filter((i) => i >= 0);
-  const addressed = at.find((i) => isAddressed(lines[i], lines[i - 1] || ''));
+  const foreign = foreignAddress(lines.join('\n'));
+  const addressed = at.find((i) => isAddressed(lines[i], lines[i - 1] || '') || (foreign && CUSTOMER_FIELD.test(lines[i].slice(0, US.exec(lines[i]).index))));
   if (addressed !== undefined) return { who: 'supplier', why: 'it is addressed to us: "' + lines[addressed].slice(0, 80) + '"' };
   const letterhead = at.find((i) => i < 10 || i >= lines.length - 5);
   if (letterhead !== undefined) return { who: 'us', why: 'our name stands as the issuer: "' + lines[letterhead].slice(0, 80) + '"' };
@@ -66,7 +73,14 @@ function otherIssuer(lines, name) {
   return company ? { kind: 'supplier_offer', confidence: 'inferred', why: 'it never names us and its heading names another company: "' + company.slice(0, 80) + '"' } : null;
 }
 
-export function classify({ fileName, text = '', sourcePath = '' }) {
+/** The kind of a document, and for price documents whether it goes out from us or comes in to us (null: not known). */
+export function classify(input) {
+  const r = decide(input);
+  const by = r.kind === 'price_request' ? issuer(normalizeText(input.text || '').split('\n').map((l) => l.trim()).filter(Boolean)) : null;
+  const direction = r.kind === 'our_quotation' ? 'outgoing' : r.kind === 'supplier_offer' ? 'incoming' : by ? (by.who === 'us' ? 'outgoing' : 'incoming') : null;
+  return { ...r, direction };
+}
+function decide({ fileName, text = '', sourcePath = '' }) {
   const name = normalizeText(baseName(fileName)).replace(/_/g, ' ');
   const lines = normalizeText(text).split('\n').map((l) => l.trim()).filter(Boolean);
   if (/\.(dwg|dxf|rvt|dwf)$/i.test(fileName)) return { kind: 'drawing', confidence: 'inferred', evidence: ['CAD file type'] };
@@ -74,13 +88,14 @@ export function classify({ fileName, text = '', sourcePath = '' }) {
   const heading = lines.join('\n').slice(0, 800);
   // A sentence that mentions drawings or a bill of quantities does not make the document one;
   // a long line counts only by how it starts, as a long title does.
-  const { drawing, boq, ...others } = PATTERNS;
+  const { drawing, boq, annex, comparison, ...others } = PATTERNS;
   const inHeading = firstMatch(others, heading);
-  const title = firstMatch({ drawing, boq }, heading.split('\n').map((l) => (l.length > 60 ? l.slice(0, 20).padEnd(l.length) : l)).join('\n'));
+  const title = firstMatch({ drawing, boq, annex, comparison }, heading.split('\n').map((l) => (l.length > 60 ? l.slice(0, 20).padEnd(l.length) : l)).join('\n'));
   const inText = title && (!inHeading || title.at < inHeading.at) ? title : inHeading;
   const inName = firstMatch(NAME_PATTERNS, name);
   // Suppliers often answer on the request form itself: then the file name decides.
-  const found = inText?.type === 'price_request' && inName?.type === 'offer' ? inName : inText || inName;
+  // An annex names the document it belongs to in its heading: there too the file name decides.
+  const found = (inText?.type === 'price_request' && inName?.type === 'offer') || inName?.type === 'annex' ? inName : inText || inName;
   if (!found) return { kind: 'unknown', confidence: 'unverified', evidence: ['neither the name nor the heading says what this is'] };
 
   const evidence = [];

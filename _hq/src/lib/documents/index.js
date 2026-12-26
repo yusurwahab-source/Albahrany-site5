@@ -4,16 +4,17 @@ import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { requirePermission, visibilityWhere, canUseVisibility } from '../permissions.js';
 import { extractText, mimeOf, unreadable, visible, MIN_PAGE, PARTLY_UNREADABLE } from './extract.js';
-import { baseName, chunkUnits, findDate, findRevision, groupKey, indexText, searchTerms } from './text.js';
+import { baseName, normalizeText, chunkUnits, findDate, findRevision, groupKey, indexText, searchTerms } from './text.js';
 import { classify, KINDS } from './classify.js';
 import { createProject as newProject, entitiesIn, findProject, registerEntity } from './entities.js';
-import { newestFirst, judge, explain, compareDocuments } from './versions.js';
+import { newestFirst, judge, explain, compareDocuments, compareStates, sameInOtherLanguage, isArchiveCopy, stateOf, STATES } from './versions.js';
 
 export { KINDS, registerEntity };
 export const MAX_BYTES = 30 * 1024 * 1024;        // a Worker has 128 MB of memory for the file and its text
 export const MAX_STORED = 95 * 1024 * 1024;       // Cloudflare refuses request bodies over 100 MB; these are stored without being read
 const MIN_OCR = 60;                                // OCR pages below this confidence (0-100) are not used
 const ROWS_PER_INSERT = 200;
+const WIDER = { shared: "'shared'", restricted: "'shared','restricted'", private: "'shared','restricted','private'" };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const checkKind = (kind) => { if (!KINDS.includes(kind)) throw new HttpError(400, 'bad_request', 'unknown document kind: ' + kind); };
@@ -62,10 +63,11 @@ export async function ingestFile(env, user, input) {
       WHERE NOT EXISTS (SELECT 1 FROM document_sources WHERE version_id = ?2 AND file_name = ?3 AND source_path IS ?4)`)
     .bind(newId('src'), versionId, fileName, sourcePath, user.id, at);
 
-  // The same bytes again: remember the new place, index nothing twice. Only documents this user can see are compared.
+  // The same bytes again: remember the new place, index nothing twice. Only documents this user can see are compared,
+  // and a file that was filed more narrowly than now gets a new record, so that sharing it really shares it.
   const v = visibilityWhere(scope, user, 'd');
   const twin = await db.prepare(`SELECT v.id, v.document_id, d.project_id FROM document_versions v JOIN documents d ON d.id = v.document_id
-      WHERE v.sha256 = ? AND ${v.sql} AND (d.project_id IS NULL OR ? IS NULL OR d.project_id = ?) ORDER BY d.project_id IS NULL LIMIT 1`)
+      WHERE v.sha256 = ? AND ${v.sql} AND d.visibility IN (${WIDER[visibility]}) AND (d.project_id IS NULL OR ? IS NULL OR d.project_id = ?) ORDER BY d.project_id IS NULL LIMIT 1`)
     .bind(sha, ...v.args, project?.id ?? null, project?.id ?? null).first();
   if (twin) {
     const batch = [addSource(twin.id)];
@@ -79,7 +81,7 @@ export async function ingestFile(env, user, input) {
   const full = text.units.map((u) => u.text).join('\n');
   const head = full.slice(0, 20000);
   if (!project && !input.projectHint) project = await findProjectNamed(db, head);
-  const { kind, confidence, evidence } = classify({ fileName, text: full, sourcePath: sourcePath || '' });
+  const { kind, confidence, evidence, direction } = classify({ fileName, text: full, sourcePath: sourcePath || '' });
   const links = [];
   const inName = await entitiesIn(db, fileName + ' ' + (sourcePath || ''), ['supplier', 'client', 'brand']);
   for (const e of await entitiesIn(db, `${fileName} ${sourcePath || ''} ${head}`, ['supplier', 'client', 'brand'])) {
@@ -115,8 +117,8 @@ export async function ingestFile(env, user, input) {
   const current = newestFirst([...siblings, row])[0];
   const cols = Object.keys(row);
   await db.batch([
-    ...(siblings.length ? [] : [db.prepare(`INSERT INTO documents (id, title, kind, kind_confidence, kind_evidence, group_key, project_id, visibility, owner_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-      .bind(documentId, baseName(fileName), kind, confidence, JSON.stringify(evidence), key, project?.id ?? null, visibility, visibility === 'private' ? user.id : null, at)]),
+    ...(siblings.length ? [] : [db.prepare(`INSERT INTO documents (id, title, kind, kind_confidence, kind_evidence, direction, group_key, project_id, visibility, owner_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(documentId, baseName(fileName), kind, confidence, JSON.stringify(evidence), direction, key, project?.id ?? null, visibility, visibility === 'private' ? user.id : null, at)]),
     db.prepare(`INSERT INTO document_versions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(',')})`).bind(...Object.values(row)),
     addSource(row.id),
     ...links.map((l) => db.prepare('INSERT OR IGNORE INTO document_links (document_id, entity_id, confidence, created_at) VALUES (?,?,?,?)').bind(documentId, l.entityId, l.confidence, at)),
@@ -149,11 +151,13 @@ async function moveToProject(db, documentId, project) {
   ];
 }
 
-const SELECT = `SELECT v.*, d.title, d.kind, d.kind_confidence, d.kind_evidence, d.project_id, d.visibility, d.current_version_id, e.name AS project_name, e.aliases AS project_aliases
+const SELECT = `SELECT v.*, d.title, d.kind, d.kind_confidence, d.kind_evidence, d.direction, d.project_id, d.visibility, d.current_version_id, e.name AS project_name, e.aliases AS project_aliases,
+  (SELECT substr(c.text, 1, 400) FROM document_chunks c WHERE c.version_id = v.id ORDER BY c.seq LIMIT 1) AS head,
+  (SELECT json_group_array(json_object('state', s.state, 'at', s.at, 'evidence', s.evidence)) FROM document_states s WHERE s.version_id = v.id AND s.withdrawn_at IS NULL) AS states
   FROM document_versions v JOIN documents d ON d.id = v.document_id LEFT JOIN entities e ON e.id = d.project_id`;
 const shape = (r) => ({
   documentId: r.document_id, versionId: r.id, title: r.title, fileName: r.file_name, kind: r.kind, kindConfidence: r.kind_confidence,
-  kindEvidence: JSON.parse(r.kind_evidence), projectId: r.project_id, projectName: r.project_name, versionLabel: r.version_label,
+  kindEvidence: JSON.parse(r.kind_evidence), direction: { our_quotation: 'outgoing', supplier_offer: 'incoming', price_request: r.direction }[r.kind] ?? null, state: stateOf(r)?.state ?? null, projectId: r.project_id, projectName: r.project_name, versionLabel: r.version_label,
   docDate: r.doc_date, dateSource: r.date_source, isCurrent: r.id === r.current_version_id, pages: r.pages, size: r.bytes,
   textStatus: r.text_status, textNote: r.text_note, textSource: r.text_source, sourcePath: r.source_path, addedAt: r.created_at,
 });
@@ -202,28 +206,106 @@ async function projectOf(db, { projectId = null, project = null }) {
 /**
  * The latest document of a kind in a project, with the evidence; null when the project or such a document is unknown.
  * confidence is about being the latest; kindConfidence is about being that kind. `conflict` means a person must confirm.
+ * state ('draft', 'sent', 'approved') asks for the latest version proven to be in that state: null when none is proven.
+ * Copies kept for the archive and the same document in another language are listed apart and do not compete.
  */
-export async function currentVersion(db, user, { projectId = null, project = null, kind } = {}) {
+export async function currentVersion(db, user, { projectId = null, project = null, kind, state = null } = {}) {
   const scope = await requirePermission(db, user, 'document.read');
   if (!projectId && !project) throw new HttpError(400, 'bad_request', 'a project is required');
   checkKind(kind);
+  if (state && !STATES.includes(state)) throw new HttpError(400, 'bad_request', 'unknown state: ' + state);
   const pid = await projectOf(db, { projectId, project });
   if (!pid) return null;
   const v = visibilityWhere(scope, user, 'd');
   const rows = (await db.prepare(`${SELECT} WHERE d.project_id = ? AND d.kind IN (?, 'unknown') AND ${v.sql}`).bind(pid, kind, ...v.args).all()).results;
-  const byDocument = new Map();
-  for (const r of rows) if (r.kind === kind) byDocument.set(r.document_id, [...(byDocument.get(r.document_id) || []), r]);
-  if (!byDocument.size) return null;
-  const latest = [...byDocument.values()].map((list) => newestFirst(list)[0]);
-  const [best, ...others] = newestFirst(latest, compareDocuments);
-  const older = newestFirst(byDocument.get(best.document_id)).slice(1);
-  const { conflict, confidence } = judge(best, older, others);
+  const all = rows.filter((r) => r.kind === kind);
+  const proven = state ? all.filter((r) => stateOf(r, state)) : all;
+  const originals = proven.filter((r) => !isArchiveCopy(r));
+  const pool = originals.length ? originals : proven;
+  if (!pool.length) return null;
+  const byProof = ['sent', 'approved'].includes(state) ? compareStates(state) : null;
+  const byDocument = Map.groupBy(pool, (r) => r.document_id);
+  const latest = [...byDocument.values()].map((list) => newestFirst(list, byProof || undefined)[0]);
+  const [best, ...rest] = newestFirst(latest, byProof || compareDocuments);
+  const translated = rest.filter((r) => sameInOtherLanguage(best, r));
+  const others = rest.filter((r) => !translated.includes(r));
+  const older = newestFirst(byDocument.get(best.document_id), byProof || undefined).slice(1);
+  const { conflict, confidence } = judge(best, older, others, byProof);
+  let why = explain(best, older, others, conflict, byProof);
+  const proof = state ? stateOf(best, state) : null;
+  if (state) {
+    const newest = newestFirst(all.filter((r) => r.document_id === best.document_id))[0];
+    if (newest.id !== best.id) why += ` اكو ملف أحدث «${newest.file_name}»، بس ماكو دليل إنه ${{ draft: 'مسودة', sent: 'انرسل', approved: 'انعتمد' }[state]}.`;
+  }
+  const texts = await textLines(db, [best.id, ...(conflict && older.length ? [older[0].id] : [])]);
+  const differ = conflict && older.length ? compareLines(texts.get(best.id), texts.get(older[0].id)) : null;
   return {
-    ...shape(best), confidence, conflict, why: explain(best, older, others, conflict),
-    olderVersions: older.map(shape), otherDocuments: others.map(shape),
+    ...shape(best), confidence, conflict, why, olderVersions: older.map(shape), otherDocuments: others.map(shape),
+    otherLanguages: translated.map(shape), archiveCopies: originals.length ? proven.filter((r) => !originals.includes(r)).map(shape) : [],
+    ...(state ? { state, stateEvidence: proof.evidence } : {}),
+    // Two prices for the client to choose from must never be added up.
+    alternatives: ALTERNATIVES.test(texts.get(best.id).map((l) => l.key).join('\n')),
+    differences: differ && { with: older[0].id, onlyHere: differ.onlyA.slice(0, 8), onlyThere: differ.onlyB.slice(0, 8) },
     // Files in the project whose kind is not known: the answer could be among them.
     unclassified: kind === 'unknown' ? [] : rows.filter((r) => r.kind === 'unknown' && r.id === r.current_version_id).map(shape),
   };
+}
+const ALTERNATIVES = /(?<![a-z])(?:alternative (?:offer|option|proposal)|option (?:1|2|a|b)(?![a-z0-9]))|(?:عرض|خيار)[^\n]{0,30} بديل|(?:الخيار|البديل) (?:الاول|الثاني)/u;
+
+/** The lines of each version's text, once each: {text, key}. */
+async function textLines(db, versionIds) {
+  const rows = (await db.prepare('SELECT version_id, text FROM document_chunks WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY version_id, seq').bind(JSON.stringify(versionIds)).all()).results;
+  return new Map(versionIds.map((id) => {
+    const seen = new Map();
+    for (const text of rows.filter((r) => r.version_id === id).flatMap((r) => r.text.split('\n'))) {
+      const key = normalizeText(text).replace(/\s+/g, ' ').trim();
+      if (key && !seen.has(key)) seen.set(key, text.trim());
+    }
+    return [id, [...seen].map(([key, text]) => ({ key, text }))];
+  }));
+}
+const missing = (a, b, of) => { const there = new Set(b.map(of)); return a.filter((x) => !there.has(of(x))); };
+const compareLines = (a, b) => ({ onlyA: missing(a, b, (l) => l.key).map((l) => l.text), onlyB: missing(b, a, (l) => l.key).map((l) => l.text) });
+
+/** What two versions say differently, line by line and figure by figure. Figures also compare a text with its translation. */
+export async function diffVersions(db, user, firstId, secondId) {
+  const scope = await requirePermission(db, user, 'document.read');
+  const v = visibilityWhere(scope, user, 'd');
+  const ids = [String(firstId), String(secondId)];
+  const found = (await db.prepare(`${SELECT} WHERE v.id IN (?, ?) AND ${v.sql}`).bind(...ids, ...v.args).all()).results;
+  if (!ids.every((id) => found.some((r) => r.id === id))) throw new HttpError(404, 'not_found');
+  const texts = await textLines(db, ids);
+  const [a, b] = ids.map((id) => texts.get(id));
+  const figures = (lines) => [...new Set(lines.flatMap((l) => l.key.match(/\d+(?:[.,/]\d+)*/g) || []))];
+  const [x, y] = [figures(a), figures(b)];
+  const { onlyA, onlyB } = compareLines(a, b);
+  return {
+    first: shape(found.find((r) => r.id === ids[0])), second: shape(found.find((r) => r.id === ids[1])),
+    comparable: a.length > 0 && b.length > 0,              // false: one of them has no readable text
+    onlyInFirst: onlyA.slice(0, 100), onlyInSecond: onlyB.slice(0, 100),
+    figuresOnlyInFirst: missing(x, y, (n) => n).slice(0, 200), figuresOnlyInSecond: missing(y, x, (n) => n).slice(0, 200),
+  };
+}
+
+/**
+ * Records what proves that a version was sent or approved: a person's word, or a message that carried it (source 'message',
+ * with evidence). A new record replaces the earlier one; withdraw: true takes a mistaken one back.
+ */
+export async function recordState(db, user, versionId, { state, at = null, source = 'person', evidence = null, withdraw = false } = {}) {
+  const r = await versionToWrite(db, user, versionId);
+  if (!['sent', 'approved'].includes(state)) throw new HttpError(400, 'bad_request', 'state must be sent or approved');
+  if (!['person', 'message'].includes(source)) throw new HttpError(400, 'bad_request', 'unknown source');
+  if (at !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(Date.parse(at)))) throw new HttpError(400, 'bad_request', 'at must be a date like 2030-01-31');
+  const said = String(evidence || '').trim().slice(0, 500);
+  if (source === 'message' && !said && !withdraw) throw new HttpError(400, 'bad_request', 'evidence is required for a message');
+  const now = nowIso();
+  await db.batch([
+    db.prepare('UPDATE document_states SET withdrawn_at = ? WHERE version_id = ? AND state = ? AND withdrawn_at IS NULL').bind(now, r.id, state),
+    ...(withdraw ? [] : [db.prepare('INSERT INTO document_states (id, version_id, state, at, source, evidence, added_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(newId('dst'), r.id, state, at, source, source === 'person' ? ['أكدها ' + user.name, said].filter(Boolean).join(': ') : said, user.id, now)]),
+  ]);
+  await logEvent(db, { actor: userActor(user), type: withdraw ? 'document.state_withdrawn' : 'document.state_recorded', subjectKind: 'document', subjectId: r.document_id, data: { versionId: r.id, state, at, source } });
+  return describeVersion(db, r.id);
 }
 
 /** Current versions, newest first; textStatus 'needs_ocr' gives the list of scans waiting to be read. */
@@ -290,10 +372,10 @@ export async function reclassifyDocuments(db, user, { after = '', limit = 40, on
     const now = classify({ fileName: d.file_name, text, sourcePath: d.source_path || '' });
     if (d.text_source === 'ocr' && now.confidence === 'from_document') { now.confidence = 'inferred'; now.evidence.push('the text was read by OCR'); }
     const evidence = JSON.stringify(now.evidence);
-    if (now.kind === d.kind && now.confidence === d.kind_confidence && evidence === d.kind_evidence) continue;
+    if (now.kind === d.kind && now.confidence === d.kind_confidence && evidence === d.kind_evidence && now.direction === d.direction) continue;
     const key = versionKey(now.kind, groupKey(d.file_name, d.project_name), suppliers.filter((s) => s.document_id === d.id).map((s) => s.entity_id));
-    batch.push(db.prepare("UPDATE documents SET kind = ?, kind_confidence = ?, kind_evidence = ?, group_key = ? WHERE id = ? AND kind_confidence <> 'verified'")
-      .bind(now.kind, now.confidence, evidence, key, d.id));
+    batch.push(db.prepare("UPDATE documents SET kind = ?, kind_confidence = ?, kind_evidence = ?, direction = ?, group_key = ? WHERE id = ? AND kind_confidence <> 'verified'")
+      .bind(now.kind, now.confidence, evidence, now.direction, key, d.id));
     if (now.kind !== d.kind) changed.push({ documentId: d.id, fileName: d.file_name, from: d.kind, to: now.kind, confidence: now.confidence });
   }
   if (batch.length) await db.batch(batch);

@@ -11,14 +11,19 @@ Status 2026-12-26: **Implemented and Tested** at library and route level, also t
 - `ingestFile(env, user, {bytes, fileName, sourcePath, projectHint, createProject, visibility, modifiedAt})` returns the version with `duplicate`, `kind`, `kindConfidence`, `kindEvidence`, `projectId`, `unresolvedProject`, `links`, `textStatus`. An unknown `projectHint` creates a project only with `createProject: true`.
 - `searchDocuments(db, user, query, {projectId, kind, includeOld, limit})` returns passages with document, version and page; old versions only with `includeOld`. Send a few keywords, not a full sentence: more than half of the words must be in the passage, file name or project name.
 - `currentVersion(db, user, {projectId | project, kind})` returns the latest with `why` (Arabic), `confidence`, `conflict`, `olderVersions`, `otherDocuments`, `unclassified`; `null` for an unknown project or no such document. When `conflict` is set the caller must say it needs confirmation.
+- `currentVersion(..., {state})` with `draft`, `sent` or `approved` returns the latest version proven to be in that state, with `stateEvidence`; `null` when nothing proves it, never the newest file instead. Every version carries `state` (`null`: not known) and `direction` (`outgoing`, `incoming`, `null`).
+- It also returns `otherLanguages` and `archiveCopies` (listed apart, they do not compete), `alternatives` (the document offers prices to choose from: never add them), and `differences` when two versions cannot be ordered.
+- `recordState(db, user, versionId, {state: 'sent'|'approved', at, source: 'person'|'message', evidence, withdraw})` is the only way to prove a state. `diffVersions(db, user, a, b)` lists the lines and figures only one of them has; figures also compare a text with its translation.
 - `getFile(env, user, versionId)` returns `{bytes, name, mime, ...}` (the shape the channels stream expects) and logs `document.opened`.
 - `listDocuments(db, user, {project, kind, textStatus})`: `textStatus: 'needs_ocr'` is the OCR list. `correctDocument(db, user, documentId, {kind, project})` records a person's word as `verified`.
-- HTTP: `POST /api/documents?name=&path=&project=&createProject=1&visibility=&modifiedAt=` (raw body), `GET /api/documents`, `/search?q=`, `/current?project=&kind=`, `/versions/:id/file`, `POST /api/documents/:id` (correction).
+- HTTP: `POST /api/documents?name=&path=&project=&createProject=1&visibility=&modifiedAt=` (raw body), `GET /api/documents`, `/search?q=`, `/current?project=&kind=`, `/versions/:id/file`, `POST /api/documents/:id` (correction), `POST /versions/:id/state`, `GET /versions/:id/differences?with=`; `/current` takes `state=`.
 - Confidence words: `verified` (a person), `from_document` (read in the text), `inferred` (names or file times only), `unverified` (must be confirmed).
 
 ## How it decides
-- Latest: revision number, then written date, then file time. Revision against date, or no evidence, gives `conflict`. Separate documents are compared by date only and always listed.
-- Our quotation or supplier offer: where our name stands (issuer or addressee), then the folder name; otherwise `unknown`.
+- Latest: revision number, then written date. File time only fixes the order shown: it is no evidence, so it gives `conflict`, as do no evidence at all and a revision that contradicts the date. Size is never used. Separate documents are compared by date only and always listed.
+- Our quotation or supplier offer: where our name stands (issuer or addressee), then the folder name; otherwise `unknown`. A form that names us in its company field and carries another company's web or mail address is the supplier's.
+- `annex` (annex, addendum, supplement) and `comparison` are kinds of their own, so they are never a version of an offer or a contract.
+- Draft: the file name, or a short line or table cell near the top, says so. Words such as final or stamped prove nothing. "Induced draft" is a fan, not a state.
 - A contract counts as signed only when its file name says so (`inferred`); signatures are not checked.
 - Versions are joined only inside a known project, with the same kind and a matching file name; generic supplier file names (`offer.pdf`) are never joined without a known supplier.
 
@@ -94,6 +99,15 @@ Checked 2026-12-26 in the published Windows package `@napi-rs/canvas-win32-x64-m
 **For the planning thread:** the brain should present a passage with `ocrConfidence` as unverified and ask for a look at the original before using its prices or dates (`src/lib/brain/tools.js` is not in this stream).
 
 If some pages stay unread: a Workers AI vision model is the second choice. It sends pictures from our R2 to Cloudflare's models and shares the account's 10,000 free neurons a day, so it needs the owner's approval and a page cap.
+
+## Direction and state (T-041), real-case tests (T-040)
+Status 2026-12-26: **Implemented and Tested** with invented files (`test/unit/documents-direction.test.mjs`). Not released. Migration `0102_document_state.sql`, additive: `documents.direction`, table `document_states`, and an index on the core table `document_chunks`.
+- A file filed privately and later sent as shared now gets its own shared record; the bytes are stored once.
+- After the release: run `reclassify` once. A read-only look at the production text shows two documents that should change kind: one supplier offer filed as our quotation (it names us as the customer), and one technical annex filed as `spec`.
+- For stream B: `current_document` needs the kinds `annex` and `comparison`.
+- No state is recorded yet, so "last sent" and "last approved" are not known for any stored file until a person or an outgoing message proves one.
+
+Read-only check of production on 2026-12-26 (before this release): 127 versions of 116 documents in 130 places, 11 projects. Reading state of the versions: 76 extracted, 22 need OCR, 29 stored without reading (7 of these are over 30 MB). 28 documents have an unknown kind, of which 11 are readable, 13 need OCR and 4 cannot be read: these overlap with the reading states and must not be added to them. The eight requests once filed as our quotations are all `price_request`.
 
 ## Resume point
 After the next release: call `reclassify` once. Then register suppliers from the loaded offers, then semantic search. In the same release: reread the broken-font PDFs, then run the OCR script (see "Reading scans").

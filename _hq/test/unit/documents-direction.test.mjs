@@ -119,6 +119,18 @@ test('latest draft, last sent and last approved are three answers, and none fall
   await assert.rejects(() => c.latest('our_quotation', 'final'), /state/);
 });
 
+test('only who may approve can record or withdraw an approval; anyone who writes documents can record sending', async () => {
+  const c = await setup();
+  const q = await c.add(['Al Bahrany Group', 'Quotation'], 'Pump Quotation.pdf');
+  await recordState(c.db, c.u.owner, q.versionId, { state: 'approved' });
+  for (const who of [c.u.partner, c.u.staff]) {
+    await assert.rejects(() => recordState(c.db, who, q.versionId, { state: 'approved' }), (e) => e.status === 403);
+    await assert.rejects(() => recordState(c.db, who, q.versionId, { state: 'approved', withdraw: true }), (e) => e.status === 403);
+    assert.equal((await recordState(c.db, who, q.versionId, { state: 'sent' })).versionId, q.versionId);
+  }
+  assert.ok((await c.latest('our_quotation', 'approved')).stateEvidence.includes(c.u.owner.name));
+});
+
 test('several sent versions: the last sending date decides, and without dates a person must confirm', async () => {
   const c = await setup();
   const r1 = await c.add(['Al Bahrany Group', 'Quotation Revision 1'], 'Pump Quotation Rev 1.pdf');

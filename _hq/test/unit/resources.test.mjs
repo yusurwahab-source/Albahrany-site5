@@ -99,6 +99,7 @@ test('money reserved by a running heavy job cannot be used by a chat call', asyn
   await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, usd, deadline_at, created_at)
     VALUES ('job_t', ?, 'g', 'running', 'mock', 'm', '{"mode":"none"}', 4.5, 0.5, '2099-01-01T00:00:00Z', '2026-12-26T00:00:00Z')`).bind(users.owner.id).run();
   assert.equal((await checkBudget(db, 1.5)).reason, 'monthly_budget_reached');   // 4 still reserved
+  const sp = await spend(db); assert.equal(sp.spent, 0); assert.equal(sp.reserved, 4); assert.equal(sp.month, 4);
   await db.prepare("UPDATE exec_jobs SET status = 'done' WHERE id = 'job_t'").run();
   assert.equal((await checkBudget(db, 1.5)).ok, true);
 });

@@ -35,3 +35,10 @@ Before building any capability, search for an existing trustworthy solution (Git
 - Checks per component: source repository and pinned commit, licence (commercial use), maintenance state, what code it runs and what network or file access it needs, dependencies, test result in our runtime.
 - Owner approval is still required for: any added cost, sensitive permissions, anything that sends or exposes company data, anything touching production.
 - Not adopted for popularity alone; nothing is added that the current task does not need.
+
+## Libraries in the Worker (D-022)
+| Package | Version | Licence | Source | Use | State |
+|---|---|---|---|---|---|
+| unpdf | 3.1.0 | MIT (bundles PDF.js, Apache-2.0) | github.com/unjs/unpdf | PDF text in the Worker | Tested in unit tests and local workerd |
+| fflate | 0.8.4 | MIT | github.com/101arrowz/fflate | unzip .docx and .xlsx | Tested in unit tests and local workerd |
+| @anthropic-ai/sdk | ^1.20.0 | MIT | github.com/anthropics/anthropic-sdk-typescript | model provider, Managed Agents | Fake API only, no real call |

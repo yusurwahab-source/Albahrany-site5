@@ -75,6 +75,12 @@ test('a finished research job is checked against its sources', async () => {
   for (const a of s.asked) assert.doesNotMatch(JSON.stringify(a.init), /bahrany/i);
 });
 
+test('the record of a full study is checked in the same way', async () => {
+  const s = await setup();
+  assert.equal((await s.run({ skills: ['study', 'xlsx', 'pptx'] })).counts.quoteFound, 2);
+  await assert.rejects(s.start({ skills: ['study'], network: 'none' }), /internet/);
+});
+
 test('a quote the page does not contain is reported, and an unreachable page is not called wrong', async () => {
   const s = await setup({ pages: { 'https://maker.example.com/sheet': '<p>a declared COP of 4.1 at 35 °C ambient</p>' } });
   const r = await s.run();

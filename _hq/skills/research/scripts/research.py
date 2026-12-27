@@ -139,15 +139,40 @@ WORDS = {
 }
 
 
-def report(r, path):
+def show(text):
+    """Inside Arabic a negative number would otherwise appear with its sign on the wrong side."""
+    from rtl import has_arabic, ltr
+
+    return re.sub(r"(?<!\w)[-\u2212][0-9][0-9.,]*", lambda m: ltr(m[0]), text) if has_arabic(text) else text
+
+
+def grid(doc, rows, widths_mm):
+    """A table; the first row is its header, a line break in a value starts a new paragraph."""
+    from docx.oxml import OxmlElement
+    from docx.shared import Mm
+
+    table = doc.add_table(rows=len(rows), cols=len(widths_mm), style="Table Grid")
+    table.autofit = False
+    for column, width in zip(table.columns, widths_mm):
+        column.width = Mm(width)
+    for n, values in enumerate(rows):
+        table.rows[n]._tr.get_or_add_trPr().insert(0, OxmlElement("w:cantSplit"))  # a row stays on one page
+        for cell, value, width in zip(table.rows[n].cells, values, widths_mm):
+            cell.width = Mm(width)
+            first, *more = value.split("\n")
+            cell.paragraphs[0].add_run(first).bold = n == 0
+            for line in more:
+                cell.add_paragraph(line)
+    return table
+
+
+def report(r, path, more=None):
+    """more(doc): adds sections between the statements and the gaps."""
     from docx import Document
     from docx.shared import Mm, Pt
     from rtl import a4, has_arabic, ltr, rtl_document
 
     w = WORDS["en" if r.get("language") == "en" else "ar"]
-    def show(text):  # inside Arabic a negative number would otherwise appear with its sign on the wrong side
-        return re.sub(r"(?<!\w)[-\u2212][0-9][0-9.,]*", lambda m: ltr(m[0]), text) if has_arabic(text) else text
-
     doc = Document()
     a4(doc)
     for s in doc.sections:
@@ -171,25 +196,14 @@ def report(r, path):
                 p.add_run(show(s["text"]))
                 about = f"{w['from']}: {s['basis']}" if s["kind"] == "inference" else f"{w['why']}: {s['basis']}"
                 p.add_run(show(f" ({about})")).italic = True
+    if more:
+        more(doc)
     if r["gaps"]:
         doc.add_heading(w["gaps"], 1)
         for g in r["gaps"]:
             doc.add_paragraph(show(g), style="List Bullet")
     doc.add_heading(w["sources"], 1)
-    table = doc.add_table(rows=1, cols=4, style="Table Grid")
-    table.autofit = False
-    widths = [Mm(n) for n in (16, 98, 28, 28)]
-    for column, width in zip(table.columns, widths):
-        column.width = width
-    rows = [w["head"]] + [[s["id"], f"{s['title']}, {s['publisher']}\n{s['url']}", s["published"] or w["none"], s["accessed"]] for s in r["sources"]]
-    for n, values in enumerate(rows):
-        cells = table.rows[0].cells if n == 0 else table.add_row().cells
-        for cell, value, width in zip(cells, values, widths):
-            cell.width = width
-            first, *more = value.split("\n")
-            cell.paragraphs[0].add_run(first).bold = n == 0
-            for line in more:
-                cell.add_paragraph(line)
+    grid(doc, [w["head"]] + [[s["id"], f"{s['title']}, {s['publisher']}\n{s['url']}", s["published"] or w["none"], s["accessed"]] for s in r["sources"]], (16, 98, 28, 28))
     if w is WORDS["ar"]:
         rtl_document(doc)
     doc.save(path)

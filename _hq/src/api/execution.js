@@ -1,7 +1,7 @@
 // HTTP routes of the heavy lane. Thin: every rule is in lib/exec/. Wired by the planning thread as
 // streamRoutes.push(...routes()).
 import { json, HttpError } from '../lib/util.js';
-import { startJob, jobStatus, listJobs, cancelJob, getArtifact, estimateJob } from '../lib/exec/index.js';
+import { startJob, jobStatus, listJobs, cancelJob, getArtifact, estimateJob, reviewJob } from '../lib/exec/index.js';
 import { listResearch, getResearch } from '../lib/research/index.js';
 import { saveIdentity, approveIdentity, listIdentities } from '../lib/skills/identities.js';
 
@@ -30,6 +30,11 @@ export const routes = (registry) => {
         'Content-Type': 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
         'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
       } });
+    } },
+    // { budgetUsd, maxMinutes }: a second look by the quality role
+    { method: 'POST', pattern: /^\/api\/jobs\/(\w+)\/review$/, async handler(request, env, user, m) {
+      const { budgetUsd, maxMinutes } = await request.json().catch(() => null) || {};
+      return json(await reviewJob(env, user, m[1], { budgetUsd, maxMinutes }, opts), 201);
     } },
     // ?skills=research,docx -> { runs, lowUsd, highUsd }
     { method: 'GET', pattern: /^\/api\/jobs\/estimate$/, async handler(request, env, user) {

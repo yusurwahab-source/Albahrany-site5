@@ -21,6 +21,7 @@ const LEASE_MS = 10 * 60000;
 const POLL_GAP_MS = 3000;            // a page refreshing its status does not hammer the runtime
 const COLLECT_TRIES = 3;
 const MAX_ARTIFACTS = 100;
+const WEB_SKILLS = ['research', 'study'];
 
 const bad = (message) => new HttpError(400, 'bad_request', message);
 const short = (e) => String(e && e.message || e).slice(0, 300);
@@ -30,7 +31,7 @@ const short = (e) => String(e && e.message || e).slice(0, 300);
 /**
  * Start a heavy job. input: { goal, files: [{ versionId } | { name, bytes, mime }], budgetUsd, maxMinutes,
  * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], identity, projectId, taskRef, visibility,
- * role: the digital employee whose work this is }.
+ * role: the digital employee whose work this is, reviewOf: the job this one reviews (see reviewJob) }.
  * Only the files listed here reach the sandbox, and with the company_docs skill the company identity
  * (identity: its name, 'neutral', or left out for the usual one).
  */
@@ -65,8 +66,8 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
 
   const network = normalizeNetwork(input.network);
   if (network.mode !== 'none' && !(await getSetting(db, 'feature.internet_research', scope, true))) throw new HttpError(409, 'internet_off', 'internet use is switched off');
-  if (skills.some((s) => s.name === 'research')) {
-    if (network.mode === 'none') throw bad('the research skill needs the internet: set network');
+  if (skills.some((s) => WEB_SKILLS.includes(s.name))) {
+    if (network.mode === 'none') throw bad('this skill needs the internet: set network');
     // off until someone who may change settings switches it on, for everything or for this project or task
     if (!(await getSetting(db, 'feature.deep_research', scope, false))) throw new HttpError(409, 'research_off', 'research is switched off');
   }
@@ -80,9 +81,9 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const id = newId('job');
   const at = nowIso(now);
   await db.batch([
-    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at, role, skills)
-        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at, role, JSON.stringify(skills.map(({ name, version }) => ({ name, version })))),
+    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at, role, skills, review_of)
+        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at, role, JSON.stringify(skills.map(({ name, version }) => ({ name, version }))), input.reviewOf || null),
     ...files.map((f, i) => db.prepare('INSERT INTO exec_job_files (job_id, seq, name, version_id, bytes, sha256, r2_key, mime) VALUES (?,?,?,?,?,?,?,?)').bind(id, i, f.name, f.versionId, f.bytes, f.sha256, f.versionId ? null : f.r2Key || inputKey(id, i), f.mime)),
   ]);
   const refusal = await reservationRefusal(db, { budgetUsd, taskLimit, projectId, taskRef, scope });
@@ -249,6 +250,37 @@ export async function cancelJob(env, user, id, opts = {}) {
   return view(db, id);
 }
 
+/**
+ * A second look at a finished job by the quality role, in a new sandbox that knows only the request and
+ * the files handed in. It costs money like any job, so whoever calls this has the person confirm it.
+ */
+export async function reviewJob(env, user, id, { budgetUsd, maxMinutes } = {}, opts = {}) {
+  const db = env.HQ_DB;
+  const job = await findJob(env, user, id);
+  if (job.review_of) throw new HttpError(409, 'already_a_review', 'a review is not reviewed again');
+  if (job.status !== 'done') throw new HttpError(409, 'not_finished', 'only finished work can be reviewed');
+  const rows = (await db.prepare(`SELECT id FROM exec_artifacts a WHERE job_id = ?
+      AND attempt = (SELECT MAX(attempt) FROM exec_artifacts WHERE job_id = a.job_id AND name = a.name) ORDER BY rowid LIMIT ?`).bind(id, MAX_FILES).all()).results;
+  if (!rows.length) throw new HttpError(409, 'nothing_to_review', 'the job left no files');
+  const files = [];
+  for (const a of rows) files.push(await getArtifact(env, user, a.id));
+  const network = JSON.parse(job.network);
+  return startJob(env, user, {
+    goal: `You are the independent quality reviewer. Somebody else did the work below; its files are attached. Do not redo it and do not correct the files: find what is wrong.
+- Does it answer the request, all of it? What is missing?
+- Follow the main figures back to their source or calculation, also between the files. With a skill that has a check or verify step, run it.
+- With network access, open the sources behind the statements that decide the result, and say whether they support them.
+- Are assumptions visible as assumptions? Would the conclusion survive if the weakest one were wrong?
+Hand in one file, review.md, in the language of the request: first the verdict (ready, ready after corrections, not ready), then each finding with its place, its weight and what to do, then what you could not check.
+
+The request was:
+${job.goal}`,
+    files, budgetUsd, maxMinutes, network: network.mode === 'hosts' ? { hosts: network.hosts } : network.mode,
+    skills: JSON.parse(job.skills).map((s) => s.name).filter((n) => n !== 'company_docs'),
+    role: 'quality_assurance', projectId: job.project_id, taskRef: job.task_ref, visibility: job.visibility, reviewOf: id,
+  }, opts);
+}
+
 /** One returned file: { name, mime, bytes }. */
 export async function getArtifact(env, user, artifactId) {
   const a = await env.HQ_DB.prepare('SELECT * FROM exec_artifacts WHERE id = ?').bind(artifactId).first();
@@ -262,7 +294,7 @@ export async function getArtifact(env, user, artifactId) {
 const summaryView = (j) => ({
   id: j.id, goal: j.goal, status: j.status, stopReason: j.stop_reason, error: j.error, summary: j.summary, runtime: j.runtime, model: j.model,
   visibility: j.visibility, projectId: j.project_id, taskRef: j.task_ref, network: JSON.parse(j.network), skills: JSON.parse(j.skills), budgetUsd: j.budget_usd, usd: j.usd, costKnown: !!j.cost_known,
-  role: j.role, attempt: j.attempt, startedBy: j.owner_id, createdAt: j.created_at, deadlineAt: j.deadline_at, finishedAt: j.finished_at,
+  role: j.role, reviewOf: j.review_of, attempt: j.attempt, startedBy: j.owner_id, createdAt: j.created_at, deadlineAt: j.deadline_at, finishedAt: j.finished_at,
 });
 async function view(db, id) {
   const job = await db.prepare('SELECT * FROM exec_jobs WHERE id = ?').bind(id).first();

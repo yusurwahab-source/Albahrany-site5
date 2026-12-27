@@ -34,6 +34,14 @@ const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسو
 const RESUME_AFTER_MS = 90e3;
 const money = (n) => String(Math.round(n * 100) / 100);
 
+/** Why a confirmed action could not be done, in the person's words. */
+const REFUSED = {
+  role_disabled: 'الموظف الرقمي متوقف حالياً',
+  research_off: 'البحث المعمق متوقف. اكتب «شغل البحث المعمق» حتى يشتغل',
+  internet_off: 'البحث بالإنترنت متوقف. اكتب «شغل البحث بالإنترنت» حتى يشتغل',
+  heavy_tasks_off: 'الأعمال الثقيلة متوقفة. اكتب «شغل الأعمال الثقيلة» حتى تشتغل',
+};
+
 export async function handleMessage(env, user, message, deps = {}) {
   const db = env.HQ_DB;
   if (!user || !user.active) throw new HttpError(403, 'forbidden');
@@ -460,7 +468,7 @@ async function answerOpen(ctx, open, text) {
         const owner = await ctx.duty.owner(a.tool);
         if (owner) await ctx.duty.begin(owner);
         const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
-      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : e.code === 'role_disabled' ? 'الموظف الرقمي متوقف حالياً' : e.message}`); }
+      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : REFUSED[e.code] || e.message}`); }
     }
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
   }
@@ -591,6 +599,7 @@ async function think(ctx, text, deps, files) {
   const worker = ctx.worker = role?.name || 'executive_orchestrator';
   if (ctx.limits?.infoOnly) plan = { ...plan, tools: { internet: false, deepResearch: false, sandbox: false } };
   try { await ctx.duty.begin(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
+  ctx.internet = plan.tools.internet;
   const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });
   await ctx.duty.end(r.failed ? 'stopped' : 'done', worker);
 

@@ -14,7 +14,7 @@ import { listRoles, setRoleEnabled, startRole, finishRole } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -192,6 +192,9 @@ async function rules(ctx, text, deps) {
   const record = parseRecord(text);
   if (record) return statement(ctx, record);
 
+  const standing = parseProjectState(text, ctx.projects, ctx.conv.project_id);
+  if (standing) return onDuty(ctx, 'project_manager', () => projectState(ctx, standing));
+
   const reg = parseRegister(text);
   if (reg) {
     if (!reg.name && !ctx.conv.project_id) {
@@ -219,7 +222,7 @@ async function rules(ctx, text, deps) {
   const parsed = parseControl(text, { projects: ctx.projects, focusId: ctx.conv.project_id, models, roles });
   if (!parsed.commands.length) {
     const wanted = ctx.documents.currentVersion && parseLatest(text, ctx.projects, ctx.conv.project_id);
-    if (wanted?.project) return latest(ctx, wanted);
+    if (wanted?.project) return onDuty(ctx, 'document_controller', () => latest(ctx, wanted));
     const held = parseHoldings(text, ctx.projects, ctx.conv.project_id);
     return held && (held.what === 'projects' || ctx.documents.holdings) ? holdings(ctx, held) : null;
   }
@@ -232,6 +235,25 @@ async function rules(ctx, text, deps) {
   if (!parsed.rest.length) return out;
   const more = await think(ctx, [...parsed.rest, ...parsed.modifiers].join('. '), deps, { items: [] });
   return { ...more, reply: `${out.reply}\n\n${more.reply}`, pending: more.pending?.length ? more.pending : out.pending, sources: [...sources, ...(more.sources || [])] };
+}
+
+/** Work done by rule belongs to an office role too: a role that is off does nothing, and the others leave their trace. */
+async function onDuty(ctx, name, work) {
+  const row = (await listRoles(ctx.db, ctx.user)).find((r) => r.name === name);
+  if (!row) return work();
+  const scope = { projectId: ctx.conv.project_id, taskId: ctx.conv.id };
+  if (row.status === 'disabled' || (await getSetting(ctx.db, 'feature.' + name, scope, true)) === false) return offDuty(row);
+  await startRole(ctx.db, name, { taskRef: ctx.messageId });
+  let outcome = 'stopped';
+  try { const out = await work(); outcome = 'done'; return out; } finally { await finishRole(ctx.db, name, { taskRef: ctx.messageId, outcome }); }
+}
+const offDuty = (row) => ({ basis: 'chat', reply: `${row.definition.title_ar} متوقف حالياً، فما بديت. إذا تريد أشغله كول «شغل ${row.definition.title_ar}».` });
+
+async function projectState(ctx, { state, project, missing }) {
+  if (missing) return { basis: 'chat', reply: 'أي مشروع تقصد؟ اكتب الطلب ويا اسم المشروع.' };
+  const p = await store.setProjectState(ctx.db, ctx.user, project.id, state);
+  await store.focusProject(ctx.db, ctx.conv, project.id);
+  return { basis: 'action', reply: p.was === state ? `مشروع ${p.name} مسجل ${PROJECT_STATES[state]} من قبل.` : `تسجل: مشروع ${p.name} ${PROJECT_STATES[state]}${PROJECT_STATES[p.was] ? ` (جان ${PROJECT_STATES[p.was]})` : ''}.`, sources: [{ kind: 'project', id: p.id, title: p.name }] };
 }
 
 /** A person says a document was sent or approved. The version found is shown, and recorded after their yes. */
@@ -257,7 +279,7 @@ const listed = (names, total) => [...names.map((n, i) => `${i + 1}. ${n}`), ...(
 /** "How many projects", "which files": counted in the database, no model. */
 async function holdings(ctx, { what, project, missing }) {
   if (what === 'projects') {
-    const names = ctx.projects.map((p) => p.name).sort((a, b) => a.localeCompare(b, 'ar'));
+    const names = ctx.projects.map((p) => `${p.name}${PROJECT_STATES[p.status] ? ` (${PROJECT_STATES[p.status]})` : ''}`).sort((a, b) => a.localeCompare(b, 'ar'));
     return { basis: 'company', reply: names.length ? `مسجل عندي ${counted(names.length, ['مشروع واحد', 'مشروعين', 'مشاريع', 'مشروع'])}:\n${listed(names.slice(0, 40), names.length)}` : 'ماكو مشاريع مسجلة بعد.' };
   }
   if (missing) return { basis: 'chat', reply: 'أي مشروع تقصد؟ اكتب الطلب ويا اسم المشروع.' };
@@ -368,7 +390,7 @@ async function command(ctx, c, { models, roles }) {
       const s = await spend(db, { projectId: c.project?.id }), b = await getSetting(db, 'budget.monthly_usd', {}, 0);
       return { reply: c.project ? `صرف الذكاء الاصطناعي على ${c.project.name}: ${money(s.project)} دولار. وكل الشركة هذا الشهر: ${money(s.month)} دولار.` : `صرف الذكاء الاصطناعي هذا الشهر: ${money(s.month)} دولار${b > 0 ? ` من ميزانية ${money(b)} دولار` : '، والميزانية بعدها صفر'}.` };
     }
-    case 'tasks': {
+    case 'tasks': return onDuty(ctx, 'executive_assistant', async () => {
       let rows = await listTasks(db, user);
       if (ctx.group) rows = rows.filter((t) => t.visibility === 'shared');
       if (c.project) rows = rows.filter((t) => t.project_id === c.project.id);
@@ -382,7 +404,7 @@ async function command(ctx, c, { models, roles }) {
       if (rows.some((t) => t.visibility !== 'shared')) ctx.visibility = 'restricted';
       return { reply: `${heavy}المهام المفتوحة${where}: ${rows.length}\n${rows.slice(0, 10).map((t) => `- ${t.title}${name(t.assignee_id) ? ` (${name(t.assignee_id)})` : ''}${t.due_at ? `، الموعد ${new Date(Date.parse(t.due_at) + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')}` : ''}`).join('\n')}`,
         sources: rows.slice(0, 10).map((t) => ({ kind: 'task', id: t.id, title: t.title })) };
-    }
+    });
     case 'settings': {
       await requirePermission(db, user, 'settings.read');
       const at = { projectId: c.project?.id, taskId: conv.id };
@@ -506,7 +528,7 @@ async function think(ctx, text, deps, files) {
   if (roleName) {
     const row = (await listRoles(db, user)).find((r) => r.name === roleName);
     if (row && (row.status === 'disabled' || (await getSetting(db, 'feature.' + roleName, scope, true)) === false)) {
-      return { basis: 'chat', reply: `${row.definition.title_ar} متوقف حالياً، فما بديت. إذا تريد أشغله كول «شغل ${row.definition.title_ar}».` };
+      return offDuty(row);
     }
     role = row || null;
   }

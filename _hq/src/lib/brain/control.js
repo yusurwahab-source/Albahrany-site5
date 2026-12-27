@@ -30,7 +30,13 @@ export const ROLES = [
   { name: 'financial_analyst', re: '(?:موظف|قسم) (?:ال)?ماليه|(?:ال)?تحليل (?:ال)?مالي', asks: /تحليل مالي|دراسه ماليه|هامش|financial analysis/ },
   { name: 'contract_reviewer', re: '(?:موظف|قسم) (?:ال)?عقود', asks: /(?:راجع|دقق|لخص).* (?:ال)?عقد|contract review/ },
 ];
-export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || null; };
+/** Office work, looked at after the specialists. These roles are switched by their registry titles. */
+const OFFICE = [
+  { name: 'document_controller', asks: /(?<!\p{L})(?:اخر|احدث|كل) (?:ال)?(?:نسخه|نسخ|مراجعه|عرض|عقد|ملف)|(?<!\p{L})نسخ (?:ال)?(?:عرض|عقد|ملف|وثيق)|latest (?:version|revision|offer|quotation)/u },
+  { name: 'project_manager', asks: /(?<!\p{L})(?:حاله|وضع|موقف|تقدم) (?:ال)?(?:مشروع|مشاريع)|(?<!\p{L})(?:ال)?مشاريع (?:ال)?(?:متاخره|متوقفه|واقفه|مفتوحه|منتهيه)|project status/u },
+  { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
+];
+export const roleFor = (text) => { const f = fold(text); return [...ROLES, ...OFFICE].find((r) => r.asks.test(f))?.name || null; };
 
 export const QUALITY = { economy: 'اقتصادي', balanced: 'متوازن', maximum: 'أعلى جودة' };
 export const featureByKey = (key) => FEATURES.find((f) => f.key === key);
@@ -207,6 +213,22 @@ export function parseHoldings(text, projects, focusId) {
   }
   if (!what || !(asks || plural) || (what === 'projects' && (p.project || p.missing))) return null;
   return { what, project: p.project, missing: !!p.missing };
+}
+
+export const PROJECT_STATES = { open: 'شغال', on_hold: 'متوقف', done: 'منتهي', cancelled: 'ملغي' };
+const STATE_WORDS = { done: 'خلص خلصت خلصنا خلصناه انتهي انتهت انتهينا منتهي اكتمل مكتمل كمل finished done completed', on_hold: 'متوقف توقف واقف موقوف معلق paused', cancelled: 'انلغي التغي ملغي لغيناه cancelled canceled', open: 'شغال مفتوح مستمر جاري بدا بدينا active open' };
+const STATE_FILLER = new Set('سجل سجلي خلي اعتبر حاله حالته حالتها صار صارت رجع بعده هسه هسا حاليا الان اليوم تماما كله نهاييا من منه بيه هو ان انه مشروع المشروع is now'.split(' '));
+/** "Project X is finished" and nothing else: { state, project, missing }. */
+export function parseProjectState(text, projects, focusId) {
+  if (text.length > 160 || /[؟?]/.test(text)) return null;
+  const p = findProject(fold(text), projects, focusId);
+  if (!p.project && !p.missing) return null;
+  let state = null;
+  for (const w of p.rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    const hit = Object.keys(STATE_WORDS).find((k) => STATE_WORDS[k].split(' ').includes(w));
+    if (hit) { if (state) return null; state = hit; } else if (!STATE_FILLER.has(w)) return null;
+  }
+  return state && { state, project: p.project, missing: !p.project };
 }
 
 const NOT_MORE = /^(?:و?شكرا|تسلم\p{L}*|عفوا|تمام|زين|اوكي?|اي|نعم|لا|كلا|خلص|هلو|هلا|مرحبا|سلام|ليش|شلون|مو|ok|okay|yes|no|thanks|thank|hi|hello|why|great)(?!\p{L})/u;

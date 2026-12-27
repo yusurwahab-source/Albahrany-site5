@@ -483,5 +483,5 @@ export async function shareFiles(ctx, attachments) {
 const READS = new Set(['search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'security_check', 'find_repeated_work', 'review_skills', 'project_risks', 'search_documents', 'read_document', 'current_document']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
-  return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));
+  return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => !(ctx.dry && (t.write || t.sends)) && (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));
 }

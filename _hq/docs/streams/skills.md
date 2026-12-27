@@ -1,6 +1,6 @@
 # Stream D: Skills library (T-020, preparation; T-039 company documents)
 
-Maturity: **Implemented**. Each script was run on synthetic files on a development machine with the same Python libraries the sandbox documents. **No skill has run in the real sandbox**, and no agent has followed the instructions yet, so none is Integrated or Approved.
+Maturity: **Implemented**. Each script was run on synthetic files on a development machine with the same Python libraries the sandbox documents. One skill, `xlsx` v1, has run once in the real sandbox, with an invented list ([execution.md](execution.md), first real run). **The others have not**, and none is Approved.
 
 ## How it works
 - Sources: `skills/<name>/` (SKILL.md, scripts, LICENSE.txt, NOTICE.md) and `skills/_shared/` (Office helpers, `rtl.py`, `setup.sh`, one vendored package). `node skills/build.mjs` packs them into `src/lib/skills/packages.js`, which ships with the Worker; a test fails if that was forgotten.
@@ -10,7 +10,7 @@ Maturity: **Implemented**. Each script was run on synthetic files on a developme
 - To change a skill: edit it, raise its version in `skills/build.mjs`, run the build and `node skills/check.mjs`, add a `skill_versions` row in a migration.
 
 ## The skills library page
-`GET /api/skills` gives for each skill, in plain Arabic: what it does, what was tested, what was not, its status and version, and `realRuns`. The texts are in `src/lib/skills/about.js`, the one place to change them; a test fails when a skill has none. `realRuns` is counted from finished jobs in a real sandbox, so the page cannot claim a use that never happened. **It is 0 for all of them on 2026-12-27.**
+`GET /api/skills` gives for each skill, in plain Arabic: what it does, what was tested, what was not, its status and version, and `realRuns`. The texts are in `src/lib/skills/about.js`, the one place to change them; a test fails when a skill has none. `realRuns` is counted from finished jobs in a real sandbox, so the page cannot claim a use that never happened. On staging it is 1 for `xlsx` and 0 for the others (2026-12-27); production has had no run.
 
 `lastCheck` says when this very package last built its whole sample with every check passed, and what was checked: `{ at, checks: [Arabic sentence] }`, or null. The samples are in `skills/samples/`. The unit tests build all seven on every run (where Python and LibreOffice are present), and `node skills/check.mjs` records the result in `src/lib/skills/checked.js`, tied to the package's hash, so a changed skill loses its check until it is run again. **It is a check in a development session with invented content, not a run in the sandbox by an agent**; the page should say so.
 
@@ -28,7 +28,7 @@ Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629
 | Skill | Class | Source | Licence | Runtime | Needed for | Status |
 |---|---|---|---|---|---|---|
 | pdf | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Reading offers and catalogues, forms, PDFs | Experimental: implemented, not run in the sandbox |
-| xlsx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | BOQs, price comparisons, cost sheets | Experimental: implemented, not run in the sandbox |
+| xlsx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | BOQs, price comparisons, cost sheets | Experimental: one real sandbox run (2026-12-27, invented list) |
 | docx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Letters, contracts, reports | Experimental: implemented, not run in the sandbox |
 | pptx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Presentations | Experimental: implemented, not run in the sandbox |
 | skill-creator | Reference | anthropics/skills @719bc4d | Apache-2.0 | Development only | Writing and evaluating our skills | Not copied: its scripts need the `claude` command line |
@@ -68,7 +68,7 @@ Nothing is added to `package.json`. Upstream scripts were read before copying: t
 
 ## Known limits
 - Arabic scans: the sandbox has English OCR data only. The skill tells the agent to read page pictures itself; accuracy is unmeasured.
-- Arabic fonts in the sandbox are not documented. `setup.sh` prints a warning when there is none; check it in the first real run.
+- Arabic fonts in the sandbox are not documented. `setup.sh` prints a warning when there is none; the first real run did not settle it, so ask for it in the next one that makes a PDF or a picture.
 - LibreOffice draws PowerPoint tables left to right even when marked right to left, so that picture check cannot confirm the column order. Not checked in PowerPoint itself.
 - Arabic typed into PDF form fields may show unjoined letters in some viewers; FORMS.md gives another way.
 

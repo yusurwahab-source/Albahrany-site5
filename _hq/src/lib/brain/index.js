@@ -6,6 +6,7 @@ import { logEvent, userActor } from '../events.js';
 import { requirePermission, scopeFor } from '../permissions.js';
 import { getSetting, setSetting } from '../settings.js';
 import { listSkills } from '../skills/index.js';
+import { listIdentities, USES_IDENTITY } from '../skills/identities.js';
 import { planWork, spend } from '../resources.js';
 import { listTasks } from '../tasks.js';
 import { searchMemory } from '../memory.js';
@@ -67,7 +68,7 @@ export async function handleMessage(env, user, message, deps = {}) {
   const ctx = {
     env, db, user, conv, messageId, group: store.isGroup(conv), documents: deps.documents || documentStream, jobs: deps.jobs || execution, builtIn: TOOLS, now: new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16),
     evidence: new Map(), done: [], waiting: [], visibility: 'shared', tainted: false, usd: 0, ...book,
-    users: (await db.prepare('SELECT id, name FROM users WHERE active = 1').all()).results || [], skills: [], heavySkills: [], projects: [],
+    users: (await db.prepare('SELECT id, name FROM users WHERE active = 1').all()).results || [], skills: [], heavySkills: [], identities: [], projects: [],
   };
   let out;
   try { out = await respond(ctx, text, attachments, { ...deps, external, envelope }); }
@@ -456,6 +457,10 @@ async function think(ctx, text, deps, files) {
   }
   ctx.skills = (await db.prepare("SELECT name, description, current_version FROM skills WHERE status = 'approved' AND environment = 'fast' ORDER BY name").all()).results || [];
   if (plan.tools.sandbox) ctx.heavySkills = await listSkills(ctx.env, scope);
+  if (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) && (await scopeFor(db, user, 'identity.read'))) {
+    // a letterhead made for one party names that party, so it stays out of the group
+    ctx.identities = (await listIdentities(ctx.env, user)).filter((i) => i.status === 'approved' && !(ctx.group && i.onlyFor));
+  }
 
   const history = [];
   for (const m of await store.recentMessages(db, conv, ctx.messageId)) {

@@ -18,6 +18,7 @@ import { refuseSum, versionStates } from './offers.js';
 import { recordGap, contradiction } from './gaps.js';
 import { registerProject, focusProject, listProjects } from './store.js';
 import { QUALITY, FEATURES } from './control.js';
+import { USES_IDENTITY } from '../skills/identities.js';
 
 const MAX_JOB_SKILLS = 3;   // the skills library refuses more
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -217,9 +218,10 @@ export const TOOLS = {
     },
   },
   start_heavy_job: {
-    needs: 'sandbox', write: true, always: true, args: '{"goal": string, "files"?: [document id], "skills"?: [name], "network"?: "none"|"open", "budget_usd"?: number}',
+    needs: 'sandbox', write: true, always: true, args: '{"goal": string, "files"?: [document id], "skills"?: [name], "identity"?: letterhead name, "network"?: "none"|"open", "budget_usd"?: number}',
     description: (ctx) => 'Hand long work (a full study, building files, code) to the isolated computer. State the goal completely: it sees nothing but the goal, the files and the skills listed. The user confirms the cost limit first.'
-      + (ctx.heavySkills.length ? ` Name only the skills the work needs, at most ${MAX_JOB_SKILLS}: ${ctx.heavySkills.map((s) => `${s.name}: ${s.description}`).join(' | ')}` : ''),
+      + (ctx.heavySkills.length ? ` Name only the skills the work needs, at most ${MAX_JOB_SKILLS}: ${ctx.heavySkills.map((s) => `${s.name}: ${s.description}`).join(' | ')}` : '')
+      + (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) ? ` identity goes with ${USES_IDENTITY} only: leave it out for the usual letterhead, "neutral" for none${ctx.identities.map((i) => `, "${i.name}"${i.onlyFor ? ` (only for ${i.onlyFor})` : ''}`).join('')}. Name one only when the user asked for it; if it is not in this list, ask the user which one they mean.` : ''),
     async prepare(ctx, a) {
       if (!String(a.goal || '').trim()) throw bad('goal is required');
       const files = a.files || [];
@@ -229,12 +231,16 @@ export const TOOLS = {
       const unknown = skills.filter((n) => !ctx.heavySkills.some((s) => s.name === n));
       if (unknown.length) throw bad('these skills are not available: ' + unknown.join(', '));
       if (skills.length > MAX_JOB_SKILLS) throw bad(`at most ${MAX_JOB_SKILLS} skills for one job`);
+      const identity = a.identity || null;
+      if (identity && !skills.includes(USES_IDENTITY)) throw bad(`identity is used only with the ${USES_IDENTITY} skill`);
+      if (identity && identity !== 'neutral' && !ctx.identities.some((i) => i.name === identity)) throw bad(`no approved letterhead "${identity}". Ask the user which one they mean: ${['neutral', ...ctx.identities.map((i) => i.name)].join(', ')}`);
+      const letterhead = !skills.includes(USES_IDENTITY) ? null : identity === 'neutral' ? 'محايدة بدون هوية' : identity || ctx.identities.find((i) => i.usual)?.name || 'محايدة، لأن ماكو ترويسة معتمدة بعد';
       const limit = await getSetting(ctx.db, 'budget.task_usd', { projectId: ctx.conv.project_id }, 2);
-      return { goal: String(a.goal), files, skills, network: a.network === 'open' ? 'open' : 'none', budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
+      return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network: a.network === 'open' ? 'open' : 'none', budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
         projectId: ctx.conv.project_id, taskRef: ctx.messageId, visibility: ctx.visibility };
     },
-    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''})`,
-    async run(ctx, a) {
+    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''}${a.letterhead ? `، الترويسة: ${a.letterhead}` : ''})`,
+    async run(ctx, { letterhead, ...a }) {
       const j = await ctx.jobs.startJob(ctx.env, ctx.user, { ...a, files: a.files.map((versionId) => ({ versionId })) });
       return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${a.goal}` };
     },

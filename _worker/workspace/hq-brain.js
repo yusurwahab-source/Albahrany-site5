@@ -472,7 +472,6 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- team: the digital employees, as the records show them
   var DEPTS = [['executive', 'الإدارة والتنسيق'], ['engineering', 'الهندسة'], ['commercial', 'التجارية والمالية'], ['research', 'البحث والتطوير'], ['creative', 'التسويق والتصميم'], ['governance', 'الجودة والرقابة']];
-  var SKILL = { pdf: 'ملفات PDF', xlsx: 'جداول Excel', docx: 'مستندات Word', pptx: 'العروض التقديمية', company_docs: 'مستندات الشركة' };
   var VIEW3D = 'ab-hq-3d';
   var office = null, officeRoom = null, teamTimer, loadingOffice = null;
   function showTeam(quiet) {
@@ -568,6 +567,13 @@ window.ABHQ = function (kit) {
     return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { memberSheet(r, canEdit); } }, h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }),
       h('span', { class: 'txt' }, h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, memberState(r))), icon('chev')));
   }
+  /** Puts a sample request in the message box; the person sends it, changes it or leaves it. */
+  function ask(text) {
+    var typed = stored(DRAFT).trim();
+    store(DRAFT, typed ? typed + '\n' + text : text);
+    kit.dlg.close('link');
+    location.hash = '#/brain';
+  }
   var DID = { refused: 'لم يعمل لأنه موقوف', enabled: 'شُغّل', disabled: 'أُوقف' };
   /** What one employee does, what it did, and the owner's switch. */
   function memberSheet(r, canEdit) {
@@ -577,10 +583,13 @@ window.ABHQ = function (kit) {
       api('POST', 'hq/roles/' + encodeURIComponent(r.name), { enabled: sw.checked }).then(function () { kit.toast(sw.checked ? 'شُغّل.' : 'أُوقف.'); load(); if (/^#\/brain\/team$/.test(location.hash)) showTeam(true); },
         function (e) { sw.checked = !sw.checked; kit.toast(kit.errText(e), true); }).then(function () { sw.disabled = false; });
     } });
-    var skills = r.skills.map(function (s) { return SKILL[s]; }).filter(Boolean);
+    var missing = (r.waiting || []).filter(function (w) { return w.code !== 'off'; }); // the switch already says it is off
+    function facts(title, list) { return list && list.length ? h('div', { class: 'hq-able' }, h('b', null, title), h('ul', null, list.map(function (t) { return h('li', null, t); }))) : null; }
     kit.sheet({ title: r.title, noFocus: true, body: [
       r.mission ? h('p', { class: 'hq-mission' }, r.mission) : null,
-      skills.length ? h('p', { class: 'sheet-note' }, 'المهارات: ' + skills.join('، ')) : null,
+      missing.length ? h('div', { class: 'hq-waiting' }, h('b', null, 'ينقصه الآن'), h('ul', null, missing.map(function (w) { return h('li', null, w.text); }))) : null,
+      facts('يستطيع', r.can), facts('لا يستطيع', r.cannot),
+      r.ask && r.enabled ? h('button', { class: 'btn light block hq-ask', type: 'button', onclick: function () { ask(r.ask); } }, 'جرّب أن تطلب: «' + r.ask + '»') : null,
       r.approval ? h('p', { class: 'sheet-note' }, r.approval + '.') : null,
       canEdit && !r.always_on ? h('label', { class: 'hq-switch' }, h('span', null, h('b', null, 'متاح للعمل'), h('span', { class: 'meta' }, 'عند إيقافه لا يستخدمه العقل في أي طلب')), sw) : null,
       h('p', { class: 'sheet-note' }, 'أعمال أنجزها خلال ٣٠ يومًا: ' + NUM.format(r.done_30d)), past], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
@@ -648,7 +657,7 @@ window.ABHQ = function (kit) {
   // ---------------------------------------------------------------- the month's cost, the skills library, the state of each part
   var PURPOSE = { workspace: 'محادثات مساحة العمل', telegram: 'محادثات تيليجرام', email: 'البريد', sandbox: 'الأعمال الثقيلة', other: 'أعمال أخرى' };
   var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة' };
-  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد' };
+  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد' };
   function showSystem() {
     kit.render([top('settings'), kit.skeleton(3)]);
     // the skills have their own permission and list; if that one fails, the rest of the page still shows
@@ -665,7 +674,7 @@ window.ABHQ = function (kit) {
       d.skills ? d.skills.length ? h('ul', { class: 'list' }, d.skills.map(function (s) { return skill(s, d.live); })) : h('p', { class: 'empty-inline' }, 'لا مهارات بعد.') : h('p', { class: 'empty-inline' }, 'تعذر تحميل المهارات.')]);
   }
   function part(p) {
-    var bits = [p.why === 'failures' ? 'يعمل، وفشلت ' + NUM.format(p.failed) + ' من رسائله خلال ٧ أيام' : p.why ? OFF[p.why] || 'لا يعمل' : p.key === 'files' ? 'يقرأ العقل ' + NUM.format(p.readable) + ' من ' + NUM.format(p.total) : 'جاهز',
+    var bits = [p.why === 'failures' ? 'يعمل، وفشلت ' + NUM.format(p.failed) + ' من رسائله خلال ٧ أيام' : p.why ? OFF[p.why] || 'لا يعمل' : p.key === 'files' ? 'يستطيع العقل قراءة ' + NUM.format(p.readable) + ' من أصل ' + NUM.format(p.total) : 'جاهز',
       p.scans ? NUM.format(p.scans) + ' ممسوحة ضوئيًا لا يقرؤها بعد' : null, p.key === 'jobs' && p.failed ? 'لم يكتمل ' + NUM.format(p.failed) + ' خلال ٧ أيام' : null,
       p.last_at ? 'آخر عمل: ' + kit.ago(p.last_at) : p.last_at === null ? 'لم يعمل بعد' : null].filter(Boolean);
     return h('li', null, h('div', { class: 'main hq-row' }, h('span', { class: 'hq-lamp ' + (p.state === 'ok' ? 'on' : p.state === 'problem' ? 'off' : ''), 'aria-hidden': 'true' }),
@@ -690,6 +699,8 @@ window.ABHQ = function (kit) {
       s.does ? h('p', null, s.does) : null,
       s.tested ? h('p', null, h('b', null, 'ما جُرّب: '), s.tested) : null,
       s.notTested ? h('p', null, h('b', null, 'ما لم يُجرّب: '), s.notTested) : null,
+      s.lastCheck ? h('div', null, h('p', null, h('b', null, 'آخر فحص بمحتوى مخترع: '), kit.date(s.lastCheck.at)), h('ul', null, s.lastCheck.checks.map(function (c) { return h('li', null, c); })))
+        : s.lastCheck === null ? h('p', null, 'لم تُفحص هذه النسخة بعد.') : null,
       s.status !== 'approved' ? h('p', { class: 'ai-meta' }, live ? 'لا يستخدمها العقل قبل اعتمادها.' : 'تعمل في بيئة التجربة فقط، ولا يستخدمها النظام الفعلي قبل اعتمادها.') : null));
   }
 

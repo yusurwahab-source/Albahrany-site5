@@ -118,3 +118,9 @@ dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 .hq-skill > summary::after { content: "+"; margin-inline-start: auto; padding-inline-start: 12px; font-size: 22px; color: var(--muted); }
 .hq-skill[open] > summary::after { content: "−"; }
 .hq-skill p { margin: 0 0 10px; }
+.card h3 { margin: 16px 0 0; font-size: 15px; }
+.card > .done-list > summary { margin-block: 4px 0; }
+dialog.sheet .hq-able ul, dialog.sheet .hq-waiting ul { margin: 4px 0 12px; padding-inline-start: 20px; }
+.hq-waiting { margin-block: 12px; padding: 10px 14px 1px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); }
+.hq-ask { margin-block: 4px 12px; white-space: normal; }
+.hq-skill ul { margin: 0 0 10px; padding-inline-start: 20px; }

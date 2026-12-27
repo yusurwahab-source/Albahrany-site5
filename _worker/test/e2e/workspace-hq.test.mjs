@@ -144,6 +144,9 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await page.screenshot({ path: SHOTS + 'hq-phone-team.png', fullPage: true });
   await page.getByRole('button', { name: /مدير المشاريع/ }).click();
   await page.getByText('أنجز طلبًا').waitFor();
+  await page.getByText('لا يرى وضع الموقع').waitFor();
+  assert.ok(await page.locator('.hq-waiting li').count() > 0, 'what is missing now is said on the card');
+  await page.waitForTimeout(300);
   await shot(page, 'phone-team-member');
   await page.getByRole('switch', { name: /متاح للعمل/ }).click();
   await page.locator('.hq-steps', { hasText: 'أُوقف' }).waitFor();
@@ -152,6 +155,12 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await page.getByRole('button', { name: /المدير التنفيذي/ }).click();
   await page.getByText(/يفهم الهدف/).waitFor();
   assert.equal(await page.getByRole('switch').count(), 0, 'the conversation itself cannot be switched off here');
+  // a sample request goes into the message box and is not sent by itself
+  const sent = hq.state.chats.length;
+  await page.getByRole('button', { name: /جرّب أن تطلب/ }).click();
+  await page.getByLabel('رسالتك').waitFor();
+  assert.equal(await page.getByLabel('رسالتك').inputValue(), 'شنو الفرق بين الضمان والصيانة');
+  assert.equal(hq.state.chats.length, sent);
   const other = await open(DESK, STAFF);
   await go(other, '/brain/team');
   await other.getByRole('button', { name: /مدير المشاريع/ }).click();
@@ -298,6 +307,7 @@ test('costs, skills and system state on one page', async () => {
     await skill.getByText('مجرّبة ببيانات وهمية فقط').waitFor();
     await skill.locator('summary').click();
     await skill.getByText('ما لم يُجرّب').waitFor();
+    await skill.getByText('آخر فحص بمحتوى مخترع').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: SHOTS + 'hq-' + name + '-system.png', fullPage: true });
     assert.deepEqual(page.errors, []);

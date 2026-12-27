@@ -58,5 +58,13 @@ Nothing beyond releasing the HQ Worker before or together with the website's sta
 
 No dependency added.
 
+## Costs, skills and system state (T-031)
+- One page, `#/brain/system`, opened from «الإعدادات». Read only, no model call. Three parts:
+  - **System state**: AI, heavy work, Telegram, background work, company files. "Ready" needs everything the part depends on (switch, runtime, secret present, budget). It is read from settings and records; nothing is contacted to test it.
+  - **This month's cost**: by purpose (workspace chat, Telegram, heavy work, other), the costliest jobs, then by project, person and model. Needs `costs.read`; the split by person is for the owner only.
+  - **Skills library**: stream D's `GET /api/skills`: used in real work, tested with invented data only, or not tried; approved or not; what was not tested.
+- `GET /api/workspace/system` (permission `settings.read`): `{ live, costs | null, parts: [{ key, state: ok|off|problem, why?, last_at?, failed? }] }`. Code: `src/api/workspace-system.js`.
+- The employee card now shows stream B's `roleProfiles` (`can`, `cannot`, `waiting`, `ask`), added to each role in `GET /api/workspace/roles`. «جرّب أن تطلب» puts the sample request in the message box; the person sends it.
+
 ## Resume point
-Try the office on a mid-range phone after the staging release. Next in this stream: T-031 (costs, the skills library with each skill's true state, system state).
+Try the office on a mid-range phone. Left of T-037: task progress and cost boards in the office, and talking to one chosen employee.

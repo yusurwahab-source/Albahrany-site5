@@ -61,7 +61,7 @@ async function parts(env, user) {
     const v = visibilityWhere(files, user, 'd');
     const n = await db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(v.text_status = 'extracted'), 0) AS readable, COALESCE(SUM(v.text_status = 'needs_ocr'), 0) AS scans
         FROM documents d JOIN document_versions v ON v.id = d.current_version_id WHERE ${v.sql}`).bind(...v.args).first();
-    out.push(part('files', n.total ? null : 'empty', n));
+    out.push(part('files', !n.total ? 'empty' : !n.readable ? 'unread' : null, n));
   }
   return out;
 }

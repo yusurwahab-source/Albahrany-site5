@@ -112,6 +112,7 @@ test('team: every employee has its Arabic texts; states come from real events an
   assert.deepEqual(t.roles.filter((r) => !r.title || !r.mission).map((r) => r.name), []);
   assert.ok(t.by.quotation_specialist.approval);
   assert.equal(t.by.project_manager.approval, null);
+  assert.ok(t.roles.every((r) => r.can.length && r.cannot.length && r.ask && r.waiting.every((w) => w.code && w.text)), 'each says what it can, cannot and lacks');
   assert.ok(t.roles.every((r) => r.enabled && !r.working && r.last_at === null && r.done_30d === 0), 'nothing is claimed before it happened');
 
   await startRole(db, 'project_manager');

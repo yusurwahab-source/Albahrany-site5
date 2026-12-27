@@ -192,6 +192,19 @@ test('talking to one employee: the message goes to them until the person returns
   assert.deepEqual(page.errors, []);
 });
 
+test('a long confirmation fits the phone and is said once', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain');
+  await page.getByLabel('رسالتك').fill('نفذ كل التغييرات');
+  await page.getByRole('button', { name: 'إرسال' }).click();
+  await page.getByRole('button', { name: 'نعم', exact: true }).waitFor();
+  assert.equal(await page.getByText(/أسوي هذه التغييرات/).count(), 1);
+  await noOverflow(page);
+  assert.ok(await page.getByRole('button', { name: 'لا', exact: true }).isVisible());
+  await shot(page, 'phone-long-confirm');
+  assert.deepEqual(page.errors, []);
+});
+
 test('the 3D office: the same states, a room, a person, and back to the list', async () => {
   const page = await open(PHONE);
   const asked = [];

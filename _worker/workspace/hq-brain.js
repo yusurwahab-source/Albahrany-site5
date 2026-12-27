@@ -217,7 +217,8 @@ window.ABHQ = function (kit) {
     if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title)); }))));
     // only the newest question can still be answered; the answer is an ordinary message
     if (last && !conv.waiting) (m.pending || []).forEach(function (p) {
-      parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, h('p', null, p.title),
+      parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, (m.text || '').indexOf(p.title) < 0 ? h('p', null, p.title) : null, // the reply often says it already
+       
         (p.options || []).map(function (o) { return h('button', { class: 'btn light', type: 'button', onclick: function () { deliver(o, []); } }, o); })));
     });
     // who really answered, as the records say

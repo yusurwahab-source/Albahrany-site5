@@ -59,6 +59,7 @@ export async function startHq({ owner, staff }) {
     c.items.push({ id: newId('msg'), direction: 'in', text: b.text, attachments: b.attachments || [], sources: [], files: [], pending: [], created_at: nowIso() });
     const out = { id: newId('msg'), direction: 'out', text: 'فهمت طلبك: ' + b.text, role: b.role ? { name: b.role, title: (await listRoles(db, user)).find((r) => r.name === b.role).definition.title_ar } : null, attachments: [], sources: [], files: [], pending: [], created_at: nowIso() };
     if (/سجل/.test(b.text)) Object.assign(out, { text: 'هل أسجّل المشروع الآن؟', pending: [{ kind: 'confirmation', id: 'pnd_1', title: 'تسجيل المشروع فقط، بلا أي عمل عليه', options: ['نعم', 'لا'] }] });
+    if (/كل التغييرات/.test(b.text)) { const title = 'أسوي هذه التغييرات؟ ' + Array.from({ length: 8 }, (_, i) => `${i + 1}. أسجل مهمة متابعة توريد المعدات للمشروع التجريبي وأربطها بالملف supplier-offer-revision-${i}.pdf`).join('، '); Object.assign(out, { text: title + ' (نعم / لا)', pending: [{ kind: 'confirmation', id: 'pnd_2', title, options: ['نعم', 'لا'] }] }); }
     if (/ملخص/.test(b.text)) Object.assign(out, { text: '## الخلاصة\n- المشروع في مرحلة التسعير.\n- ينقصه جدول الكميات.\n<img src=x onerror=window.__xss=1>', sources: [{ kind: 'document', id: 'doc_1', title: 'ملخص المشروع' }], files: [{ versionId: 'ver_1', name: 'ملخص المشروع.pdf' }] });
     c.items.push(out);
     c.last_at = nowIso();

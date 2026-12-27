@@ -93,6 +93,17 @@ test('approvals and settings follow the brain\'s permissions', async () => {
   assert.equal((await read('settings', { method: 'POST', body: { key: 'quality.mode', value: 'economy' } })).body.values['quality.mode'], 'economy');
 });
 
+test('one employee: the real brain takes the role, and names who did the work', async () => {
+  hq.state.real = true;
+  const say = (body) => read('chat', { method: 'POST', body: { externalMessageId: 'r-' + Math.random(), ...body } });
+  assert.equal((await say({ text: 'مرحبا', role: 'nobody' })).status, 400);
+  const note = await say({ text: 'سجل ملاحظة: المخزن مغلق يوم الجمعة', role: 'cost_estimator' });
+  assert.deepEqual([note.status, note.body.role.name], [200, 'knowledge_manager'], 'the one who did it, not the one asked for');
+  const list = (await read('conversations/' + note.body.conversationId + '/messages')).body.results;
+  assert.deepEqual(list.map((m) => m.role && m.role.name), [null, 'knowledge_manager']);
+  hq.state.real = false;
+});
+
 test('costs, skills and system state', async () => {
   const s = (await read('system')).body;
   assert.deepEqual(s.parts.map((p) => p.key), ['ai', 'jobs', 'telegram', 'background', 'files']);

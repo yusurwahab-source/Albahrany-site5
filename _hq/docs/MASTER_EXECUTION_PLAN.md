@@ -313,12 +313,12 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: none yet
 
 ## T-039 Document identity templates (letterhead from existing files)
-- Status: `[~]` Assigned to stream D on 2026-12-26
+- Status: `[~]` Deployed: letterhead chosen (D-050) and stored in production HQ; the company_docs skill stays experimental until a first real sandbox run and the owner's yes to publish
 - Dependencies: T-020
 - Implementation: Find the logos and letterheads in the owner's two local folders (read-only); show her a short visual preview of the really different options with a recommendation and the source name; after her single choice, extract header, footer, margins, heading and table styles and empty signature places as reusable templates, separate from project content; keep client-specific variants apart and a neutral version; nothing inherited from examples (D-048).
 - Acceptance criteria: Owner chose once; Arabic, English, mixed numbers and units and page breaks checked by eye on rendered pages; no example data in any template.
 - Tests: Render each template with invented content in both languages and inspect the pictures.
-- Results:
+- Results: 2026-12-27 (stream D): owner chose the three-logo header once; previews rendered and checked by eye in LibreOffice, not in Word. The approved header is stored and approved in production HQ as identity "albahrany", version 1 (02:02 UTC, read back from database and storage; hash matches). No job can use it yet: budget was 0, no model key, no approval to send files.
 
 ## T-040 Correspondence register and real-case tests
 - Status: `[~]` Assigned to streams A and B on 2026-12-26
@@ -329,7 +329,7 @@ Standing limits: production deploys of the website repo, new paid resources, new
 - Results: 2026-12-26 read-only check on production (stream A): 130 places, 127 distinct files, 116 documents, 11 projects; 76 extracted, 22 need OCR, 29 stored unread (7 over 30 MB); 28 documents of unknown kind, overlapping the reading states (11 readable, 13 need OCR, 4 unreadable). The freezing-rooms case is filed on the correct sides (our offer and the supplier total); none of the eight former requests appears as our offer. Two documents stay misfiled in production until the release after PR 59 and one reclassify. Register of the second folder: pending the OCR read on the owner's computer.
 
 ## T-041 Document direction and state (draft, sent, approved)
-- Status: `[~]` Implemented and tested (PR 59, merged 4fcf533, migration 0102); on staging; not released to production
+- Status: `[~]` Implemented and tested (PR 59, merged 4fcf533, migration 0102); released to production at 5c3aa04 on 2026-12-27 (with PRs 63, 66, 67, 68); real-case check after the reclassify is pending
 - Dependencies: T-007
 - Implementation: Classification by sender, receiver and scope; separate notions of latest draft, last sent version and last approved version, each needing its own evidence (a draft is never proof of sending).
 - Acceptance criteria: `currentVersion` can answer each of the three and says "not known" where no evidence exists.

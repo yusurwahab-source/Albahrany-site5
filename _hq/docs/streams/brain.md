@@ -73,6 +73,10 @@ Confirmation ("نعم / لا") is required for: budgets, any setting the model p
 
 "Try again" (rule, `asksRetry`): a request that failed for the budget, the provider, too many steps, a refused answer or an internal error is kept in `meta.retry` of the reply for 48 hours. The words "try again" and nothing else run it again. Commands, voice notes and small talk in between do not lose it; a later request the model answered does. In the group each person repeats only their own.
 
+What is stored (rule, `parseHoldings`): how many projects or files there are, which projects, the files of one project. Counted in the database within what the person may see (shared only in the group), no model. The words for project are recognised when cut short or with one wrong letter. Anything more specific ("the late projects") goes on to the model, which has no tool for listing projects.
+
+One question in two messages: when the person's previous message is under two minutes old and was not understood (or is still being worked on), a following message of up to three words is read together with it. Its own rules are tried first; thanks, yes, no and the like are never joined.
+
 Language: Iraqi Arabic, unless the last thing the person wrote that is long enough to tell (four Latin words) is in another language, or the message names a language. A reply without Arabic letters is sent back to the model once.
 
 Instructions: the part that is the same for every message comes first; `cacheChars` tells `runModel` how long it is. Provider and `runModel` (shared core) must use it: until then nothing is cached.

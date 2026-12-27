@@ -49,6 +49,14 @@ export function unsupportedNumbers(reply, supported, { moneyOnly = false } = {})
   }).map((n) => n.value);
 }
 
+const ARABIC = /[\u0621-\u064A\u0671-\u06D3]/;
+const latinWords = (s) => (String(s || '').match(/\p{Script=Latin}{2,}/gu) || []).length;
+/** 'ar' for text with Arabic letters, 'other' for a sentence in Latin letters, null when it is too short to tell. */
+export const languageOf = (s) => (ARABIC.test(s || '') ? 'ar' : latinWords(s) >= 4 ? 'other' : null);
+/** Words, and none of them Arabic. */
+export const noArabic = (s) => !ARABIC.test(s || '') && latinWords(s) >= 2;
+export const namesLanguage = (s) => /english|arabic|انكليزي|انجليزي|عربي|كردي|تركي|فارسي|ترجم|translat/.test(norm(s));
+
 /** E-mail addresses in a text, lower case, each once. */
 export const addresses = (s) => [...new Set((String(s || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map((a) => a.toLowerCase()))];
 

@@ -1,7 +1,7 @@
 // Natural-language control (D-026): turns plain instructions into settings and lookups by rule, with
 // no model call. A clause counts as a command only when nothing else is left in it, so a sentence
 // that merely mentions a command goes to the conversation instead of being executed.
-import { fold, clauses, numbers } from './text.js';
+import { fold, norm, clauses, numbers } from './text.js';
 
 const OFF = '(?:وقفي?|اوقفي?|عطلي?|طفي|اطفي|الغي|لا تشغلي?|لا تستخدمي?|لا تسوي|بدون|stop|pause|disable|turn off|switch off)';
 const ON = '(?:رجعي? شغلي?|رجعي?|شغلي?|فعلي?|كملي?|استانفي?|enable|turn on|switch on|resume|start)';
@@ -177,3 +177,7 @@ export function parseRegister(text) {
   if (name && (m[1] || m[2]) && !m[3]) return null;          // "register this project with ..." is a sentence, not a name
   return { name: name.replace(/^["«]|["»]$/g, '') || null, rest: others };
 }
+
+const RETRY = /^(?:(?:please|pls|ok|now|رجاء|زين|هسه|طيب) )*(?:(?:try|do|run)(?: it| that| this)? (?:again|agian|agin|once more)|retry|again|(?:حاول|جرب)(?:ي|ها|ه|يها|يه)?(?: (?:مره ثانيه|مره اخري|من جديد|هسه))?|(?:عيد|اعد|كرر)(?:ي|ها|ه|يها|يه)?(?: (?:المحاوله|الطلب|مره ثانيه))?|مره ثانيه)(?: (?:please|pls|now|رجاء|هسه))*$/;
+/** "Try again" and nothing else. */
+export const asksRetry = (text) => RETRY.test(norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());

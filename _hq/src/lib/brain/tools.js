@@ -170,6 +170,18 @@ export const TOOLS = {
       return { data: { results: items.map((i) => ({ id: i.id, title: i.title, page: i.page, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, text: i.text, ...(i.ocrConfidence != null ? { ocr_unverified: true, ocr_confidence: i.ocrConfidence } : {}), ...(i.partial ? { incomplete_text: true } : {}) })) }, items };
     },
   },
+  read_document: {
+    documents: 'readDocument', description: 'Read one file from its beginning, by its id. Use it when the user asks about a file they sent, or to summarise or analyse a file. A long file comes in parts: call again with from = next_from until it is null, or say that you read only a part. ocr_unverified and incomplete_text mean the same as in search_documents.', args: '{"id": document id, "from"?: number}',
+    async run(ctx, a) {
+      const r = await ctx.documents.readDocument(ctx.db, ctx.user, String(a.id), { from: Number.isInteger(a.from) && a.from > 0 ? a.from : 0 });
+      const item = r && await documentItem(ctx, { versionId: r.versionId });
+      if (!item) throw bad('no such document');
+      const ocr = r.passages.map((p) => p.ocrConfidence).filter((c) => c != null);
+      Object.assign(item, { page: null, text: r.passages.map((p) => p.text).join('\n'), passages: r.passages.map(({ page, text }) => ({ page, text })), ocrConfidence: ocr.length ? Math.min(...ocr) : null, partial: r.partial });
+      return { data: { id: item.id, file: item.fileName, kind: item.docKind, project: item.projectName, version: item.versionLabel, date: item.docDate, next_from: r.next, ...(r.passages.length || r.next ? {} : { no_text: `nothing in this file could be read (${r.textStatus})` }),
+        ...(ocr.length ? { ocr_unverified: true, ocr_confidence: item.ocrConfidence } : {}), ...(r.partial ? { incomplete_text: true } : {}), parts: r.passages.map((p) => ({ page: p.page, text: p.text })) }, items: [item] };
+    },
+  },
   current_document: {
     documents: 'currentVersion', description: 'Which file of a kind is the newest in a project, and why; and apart from that the latest draft, the last one sent and the last one approved. Those are different answers: say which you mean, and never call a file sent or approved when its state is "not known". When needs_confirmation is true, say that a person must confirm it.', args: '{"kind": "our_quotation"|"supplier_offer"|"price_request"|"draft_contract"|"signed_contract"|"annex"|"comparison"|"boq"|"spec"|"drawing"|"report", "project"?: string}',
     async run(ctx, a) {
@@ -288,7 +300,7 @@ export async function shareFiles(ctx, attachments) {
   return { items, failed };
 }
 
-const READS = new Set(['search_memory', 'list_tasks', 'search_documents', 'current_document']);
+const READS = new Set(['search_memory', 'list_tasks', 'search_documents', 'read_document', 'current_document']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
   return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));

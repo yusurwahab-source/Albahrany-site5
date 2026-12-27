@@ -579,7 +579,7 @@ async function think(ctx, text, deps, files) {
     const last = history[history.length - 1], who = m.direction === 'out' ? 'assistant' : 'user';
     if (last && last.role === who) last.content += '\n' + content; else if (last || who === 'user') history.push({ role: who, content });
   }
-  ctx.support(text); ctx.support(ctx.now);
+  ctx.support(text);
   // the last thing the person wrote that is long enough to tell decides the language
   ctx.replyIn = namesLanguage(said.slice(-3).join(' ')) ? null : said.map(languageOf).filter(Boolean).pop() || 'ar';
   for (const i of files.items) { ctx.evidence.set(i.id, i); sentFiles.delete(i.id); }
@@ -612,6 +612,7 @@ async function think(ctx, text, deps, files) {
       out.reply += '\n(مسودة فقط، ما انرسلت لأحد)';
       if (/(?<!\p{L})(?:ب|ال|بال)?مرفق|attach/iu.test(norm(r.reply)) && !r.files.length) out.reply += '\n(النص يذكر مرفق وماكو ملف وياه، لازم يتحدد قبل الإرسال)';
     }
+    if (role?.department === 'creative' && ['company', 'general'].includes(r.basis)) out.reply += '\nمسودة محتوى: ما تنشر قبل موافقة المالكة.';
     if (!ctx.list && role?.department === 'engineering' && ['company', 'general'].includes(r.basis) && !ctx.limits?.infoOnly && !ctx.limits?.preliminary) out.reply += `\n${DRAFT_NOTE}`;
     if (cc) out.reply += `\n(CC مأخوذ من ${ccLabel(cc)})`;
     if (ctx.states && asksLatest(text)) out.reply += `\n${statesNote(ctx.states)}`;

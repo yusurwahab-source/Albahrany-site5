@@ -27,10 +27,28 @@ export const FEATURES = [
  *  their registry title. "Cancel the contracts" is about contracts, so ambiguous nouns need the word employee. */
 export const ROLES = [
   { name: 'quotation_specialist', re: '(?:موظف|قسم) (?:ال)?عروض(?: (?:ال)?اسعار)?|(?:ال)?تسعير|quotations?', asks: /عرض سعر|عرض اولي|عروض اسعار|quotation|proposal/ },
-  { name: 'marketing_agent', re: '(?:ال)?تسويق|marketing', asks: /تسويق|اعلان|منشور|marketing/ },
+  { name: 'marketing_agent', re: '(?:ال)?تسويق|marketing', asks: /تسويق|اعلان|marketing/ },
   { name: 'procurement_specialist', re: '(?:موظف|قسم) (?:ال)?(?:مشتريات|موردين)|procurement', asks: /قارن.*(?:موردين|مجهزين)|مقارنه (?:ال)?(?:موردين|مجهزين)|compare suppliers/ },
   { name: 'financial_analyst', re: '(?:موظف|قسم) (?:ال)?ماليه|(?:ال)?تحليل (?:ال)?مالي', asks: /تحليل مالي|دراسه ماليه|هامش|financial analysis/ },
   { name: 'contract_reviewer', re: '(?:موظف|قسم) (?:ال)?عقود', asks: /(?:راجع|دقق|لخص).* (?:ال)?عقد|contract review/ },
+];
+/** Work that would look like engineering by its words ("design a poster for the HVAC department"), so it is asked first. */
+const MAKERS = [
+  { name: 'quality_assurance', asks: /(?<!\p{L})(?:دقق|راجع|افحص|تاكد من)(?!\p{L}).*قبل (?:ما )?(?:ا|ن)?(?:دز|رسل)|final check/u },
+  { name: 'presentation_specialist', asks: /عرض تقديمي|بوربوينت|باوربوينت|(?<!\p{L})(?:بروفايل|نبذه) (?:ال)?شركه|presentation|powerpoint|company profile/u },
+  { name: 'graphic_designer', asks: /(?<!\p{L})(?:صمم|صممي|صمملي|تصميم|design)(?!\p{L}).*(?<!\p{L})(?:ال)?(?:بوستر|بنر|شعار|لوكو|لوغو|بروشور|فلاير|غلاف|بطاقه|poster|banner|logo|brochure|flyer)(?!\p{L})/u },
+  { name: 'content_creator', asks: /(?<!\p{L})(?:اكتب|اكتبي|اكتبلي|كتابه|جهز|جهزلي|صياغه|write)(?!\p{L}).*(?<!\p{L})(?:ال)?(?:منشور|منشورات|بوست|مقال|مقاله|كابشن|محتوي|post|article|caption)(?!\p{L})/u },
+];
+/** Research, development and governance, after the engineers. */
+const SPECIALISTS = [
+  { name: 'deep_researcher', asks: /(?<!\p{L})(?:ال)?بحث (?:ال)?(?:معمق|عميق)(?!\p{L})|deep research/u },
+  { name: 'business_developer', asks: /(?<!\p{L})فرص (?:ال)?(?:عمل|استثمار|جديده)|(?<!\p{L})(?:ال)?جدوي(?!\p{L})|feasibility|business opportunit/u },
+  { name: 'market_intelligence', asks: /(?<!\p{L})(?:ال)?منافسين(?!\p{L})|(?<!\p{L})مناقصات(?!\p{L})|(?<!\p{L})(?:اسعار|دراسه|ادرس|وضع|حاله) (?:ال)?سوق(?!\p{L})|competitors|new tenders|market (?:study|prices)/u },
+  { name: 'automation_engineer', asks: /(?<!\p{L})(?:ال)?(?:اتمته|نوتمت|اتمت)(?!\p{L})|automat(?:e|ion)/u },
+  { name: 'software_developer', asks: /(?<!\p{L})(?:سكربت|سكريبت|برمجلي|برمج)(?!\p{L})|(?<!\p{L})اكتب(?:لي)? (?:كود|برنامج)(?!\p{L})|write (?:a |some )?(?:script|code)/u },
+  { name: 'skills_developer', asks: /(?<!\p{L})مهاره جديده(?!\p{L})|new skill/u },
+  { name: 'risk_analyst', asks: /(?<!\p{L})(?:ال)?مخاطر(?!\p{L})|(?<!\p{L})risks?(?!\p{L})/u },
+  { name: 'security_reviewer', asks: /(?<!\p{L})(?:ال)?امن (?:ال)?(?:معلومات|بيانات)(?!\p{L})|(?<!\p{L})(?:ال)?صلاحيات(?!\p{L})|information security|who has access/u },
 ];
 /** Engineering work: a word that asks for engineering, and the discipline it is about, the first one named. */
 const ENGINEERING = /(?<!\p{L})(?:ال|لل|ب|و)*(?:معدات|اجهزه|احسب|حساب|حمل|احمال|اختار|اختيار|صمم|تصميم|مواصفات|مشابه(?:ه)?|يشبه|تشبه|equipment|sizing|design|similar|specifications?|loads?)(?!\p{L})/u;
@@ -54,7 +72,7 @@ const OFFICE = [
   { name: 'project_manager', asks: /(?<!\p{L})(?:حاله|وضع|موقف|تقدم) (?:ال)?(?:مشروع|مشاريع)|(?<!\p{L})(?:ال)?مشاريع (?:ال)?(?:متاخره|متوقفه|واقفه|مفتوحه|منتهيه)|project status/u },
   { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
 ];
-export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || engineerFor(f) || OFFICE.find((r) => r.asks.test(f))?.name || null; };
+export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || MAKERS.find((r) => r.asks.test(f))?.name || engineerFor(f) || SPECIALISTS.find((r) => r.asks.test(f))?.name || OFFICE.find((r) => r.asks.test(f))?.name || null; };
 
 /** Why a request could not be thought through, in the words the person reads. */
 export const REASONS = {

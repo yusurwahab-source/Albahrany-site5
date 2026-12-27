@@ -147,6 +147,13 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - The confirmation shows what earlier jobs with the same skills cost (`estimateJob`), or that there is no measurement yet, beside the cost limit.
 - A switch turned off between the question and the yes is explained in Arabic (`REFUSED` in `index.js`).
 
+## Research, creative and governance roles (T-033)
+- `roleFor` order: named specialists, makers (final check, presentation, design, content), engineers, then research, development, risk and security, then office work. A design or a post about a discipline is not engineering.
+- Each of the 13 roles has a guide (migration 0205). The three study roles reach for the `research` skill, the presentation role for `pptx`.
+- Answers of the creative roles end with the note that nothing is published before the owner approves. The brain has no publishing tool: batches are published by the separate media agent (`media-automation`). There is no live link between the two yet.
+- The security reviewer has no tool for the activity log and has to say so.
+- The date and the hour support only a date or an hour in an answer, never an amount or a quantity (`nowFigures`).
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
 import { docx, fakeR2 } from './documents.fixtures.mjs';
 import { handleMessage } from '../../src/lib/brain/index.js';
+import { unsupportedNumbers } from '../../src/lib/brain/text.js';
+import { equipmentList } from '../../src/lib/brain/engineering.js';
 import { roleFor } from '../../src/lib/brain/control.js';
 import { registerProject } from '../../src/lib/brain/store.js';
 import { ingestFile } from '../../src/lib/documents/index.js';
@@ -106,4 +108,12 @@ test('a finished list is still shown when the model fails after it', async () =>
   const m = scripted(similar('VRF'), { tool: 'equipment_list', args: { lines: [{ item: 'وحدة VRF', source: ids['rose-spec'] }] } });
   const r = await say('جهز قائمة معدات تكييف لعيادة', m);
   assert.match(r.reply, /1\. وحدة VRF، الكمية غير معروفة \[rose-spec/); assert.match(r.reply, /مسودة هندسية/);
+});
+
+test('the clock supports the date and the hour, never a quantity or an amount', () => {
+  const now = '2026-12-27T06:47', none = new Set();
+  assert.deepEqual(unsupportedNumbers('اليوم 27-12-2026 والساعة 06:47', none, { now }), []);
+  assert.deepEqual(unsupportedNumbers('السعر 47 دولار', none, { now }), ['47']); assert.deepEqual(unsupportedNumbers('السعر 27 دولار', none, { now, moneyOnly: true }), ['27']);
+  const ctx = { now, asked: '', evidence: new Map(), figures: () => none };
+  for (const quantity of [6, 47, 27]) assert.throws(() => equipmentList(ctx, { title: 'x', lines: [{ item: 'وحدة', quantity, assumption: 'تقدير' }] }), /nor given by the user/);
 });

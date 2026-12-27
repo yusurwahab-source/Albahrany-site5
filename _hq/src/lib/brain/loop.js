@@ -72,7 +72,7 @@ function problem(ctx, r) {
   if (claimsProfit(ctx, r.reply, cited.map((id) => ctx.evidence.get(id)))) return 'the difference between two offers is not profit: call it a difference, and say that scope, transport, installation and costs were not compared';
   const strange = addresses(r.reply).filter((a) => !ctx.addresses().has(a));
   if (strange.length) return `these addresses appear nowhere in this conversation: ${strange.join(', ')}`;
-  const made = unsupportedNumbers(r.reply, ctx.figures(), { moneyOnly: r.basis === 'general' });
+  const made = unsupportedNumbers(r.reply, ctx.figures(), { moneyOnly: r.basis === 'general', now: ctx.now });
   if (made.length) return `these figures appear in no result: ${made.join(', ')}`;
   return null;
 }

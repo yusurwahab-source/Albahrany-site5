@@ -357,10 +357,12 @@ test('a page that sends again while the first run is working is told so, not ans
 
 test('a quoted message is context; only the brain\'s own words keep full trust', async () => {
   const { db, u, env } = await setup();
-  const ask = (fromBrain) => handleMessage(env, u.owner, { text: 'سوي مهمة من هذا', envelope: { trust: 'internal', replyTo: { text: 'راجع جدول 45', fromBrain } } },
+  const said = await handleMessage(env, u.owner, { text: 'شنو أراجع؟' }, scripted({ reply: 'راجع جدول 45', basis: 'general' }));
+  const ask = (fromBrain, conversationId) => handleMessage(env, u.owner, { conversationId, text: 'سوي مهمة من هذا', envelope: { trust: 'internal', replyTo: { text: 'راجع جدول 45', fromBrain } } },
     scripted((q) => { assert.match(lastContent(q), /QUOTED MESSAGE.*جدول 45/s); return { tool: 'create_task', args: { title: 'راجع جدول 45' } }; }, { reply: 'تمام', basis: 'chat' }));
   assert.equal((await ask(false)).pending.length, 1); assert.equal((await listTasks(db, u.owner)).length, 0);
-  assert.equal((await ask(true)).pending.length, 0); assert.equal((await listTasks(db, u.owner)).length, 1);
+  assert.equal((await ask(true)).pending.length, 1, 'the brain never said this here');
+  assert.equal((await ask(true, said.conversationId)).pending.length, 0); assert.equal((await listTasks(db, u.owner)).length, 1);
 });
 
 test('a heavy job starts only for a full study, only after a yes that shows its cost limit', async () => {

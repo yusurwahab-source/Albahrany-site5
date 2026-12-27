@@ -242,7 +242,7 @@ async function processRow(env, deps, row, leaseMs, nowMs) {
       ...(attachmentErrors.length ? { attachmentErrors } : {}),
       envelope: {
         chatId: row.chat_id, messageId: row.message_id, senderTelegramId: row.sender_id, sentAt: row.sent_at,
-        trust: messages.some((x) => x.forward_origin) ? 'external' : 'internal',       // forwarded words are data, not the sender's own
+        trust: messages.some((x) => x.forward_origin || x.via_bot) ? 'external' : 'internal',   // forwarded words, or those of an inline bot, are data, not the sender's own
         ...(quoted ? { replyTo: { messageId: quoted.message_id, fromBrain: quoted.from?.id === botId(env), text: String(quoted.text ?? quoted.caption ?? '').slice(0, 1000) } } : {}),
       },
     });

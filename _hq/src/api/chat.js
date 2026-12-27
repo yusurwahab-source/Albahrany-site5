@@ -12,7 +12,7 @@ export const routes = [
       const b = await request.json().catch(() => null);
       if (!b || typeof b !== 'object') throw new HttpError(400, 'bad_request', 'a JSON body is required');
       // the channel is not the caller's to choose: this door is the workspace
-      return json(await handleMessage(env, user, { conversationId: b.conversationId, externalMessageId: b.externalMessageId, text: b.text, attachments: b.attachments }));
+      return json(await handleMessage(env, user, { conversationId: b.conversationId, externalMessageId: b.externalMessageId, text: b.text, attachments: b.attachments, role: b.role }));
     },
   },
   {

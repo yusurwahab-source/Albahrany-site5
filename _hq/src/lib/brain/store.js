@@ -33,29 +33,29 @@ export async function openConversation(db, user, { conversationId, channel = 'wo
 }
 
 /** Stores the inbound message. Returns null when this channel message was already stored. */
-export async function storeInbound(db, conv, user, { text, attachments, externalMessageId = null, replyTo = null, trust = 'internal' }) {
+export async function storeInbound(db, conv, user, { text, attachments, externalMessageId = null, replyTo = null, trust = 'internal', role = null }) {
   const id = newId('msg');
-  const r = await db.prepare(`INSERT INTO messages (id, conversation_id, direction, sender_id, trust, external_message_id, reply_to, text, attachments, created_at)
-      VALUES (?,?,'in',?,?,?,?,?,?,?) ON CONFLICT (conversation_id, external_message_id) DO NOTHING`)
-    .bind(id, conv.id, user.id, trust, externalMessageId === null ? null : String(externalMessageId), replyTo === null ? null : String(replyTo), text, JSON.stringify(attachments), nowIso()).run();
+  const r = await db.prepare(`INSERT INTO messages (id, conversation_id, direction, sender_id, trust, external_message_id, reply_to, text, attachments, meta, created_at)
+      VALUES (?,?,'in',?,?,?,?,?,?,?,?) ON CONFLICT (conversation_id, external_message_id) DO NOTHING`)
+    .bind(id, conv.id, user.id, trust, externalMessageId === null ? null : String(externalMessageId), replyTo === null ? null : String(replyTo), text, JSON.stringify(attachments), JSON.stringify(role ? { role } : {}), nowIso()).run();
   return r.meta.changes ? id : null;
 }
 export async function storeReply(db, conv, inboundId, out, meta) {
   await db.prepare("INSERT INTO messages (id, conversation_id, direction, trust, reply_to, text, meta, created_at) VALUES (?,?,'out','internal',?,?,?,?)")
-    .bind(newId('msg'), conv.id, inboundId, out.reply, JSON.stringify({ ...meta, sources: out.sources, files: out.files, pending: out.pending, usd: out.cost.usd }), nowIso()).run();
+    .bind(newId('msg'), conv.id, inboundId, out.reply, JSON.stringify({ ...meta, sources: out.sources, files: out.files, pending: out.pending, role: out.role, usd: out.cost.usd }), nowIso()).run();
 }
 export async function replyToDuplicate(db, conv, externalMessageId) {
-  const m = await db.prepare(`SELECT i.id AS inbound, o.id AS outbound, o.text, o.meta FROM messages i LEFT JOIN messages o ON o.reply_to = i.id AND o.direction = 'out'
+  const m = await db.prepare(`SELECT i.id AS inbound, i.meta AS asked, o.id AS outbound, o.text, o.meta FROM messages i LEFT JOIN messages o ON o.reply_to = i.id AND o.direction = 'out'
       WHERE i.conversation_id = ? AND i.external_message_id = ?`).bind(conv.id, String(externalMessageId)).first();
   const meta = JSON.parse(m.meta || '{}');
-  return { done: !!m.outbound, result: { conversationId: conv.id, messageId: m.inbound, reply: m.text || '', sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], cost: { usd: meta.usd ?? null }, duplicate: true } };
+  return { done: !!m.outbound, askedRole: JSON.parse(m.asked || '{}').role || null, result: { conversationId: conv.id, messageId: m.inbound, reply: m.text || '', sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], role: meta.role || null, cost: { usd: meta.usd ?? null }, duplicate: true } };
 }
 /** Claims a message whose run was cut off. False while the first run may still be working, or when another caller claimed it. */
 export async function takeOver(db, messageId, afterMs, nowMs = Date.now()) {
   const m = await db.prepare('SELECT created_at, meta FROM messages WHERE id = ?').bind(messageId).first();
   const since = JSON.parse(m.meta).claimed_at || m.created_at;
   if (nowMs - Date.parse(since) < afterMs) return false;
-  return (await db.prepare('UPDATE messages SET meta = ? WHERE id = ? AND meta = ?').bind(JSON.stringify({ claimed_at: nowIso(nowMs) }), messageId, m.meta).run()).meta.changes === 1;
+  return (await db.prepare('UPDATE messages SET meta = ? WHERE id = ? AND meta = ?').bind(JSON.stringify({ ...JSON.parse(m.meta), claimed_at: nowIso(nowMs) }), messageId, m.meta).run()).meta.changes === 1;
 }
 /** The words this person sent just before, when they were not understood or are still being worked on. */
 export async function unfinished(db, conv, beforeId, user, withinMs = 120e3, nowMs = Date.now()) {
@@ -81,6 +81,13 @@ export async function recentMessages(db, conv, beforeId, limit = 10) {
       WHERE m.conversation_id = ? AND m.rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY m.rowid DESC LIMIT ?`).bind(conv.id, beforeId, limit).all();
   return (r.results || []).reverse();
 }
+/** Whether these words are really a reply of the brain here that carried nothing from outside. A quote alone proves neither. */
+export async function ownWords(db, conv, quote) {
+  const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim(), q = flat(quote).slice(0, 150);
+  const r = await db.prepare("SELECT text, meta FROM messages WHERE conversation_id = ? AND direction = 'out' ORDER BY rowid DESC LIMIT 300").bind(conv.id).all();
+  const found = q ? (r.results || []).filter((m) => flat(m.text).includes(q)) : [];
+  return found.length > 0 && !found.some((m) => JSON.parse(m.meta || '{}').outside);
+}
 export async function listConversations(db, user) {
   const r = await db.prepare(`SELECT c.id, c.channel, c.created_at, (SELECT text FROM messages WHERE conversation_id = c.id ORDER BY rowid LIMIT 1) AS title,
       (SELECT MAX(created_at) FROM messages WHERE conversation_id = c.id) AS last_at
@@ -93,7 +100,7 @@ export async function listMessages(db, user, conversationId) {
   const r = await db.prepare('SELECT * FROM (SELECT rowid AS n, * FROM messages WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 200) ORDER BY n').bind(c.id).all();
   return (r.results || []).map((m) => {
     const meta = JSON.parse(m.meta || '{}');
-    return { id: m.id, direction: m.direction, text: m.text, attachments: JSON.parse(m.attachments).map((a) => ({ name: a.name, mime: a.mime })), sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], created_at: m.created_at };
+    return { id: m.id, direction: m.direction, text: m.text, attachments: JSON.parse(m.attachments).map((a) => ({ name: a.name, mime: a.mime })), sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], role: (m.direction === 'out' && meta.role) || null, created_at: m.created_at };
   });
 }
 

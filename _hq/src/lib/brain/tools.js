@@ -1,17 +1,18 @@
 // What the brain can do. Each tool checks permission through the core library it calls.
 //   needs:  a switch in the plan that must be on (internet, deepResearch, sandbox)
-//   write:  changes something; waits for the person once outside content has been read in the turn
+//   write:  changes something; waits for the person once outside or private content was read, now or in the messages before
 //   sends:  true = something leaves the company; waits for the person, and is not offered when only a draft was asked for
 //   always: true = always waits for the person
 //   description: text, or a function of ctx when it depends on what is available now
-//   prepare(ctx, args) -> args: checks and completes them before the person is asked
+//   prepare(ctx, args) -> args: checks and completes them before the person is asked, permission included
+//   label(args, ctx): what the person says yes to. It names everything that will be done, not only the title
 //   run(ctx, args) -> { data, items?, done? }: data goes to the model, items are citable evidence,
 //   done is the plain statement of what was actually changed.
 import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
-import { scopeFor } from '../permissions.js';
+import { scopeFor, requirePermission } from '../permissions.js';
 import { saveMemory, searchMemory, correctMemory, getMemory } from '../memory.js';
-import { createTask, listTasks, addTaskUpdate, createReminder } from '../tasks.js';
+import { createTask, listTasks, getTask, addTaskUpdate, createReminder } from '../tasks.js';
 import { getSetting, setSetting } from '../settings.js';
 import { calculate, norm, numbers, contentWords, isMoney, nowFigures } from './text.js';
 import { refuseSum, versionStates } from './offers.js';
@@ -69,6 +70,15 @@ async function projectNamed(ctx, name) {
   const p = (await listProjects(ctx.db, ctx.user)).find((x) => x.id === name || norm(x.name) === norm(name));
   if (!p) throw bad(`no registered project named "${name}"`);
   return p.id;
+}
+const TASK_STATES = { open: 'مفتوحة', in_progress: 'قيد العمل', waiting: 'تنتظر', done: 'خلصانة', cancelled: 'ملغية' };
+const local = (v) => new Date(Date.parse(v) + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+const parts = (...list) => list.filter(Boolean).join('، ');
+/** A task by id, as far as it may be spoken of here. */
+async function taskHere(ctx, id) {
+  const t = await getTask(ctx.db, ctx.user, String(id));
+  if (!t || (ctx.group && t.visibility !== 'shared')) throw bad('no such task');
+  return t;
 }
 /** An item found in this turn, as the links know it: a document is linked as a whole, with the version that was meant. */
 function linkable(ctx, id) {
@@ -131,7 +141,7 @@ export const TOOLS = {
   },
   save_memory: {
     write: true, description: 'Save what the user stated. Use their words; do not add anything.', args: '{"type": "fact"|"decision"|"opinion"|"assumption"|"suggestion"|"procedure"|"lesson"|"note"|"preference", "title": string, "body": string, "visibility"?: "shared"|"restricted"|"private"}',
-    label: (a) => `حفظ معلومة: ${a.body}`,
+    label: (a) => `حفظ معلومة${a.visibility === 'private' ? ' خاصة إلك' : ''}: ${a.title && !String(a.body).includes(a.title) ? `${a.title}: ` : ''}${a.body}`,
     async run(ctx, a) {
       onlyKnownFigures(ctx, `${a.title || ''} ${a.body || ''}`);
       const r = await saveStatement(ctx, { type: a.type, title: a.title, body: String(a.body || '').trim(), visibility: a.visibility || 'shared', entityId: ctx.conv.project_id });
@@ -141,7 +151,12 @@ export const TOOLS = {
   },
   correct_memory: {
     write: true, description: 'Replace a wrong or outdated memory record with a corrected statement from the user.', args: '{"id": string, "body": string}',
-    label: (a) => `تصحيح معلومة إلى: ${a.body}`,
+    async prepare(ctx, a) {
+      const old = await getMemory(ctx.db, ctx.user, String(a.id));
+      if (!old || (ctx.group && old.visibility !== 'shared')) throw bad('no such record');
+      return { ...a, old: old.body };
+    },
+    label: (a) => `تصحيح معلومة من: ${a.old} إلى: ${a.body}`,
     async run(ctx, a) {
       onlyKnownFigures(ctx, a.body);
       const r = await replaceRecord(ctx, String(a.id), String(a.body || '').trim());
@@ -160,7 +175,12 @@ export const TOOLS = {
   },
   create_task: {
     write: true, description: 'Create a task. Set due_at only when the user gave a time; follow_up_at is when to check for progress (default: due_at).', args: '{"title": string, "details"?: string, "assignee"?: string, "due_at"?: ISO, "follow_up_at"?: ISO, "priority"?: "low"|"normal"|"high"|"urgent", "project"?: string}',
-    label: (a) => `إنشاء مهمة: ${a.title}${a.assignee ? ` (${a.assignee})` : ''}`,
+    async prepare(ctx, a) {
+      await requirePermission(ctx.db, ctx.user, 'task.write');
+      userNamed(ctx, a.assignee); when(a.due_at, 'due_at'); when(a.follow_up_at, 'follow_up_at'); await projectNamed(ctx, a.project);
+      return a;
+    },
+    label: (a) => `إنشاء مهمة: ${parts(`${a.title}${a.assignee ? ` (${a.assignee})` : ''}`, a.details, a.due_at && `الموعد ${local(a.due_at)}`, a.follow_up_at && `المتابعة ${local(a.follow_up_at)}`, a.project && `مشروع ${a.project}`, ['high', 'urgent'].includes(a.priority) && 'مستعجلة')}`,
     async run(ctx, a) {
       const who = userNamed(ctx, a.assignee);
       const same = await ctx.db.prepare('SELECT * FROM tasks WHERE source_ref = ? AND title = ? AND assignee_id IS ?').bind(ctx.messageId, String(a.title || '').trim(), who?.id || null).first();
@@ -171,18 +191,26 @@ export const TOOLS = {
   },
   update_task: {
     write: true, description: 'Add progress to a task or change its status.', args: '{"id": string, "text"?: string, "status"?: "open"|"in_progress"|"waiting"|"done"|"cancelled", "follow_up_at"?: ISO}',
-    label: (a) => `تحديث مهمة: ${a.text || a.status}`,
+    async prepare(ctx, a) {
+      if (a.status && !Object.hasOwn(TASK_STATES, a.status)) throw bad('unknown status');
+      when(a.follow_up_at, 'follow_up_at');
+      return { ...a, task: (await taskHere(ctx, a.id)).title };
+    },
+    label: (a) => `تحديث مهمة «${a.task}»: ${parts(a.status && `تصير ${TASK_STATES[a.status]}`, a.text, a.follow_up_at && `المتابعة ${local(a.follow_up_at)}`)}`,
     async run(ctx, a) {
-      if (a.status && !['open', 'in_progress', 'waiting', 'done', 'cancelled'].includes(a.status)) throw bad('unknown status');
+      await taskHere(ctx, a.id);
       const t = await addTaskUpdate(ctx.db, ctx.user, String(a.id), { text: a.text, status: a.status || null, followUpAt: a.follow_up_at ? when(a.follow_up_at, 'follow_up_at') : undefined });
       return { data: { updated: t.id, status: t.status }, done: `تحدثت المهمة: ${t.title}` };
     },
   },
   create_reminder: {
     write: true, description: 'Remind the user, or another person, at a time.', args: '{"text": string, "due_at": ISO, "person"?: string}',
-    label: (a) => `تذكير: ${a.text}`,
+    async prepare(ctx, a) { await requirePermission(ctx.db, ctx.user, 'task.write'); userNamed(ctx, a.person); if (!a.text || !when(a.due_at, 'due_at')) throw bad('text and due_at are required'); return a; },
+    label: (a) => `تذكير${a.person ? ` إلى ${a.person}` : ''}: ${a.text}، ${local(a.due_at)}`,
     async run(ctx, a) {
-      const id = await createReminder(ctx.db, ctx.user, { text: a.text, dueAt: when(a.due_at, 'due_at'), forUserId: userNamed(ctx, a.person)?.id });
+      const who = userNamed(ctx, a.person);
+      // it reaches the other person as a notice of the system, so it says who asked for it
+      const id = await createReminder(ctx.db, ctx.user, { text: who && who.id !== ctx.user.id ? `${a.text} (من ${ctx.user.name})` : a.text, dueAt: when(a.due_at, 'due_at'), forUserId: who?.id });
       return { data: { created: id }, done: `انضاف التذكير: ${a.text}` };
     },
   },
@@ -335,12 +363,13 @@ export const TOOLS = {
     },
   },
   record_gap: {
-    description: 'Note important company information that is missing, as one short question with 2-4 likely answers.', args: '{"question": string, "options": [string], "why"?: string}',
-    async run(ctx, a) { const g = await recordGap(ctx.db, ctx.user, a); if (!g) throw bad('question is required'); return { data: { recorded: g.id } }; },
+    write: true, description: 'Note important company information that is missing, as one short question with 2-4 likely answers.', args: '{"question": string, "options": [string], "why"?: string}',
+    label: (a) => `سؤال مفتوح يحتاج جواب: ${a.question}${Array.isArray(a.options) && a.options.length ? ` (${a.options.join('، ')})` : ''}`,
+    async run(ctx, a) { await requirePermission(ctx.db, ctx.user, 'memory.write'); const g = await recordGap(ctx.db, ctx.user, { question: a.question, options: a.options, why: a.why, askUserId: ctx.personal ? ctx.user.id : null }); if (!g) throw bad('question is required'); return { data: { recorded: g.id } }; },
   },
   change_setting: {
     write: true, always: true, description: `Propose a setting change; the user confirms it. Keys: quality.mode (economy|balanced|maximum), budget.monthly_usd, budget.project_usd, budget.task_usd, ${FEATURES.map((f) => f.key).join(', ')} (true|false).`, args: '{"key": string, "value": any, "for_project"?: boolean}',
-    async prepare(ctx, a) { if (!Object.hasOwn(SETTING_VALUES, a.key) || !SETTING_VALUES[a.key](a.value)) throw bad('unknown setting or value'); return a; },
+    async prepare(ctx, a) { await requirePermission(ctx.db, ctx.user, 'settings.write'); if (!Object.hasOwn(SETTING_VALUES, a.key) || !SETTING_VALUES[a.key](a.value)) throw bad('unknown setting or value'); return a; },
     label: (a) => `تغيير الإعداد ${FEATURES.find((f) => f.key === a.key)?.label || a.key}: ${a.value === true ? 'شغال' : a.value === false ? 'واقف' : QUALITY[a.value] || a.value}`,
     async run(ctx, a) {
       const projectId = a.for_project || a.key === 'budget.project_usd' ? ctx.conv.project_id : null;
@@ -356,6 +385,7 @@ export const TOOLS = {
       + (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) ? ` identity goes with ${USES_IDENTITY} only: leave it out for the usual letterhead, "neutral" for none${ctx.identities.map((i) => `, "${i.name}"${i.onlyFor ? ` (only for ${i.onlyFor})` : ''}`).join('')}. Name one only when the user asked for it; if it is not in this list, ask the user which one they mean.` : '')
       + (ctx.heavySkills.some((s) => WEB.includes(s.name)) ? ` One question on the web takes the research skill, a full study takes study with xlsx and pptx; both always get the internet.` : ''),
     async prepare(ctx, a) {
+      await requirePermission(ctx.db, ctx.user, 'job.run');
       if (!String(a.goal || '').trim()) throw bad('goal is required');
       const files = a.files || [];
       if (!Array.isArray(files) || files.some((id) => ctx.evidence.get(id)?.kind !== 'document')) throw bad('files must be ids of documents found in this turn');
@@ -384,6 +414,7 @@ export const TOOLS = {
   review_heavy_job: {
     needs: 'sandbox', write: true, always: true, description: 'A second, independent look at a finished heavy job by the quality role, in a new sandbox. It costs money; the user confirms the cost limit. The id comes from list_heavy_jobs.', args: '{"id": string}',
     async prepare(ctx, a) {
+      await requirePermission(ctx.db, ctx.user, 'job.run');
       const job = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).find((j) => j.id === a.id);
       if (!job) throw bad('no such job');
       if (job.reviewOf) throw bad('this is a review already');
@@ -403,7 +434,14 @@ export const TOOLS = {
     async run(ctx) { const rows = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).slice(0, 20); if (rows.some((r) => r.visibility !== 'shared')) ctx.visibility = 'restricted'; return { data: { results: rows.map((j) => ({ id: j.id, goal: j.goal, status: j.status, usd: j.usd, ...(j.reviewOf ? { review_of: j.reviewOf } : {}) })) } }; },
   },
   cancel_heavy_job: {
-    write: true, description: 'Stop a running heavy job; finished parts are kept.', args: '{"id": string}', label: () => 'إيقاف المهمة الثقيلة',
+    write: true, description: 'Stop a running heavy job; finished parts are kept.', args: '{"id": string}', 
+    async prepare(ctx, a) {
+      await requirePermission(ctx.db, ctx.user, 'job.run');
+      const job = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).find((j) => j.id === a.id);
+      if (!job) throw bad('no such job');
+      return { id: job.id, goal: job.goal };
+    },
+    label: (a) => `إيقاف المهمة الثقيلة: ${a.goal}`,
     async run(ctx, a) { const j = await ctx.jobs.cancelJob(ctx.env, ctx.user, String(a.id)); return { data: { id: j.id, status: j.status }, done: `طلبت إيقاف المهمة: ${j.goal}` }; },
   },
   use_skill: {

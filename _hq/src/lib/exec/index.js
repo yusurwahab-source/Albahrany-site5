@@ -9,6 +9,7 @@ import { checkBudget } from '../resources.js';
 import { loadSkills, logSkillUse } from '../skills/index.js';
 import { identityFiles } from '../skills/identities.js';
 import { runtimes as builtIn } from './runtimes.js';
+import { firstRun } from './first-run.js';
 import { roleIsOff, nextAttempt, handover, storedFiles, afterwards } from './resume.js';
 import { normalizeNetwork, safeName, mostPrivate, sha256, MAX_FILES, MAX_FILE_BYTES, VISIBILITY_ORDER } from './limits.js';
 
@@ -313,6 +314,7 @@ async function view(db, id) {
 export async function advanceJobs(env, opts = {}) {
   const res = await env.HQ_DB.prepare(`SELECT id FROM exec_jobs WHERE status IN ${ACTIVE} OR cleanup = 'pending' ORDER BY COALESCE(polled_at, '') LIMIT 20`).all();
   await closeEarlier(env, opts);
+  try { await firstRun(env, startJob, opts); } catch (e) { console.error('first run', short(e)); }
   for (const { id } of res.results || []) {
     try { await advance(env, id, opts); } catch (e) { console.error('job', id, short(e)); }   // one bad job must not hold up the others' limits
   }

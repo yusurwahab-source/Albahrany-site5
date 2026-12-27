@@ -144,6 +144,9 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await page.screenshot({ path: SHOTS + 'hq-phone-team.png', fullPage: true });
   await page.getByRole('button', { name: /مدير المشاريع/ }).click();
   await page.getByText('أنجز طلبًا').waitFor();
+  await page.getByText('لا يرى وضع الموقع').waitFor();
+  assert.ok(await page.locator('.hq-waiting li').count() > 0, 'what is missing now is said on the card');
+  await page.waitForTimeout(300);
   await shot(page, 'phone-team-member');
   await page.getByRole('switch', { name: /متاح للعمل/ }).click();
   await page.locator('.hq-steps', { hasText: 'أُوقف' }).waitFor();
@@ -152,6 +155,12 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await page.getByRole('button', { name: /المدير التنفيذي/ }).click();
   await page.getByText(/يفهم الهدف/).waitFor();
   assert.equal(await page.getByRole('switch').count(), 0, 'the conversation itself cannot be switched off here');
+  // a sample request goes into the message box and is not sent by itself
+  const sent = hq.state.chats.length;
+  await page.getByRole('button', { name: /جرّب أن تطلب/ }).click();
+  await page.getByLabel('رسالتك').waitFor();
+  assert.equal(await page.getByLabel('رسالتك').inputValue(), 'شنو الفرق بين الضمان والصيانة');
+  assert.equal(hq.state.chats.length, sent);
   const other = await open(DESK, STAFF);
   await go(other, '/brain/team');
   await other.getByRole('button', { name: /مدير المشاريع/ }).click();
@@ -283,6 +292,27 @@ test('settings: the owner changes them, others only look', async () => {
   assert.ok(await other.getByRole('switch', { name: 'الأتمتة' }).isDisabled());
   await shot(other, 'desktop-settings-staff');
   assert.deepEqual(page.errors.concat(other.errors), []);
+});
+
+test('costs, skills and system state on one page', async () => {
+  const at = new Date().toISOString(), add = (id, kind, usd, ref) => hq.state.db.prepare("INSERT INTO costs (id, at, kind, provider, model, usd, user_id, task_ref) VALUES (?,?,?,'anthropic','claude-haiku-5-5',?,'usr_owner',?)").bind(id, at, kind, usd, ref).run();
+  await add('cst_a', 'sandbox', 1.4, null); await add('cst_b', 'model', 0.004, null);
+  for (const [size, name] of [[PHONE, 'phone'], [DESK, 'desktop']]) {
+    const page = await open(size);
+    await go(page, '/brain/settings');
+    await page.getByRole('link', { name: /الكلفة والمهارات وحالة النظام/ }).click();
+    await page.locator('.hq-bars li', { hasText: 'أعمال أخرى' }).getByText('أقل من سنت').waitFor();
+    await page.getByText('لم يُربط بعد').first().waitFor();
+    const skill = page.locator('.hq-skill', { hasText: 'مستندات وورد' });
+    await skill.getByText('مجرّبة ببيانات وهمية فقط').waitFor();
+    await skill.locator('summary').click();
+    await skill.getByText('ما لم يُجرّب').waitFor();
+    await skill.getByText('آخر فحص بمحتوى مخترع').waitFor();
+    await page.getByText('لم تُستخدم أي مهارة في عمل فعلي بعد').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: SHOTS + 'hq-' + name + '-system.png', fullPage: true });
+    assert.deepEqual(page.errors, []);
+  }
 });
 
 test('someone the brain does not know sees the workspace exactly as before', async () => {

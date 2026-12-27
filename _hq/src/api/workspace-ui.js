@@ -10,6 +10,8 @@ import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
 import { listRoles, setRoleEnabled } from '../lib/roles.js';
+import { roleProfiles } from '../lib/brain/profiles.js';
+import { routes as systemRoutes } from './workspace-system.js';
 
 /** The only settings the workspace panel may change, with the values each accepts. */
 const isBool = (v) => typeof v === 'boolean';
@@ -150,7 +152,7 @@ const JOBS_ACTIVE = `status IN (${ACTIVE.map((s) => `'${s}'`).join(',')})`;
 
 async function team(request, env, user) {
   const db = env.HQ_DB;
-  const roles = await listRoles(db, user);
+  const roles = await listRoles(db, user), profiles = await roleProfiles(env, user);
   const now = Date.now(), month = nowIso(now - 30 * 864e5);
   const turns = (await db.prepare(`SELECT subject_id name, MAX(CASE WHEN type = 'role.started' THEN at END) started, MAX(CASE WHEN type = 'role.finished' THEN at END) finished,
       SUM(CASE WHEN type = 'role.finished' AND at >= ? AND json_extract(data, '$.outcome') = 'done' THEN 1 ELSE 0 END) done
@@ -167,6 +169,7 @@ async function team(request, env, user) {
         name: r.name, department: r.department, title: r.definition.title_ar, mission: r.definition.mission_ar || null, approval: r.definition.approval_ar || null, skills: r.definition.skills || [],
         enabled: r.status !== 'disabled', always_on: r.name === ALWAYS_ON, working: inTurn || j.active > 0,
         last_at: [t.started, t.finished, j.last].filter(Boolean).sort().pop() || null, done_30d: (t.done || 0) + (j.done || 0),
+        ...profiles[r.name],
       };
     }),
   });
@@ -192,6 +195,7 @@ async function switchMember(request, env, user, match) {
 }
 
 export const routes = [
+  ...systemRoutes,
   { method: 'GET', pattern: /^\/api\/workspace\/roles$/, handler: team },
   { method: 'GET', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: teamMember },
   { method: 'POST', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: switchMember },

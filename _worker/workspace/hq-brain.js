@@ -85,6 +85,7 @@ window.ABHQ = function (kit) {
       if (sub === 'team') return showTeam();
       if (sub.slice(0, 2) === 'r/') return showResearch(sub.slice(2));
       if (sub === 'settings') return showSettings();
+      if (sub === 'system') return showSystem();
       var id = sub.slice(0, 2) === 'c/' ? sub.slice(2) : null;
       if (id && id !== conv.id) conv = fresh(id);
       showChat();
@@ -471,7 +472,6 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- team: the digital employees, as the records show them
   var DEPTS = [['executive', 'الإدارة والتنسيق'], ['engineering', 'الهندسة'], ['commercial', 'التجارية والمالية'], ['research', 'البحث والتطوير'], ['creative', 'التسويق والتصميم'], ['governance', 'الجودة والرقابة']];
-  var SKILL = { pdf: 'ملفات PDF', xlsx: 'جداول Excel', docx: 'مستندات Word', pptx: 'العروض التقديمية', company_docs: 'مستندات الشركة' };
   var VIEW3D = 'ab-hq-3d';
   var office = null, officeRoom = null, teamTimer, loadingOffice = null;
   function showTeam(quiet) {
@@ -567,6 +567,13 @@ window.ABHQ = function (kit) {
     return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { memberSheet(r, canEdit); } }, h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }),
       h('span', { class: 'txt' }, h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, memberState(r))), icon('chev')));
   }
+  /** Puts a sample request in the message box; the person sends it, changes it or leaves it. */
+  function ask(text) {
+    var typed = stored(DRAFT).trim();
+    store(DRAFT, typed ? typed + '\n' + text : text);
+    kit.dlg.close('link');
+    location.hash = '#/brain';
+  }
   var DID = { refused: 'لم يعمل لأنه موقوف', enabled: 'شُغّل', disabled: 'أُوقف' };
   /** What one employee does, what it did, and the owner's switch. */
   function memberSheet(r, canEdit) {
@@ -576,10 +583,13 @@ window.ABHQ = function (kit) {
       api('POST', 'hq/roles/' + encodeURIComponent(r.name), { enabled: sw.checked }).then(function () { kit.toast(sw.checked ? 'شُغّل.' : 'أُوقف.'); load(); if (/^#\/brain\/team$/.test(location.hash)) showTeam(true); },
         function (e) { sw.checked = !sw.checked; kit.toast(kit.errText(e), true); }).then(function () { sw.disabled = false; });
     } });
-    var skills = r.skills.map(function (s) { return SKILL[s]; }).filter(Boolean);
+    var missing = (r.waiting || []).filter(function (w) { return w.code !== 'off'; }); // the switch already says it is off
+    function facts(title, list) { return list && list.length ? h('div', { class: 'hq-able' }, h('b', null, title), h('ul', null, list.map(function (t) { return h('li', null, t); }))) : null; }
     kit.sheet({ title: r.title, noFocus: true, body: [
       r.mission ? h('p', { class: 'hq-mission' }, r.mission) : null,
-      skills.length ? h('p', { class: 'sheet-note' }, 'المهارات: ' + skills.join('، ')) : null,
+      missing.length ? h('div', { class: 'hq-waiting' }, h('b', null, 'ينقصه الآن'), h('ul', null, missing.map(function (w) { return h('li', null, w.text); }))) : null,
+      facts('يستطيع', r.can), facts('لا يستطيع', r.cannot),
+      r.ask && r.enabled ? h('button', { class: 'btn light block hq-ask', type: 'button', onclick: function () { ask(r.ask); } }, 'جرّب أن تطلب: «' + r.ask + '»') : null,
       r.approval ? h('p', { class: 'sheet-note' }, r.approval + '.') : null,
       canEdit && !r.always_on ? h('label', { class: 'hq-switch' }, h('span', null, h('b', null, 'متاح للعمل'), h('span', { class: 'meta' }, 'عند إيقافه لا يستخدمه العقل في أي طلب')), sw) : null,
       h('p', { class: 'sheet-note' }, 'أعمال أنجزها خلال ٣٠ يومًا: ' + NUM.format(r.done_30d)), past], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
@@ -596,7 +606,7 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- settings
   var USD = new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 });
-  function usd(n) { return USD.format(n) + ' دولار'; }
+  function usd(n) { return n > 0 && n < 0.01 ? 'أقل من سنت' : USD.format(n) + ' دولار'; }
   function showSettings() {
     kit.render([top('settings'), kit.skeleton(3)]);
     api('GET', 'hq/settings').then(kit.live(drawSettings), kit.live(function (e) { failed('settings', e); }));
@@ -634,6 +644,7 @@ window.ABHQ = function (kit) {
     kit.render([top('settings'),
       locked ? h('p', { class: 'chat-note' }, 'يغيّر هذه الإعدادات صاحب الشركة فقط.') : null,
       h('div', { class: 'card' }, modes), money,
+      h('ul', { class: 'list' }, h('li', null, h('a', { class: 'main', href: '#/brain/system' }, icon('list', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, 'الكلفة والمهارات وحالة النظام'), h('span', { class: 'meta' }, 'على ماذا انصرفت الكلفة، وما يستطيع العقل عمله الآن')), icon('chev')))),
       h('div', { class: 'card' },
         toggle('work.background_paused', 'إيقاف العمل في الخلفية', 'يتوقف كل عمل تلقائي، وتبقى المحادثة تعمل'),
         toggle('feature.heavy_tasks', 'الأعمال الثقيلة', 'الدراسات الطويلة وإنشاء الملفات'),
@@ -641,6 +652,57 @@ window.ABHQ = function (kit) {
       h('details', { class: 'done-list' }, h('summary', null, 'إعدادات متقدمة'), h('div', { class: 'card' },
         toggle('feature.internet_research', 'البحث في الإنترنت'), toggle('feature.deep_research', 'البحث المعمق', 'دراسات من مصادر متعددة، كلفتها أعلى'), toggle('feature.auto_followups', 'متابعة المهام تلقائيًا'), toggle('feature.notifications', 'التنبيهات'),
         h('p', { class: 'ai-meta' }, 'يختار العقل النموذج المناسب لكل طلب تلقائيًا. النماذج المتاحة: ', d.models.length ? h('bdi', { dir: 'ltr' }, d.models.map(function (m) { return m.id; }).join(', ')) : 'لا يوجد')))]);
+  }
+
+  // ---------------------------------------------------------------- the month's cost, the skills library, the state of each part
+  var PURPOSE = { workspace: 'محادثات مساحة العمل', telegram: 'محادثات تيليجرام', email: 'البريد', sandbox: 'الأعمال الثقيلة', other: 'أعمال أخرى' };
+  var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة' };
+  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد' };
+  function showSystem() {
+    kit.render([top('settings'), kit.skeleton(3)]);
+    // the skills have their own permission and list; if that one fails, the rest of the page still shows
+    var skills = api('GET', 'hq/skills').then(function (d) { return d.results; }, function () { return null; });
+    api('GET', 'hq/system').then(function (d) { return skills.then(function (list) { d.skills = list; return d; }); }).then(kit.live(drawSystem), kit.live(function (e) { failed('system', e); }));
+  }
+  function drawSystem(d) {
+    kit.render([top('settings'),
+      h('div', { class: 'hq-room-head' }, h('h2', null, 'الكلفة والمهارات وحالة النظام'), h('a', { class: 'btn light small', href: '#/brain/settings' }, 'الإعدادات')),
+      d.live ? null : h('p', { class: 'chat-note' }, 'هذه بيئة التجربة. أرقامها وحالتها منفصلة عن النظام الفعلي.'),
+      kit.sectionTitle('حالة النظام'), h('ul', { class: 'list' }, d.parts.map(part)),
+      d.costs ? [kit.sectionTitle('كلفة هذا الشهر'), costCard(d.costs)] : null,
+      kit.sectionTitle('مكتبة المهارات', d.skills && d.skills.length),
+      d.skills && d.skills.length && !d.skills.some(function (s) { return s.realRuns > 0; }) ? h('p', { class: 'chat-note' }, 'لم تُستخدم أي مهارة في عمل فعلي بعد. ما فُحص كان في جلسات التطوير وبمحتوى مخترع.') : null,
+      d.skills ? d.skills.length ? h('ul', { class: 'list' }, d.skills.map(function (s) { return skill(s, d.live); })) : h('p', { class: 'empty-inline' }, 'لا مهارات بعد.') : h('p', { class: 'empty-inline' }, 'تعذر تحميل المهارات.')]);
+  }
+  function part(p) {
+    var bits = [p.why === 'failures' ? 'يعمل، وفشلت ' + NUM.format(p.failed) + ' من رسائله خلال ٧ أيام' : p.why ? OFF[p.why] || 'لا يعمل' : p.key === 'files' ? 'يستطيع العقل قراءة ' + NUM.format(p.readable) + ' من أصل ' + NUM.format(p.total) : 'جاهز',
+      p.scans ? NUM.format(p.scans) + ' ممسوحة ضوئيًا لا يقرؤها بعد' : null, p.key === 'jobs' && p.failed ? 'لم يكتمل ' + NUM.format(p.failed) + ' خلال ٧ أيام' : null,
+      p.last_at ? 'آخر عمل: ' + kit.ago(p.last_at) : p.last_at === null ? 'لم يعمل بعد' : null].filter(Boolean);
+    return h('li', null, h('div', { class: 'main hq-row' }, h('span', { class: 'hq-lamp ' + (p.state === 'ok' ? 'on' : p.state === 'problem' ? 'off' : ''), 'aria-hidden': 'true' }),
+      h('span', { class: 'txt' }, h('span', { class: 'name' }, PART[p.key] || p.key), h('span', { class: 'meta' + (p.state === 'problem' ? ' hq-late' : '') }, bits.join(' · ')))));
+  }
+  function costCard(c) {
+    function table(title, list, name) {
+      if (!list || !list.length) return null;
+      return [h('h3', null, title), h('ul', { class: 'hq-bars' }, list.map(function (r) {
+        return h('li', null, h('span', null, name ? name(r) : h('bdi', null, r.key)), h('b', null, usd(r.usd)), h('progress', { max: String(c.spent_usd), value: String(Math.min(r.usd, c.spent_usd)), 'aria-hidden': 'true' }));
+      }))];
+    }
+    return h('div', { class: 'card' },
+      h('p', { class: 'hq-cost' }, 'صُرف: ', h('b', null, usd(c.spent_usd)), c.budget_usd ? ' من ' + usd(c.budget_usd) : '، ولم تُحدد ميزانية', c.reserved_usd ? '، ومحجوز لأعمال جارية: ' + usd(c.reserved_usd) : null),
+      c.purposes.length ? table('على ماذا', c.purposes, function (r) { return PURPOSE[r.key] || PURPOSE.other; }) : h('p', { class: 'sheet-note' }, 'لم يُصرف شيء هذا الشهر.'),
+      table('أكثر الأعمال كلفة', c.jobs.map(function (j) { return { key: j.goal, usd: j.usd }; })),
+      c.models.length ? h('details', { class: 'done-list' }, h('summary', null, 'تفاصيل أكثر'), table('حسب المشروع', c.projects), table('حسب الشخص', c.people), table('حسب النموذج', c.models)) : null);
+  }
+  function skill(s, live) {
+    var state = s.realRuns > 0 ? 'أعمال فعلية أنجزتها: ' + NUM.format(s.realRuns) : s.tested ? 'مجرّبة ببيانات وهمية فقط' : 'لم تُجرّب بعد';
+    return h('li', null, h('details', { class: 'hq-skill' }, h('summary', null, h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, s.title)), h('span', { class: 'meta' }, state + (s.status === 'approved' ? ' · معتمدة' : ' · غير معتمدة بعد')))),
+      s.does ? h('p', null, s.does) : null,
+      s.tested ? h('p', null, h('b', null, 'ما جُرّب: '), s.tested) : null,
+      s.notTested ? h('p', null, h('b', null, 'ما لم يُجرّب: '), s.notTested) : null,
+      s.lastCheck ? h('p', null, h('b', null, 'آخر فحص بمحتوى مخترع، في جلسة تطوير: '), kit.date(s.lastCheck.at) + '. ' + s.lastCheck.checks.join('، ') + '.')
+        : s.lastCheck === null ? h('p', null, 'لم تُفحص هذه النسخة بعد.') : null,
+      s.status !== 'approved' ? h('p', { class: 'ai-meta' }, live ? 'لا يستخدمها العقل قبل اعتمادها.' : 'تعمل في بيئة التجربة فقط، ولا يستخدمها النظام الفعلي قبل اعتمادها.') : null));
   }
 
   return { on: on, start: start, show: show, homeCard: homeCard };

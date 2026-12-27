@@ -169,7 +169,8 @@ async function describeVersion(db, versionId) {
 
 /**
  * Passages that answer a search, best first, each with its document, version and page. A hit on the file name
- * alone has text null. ocrConfidence is set when the passage was read by OCR: its figures need checking. Old versions are left out unless includeOld. Weak matches are dropped: no result beats a wrong one.
+ * alone has text null. ocrConfidence is set when the passage was read by OCR: its figures need checking.
+ * partial: some of the file could not be read, so what is missing here may still be in it. Old versions are left out unless includeOld. Weak matches are dropped: no result beats a wrong one.
  */
 export async function searchDocuments(db, user, query, { projectId = null, kind = null, includeOld = false, limit = 10 } = {}) {
   const scope = await requirePermission(db, user, 'document.read');
@@ -191,7 +192,7 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   for (const r of rows) {
     const words = new Set(searchTerms([r.passage, r.file_name, r.project_name, r.project_aliases].filter(Boolean).join(' ')));
     const coverage = terms.filter((t) => words.has(t)).length / terms.length;
-    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, coverage, rank: r.rank });
+    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, partial: r.text_status === 'needs_ocr', coverage, rank: r.rank });
   }
   const withText = new Set(scored.filter((s) => s.chunkId).map((s) => s.versionId));
   return scored.filter((s) => s.chunkId || !withText.has(s.versionId))

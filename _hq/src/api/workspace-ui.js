@@ -9,6 +9,7 @@ import { listTasks } from '../lib/tasks.js';
 import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
+import { listRoles, setRoleEnabled } from '../lib/roles.js';
 
 /** The only settings the workspace panel may change, with the values each accepts. */
 const isBool = (v) => typeof v === 'boolean';
@@ -58,6 +59,7 @@ async function recentJobs(env, user, money) {
   if (!(await scopeFor(env.HQ_DB, user, 'job.read'))) return [];
   return (await listJobs(env, user)).slice(0, 10).map((j) => ({
     id: j.id, goal: j.goal.slice(0, 200), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
+    last_progress: j.lastProgress ? j.lastProgress.slice(0, 200) : null,
     ...(money ? { usd: j.usd, budget_usd: j.budgetUsd } : {}),
   }));
 }
@@ -138,7 +140,60 @@ async function writeSetting(request, env, user) {
   return json(await readSettings(env.HQ_DB, user));
 }
 
+// ---- digital employees ------------------------------------------------------------------------
+// Everything shown comes from the registry, the events and the jobs. Who asked and what about is not
+// shown: a role may have worked in somebody's private conversation.
+const ALWAYS_ON = 'executive_orchestrator';   // the conversation itself; switching it off would change nothing
+const TURN_MS = 15 * 60000;                   // a start without an end is older than any turn: the turn was cut off
+const JOBS_ACTIVE = `status IN (${ACTIVE.map((s) => `'${s}'`).join(',')})`;
+
+async function team(request, env, user) {
+  const db = env.HQ_DB;
+  const roles = await listRoles(db, user);
+  const now = Date.now(), month = nowIso(now - 30 * 864e5);
+  const turns = (await db.prepare(`SELECT subject_id name, MAX(CASE WHEN type = 'role.started' THEN at END) started, MAX(CASE WHEN type = 'role.finished' THEN at END) finished,
+      SUM(CASE WHEN type = 'role.finished' AND at >= ? AND json_extract(data, '$.outcome') = 'done' THEN 1 ELSE 0 END) done
+      FROM events WHERE subject_kind = 'role' GROUP BY subject_id`).bind(month).all()).results;
+  const jobs = (await db.prepare(`SELECT role name, MAX(COALESCE(finished_at, created_at)) last, SUM(CASE WHEN ${JOBS_ACTIVE} THEN 1 ELSE 0 END) active,
+      SUM(CASE WHEN status = 'done' AND finished_at >= ? THEN 1 ELSE 0 END) done FROM exec_jobs WHERE role IS NOT NULL GROUP BY role`).bind(month).all()).results;
+  const turnOf = new Map(turns.map((t) => [t.name, t])), jobOf = new Map(jobs.map((j) => [j.name, j]));
+  return json({
+    can_edit: !!(await scopeFor(db, user, 'roles.write')),
+    roles: roles.map((r) => {
+      const t = turnOf.get(r.name) || {}, j = jobOf.get(r.name) || {};
+      const inTurn = !!t.started && !(t.finished >= t.started) && now - Date.parse(t.started) < TURN_MS;
+      return {
+        name: r.name, department: r.department, title: r.definition.title_ar, mission: r.definition.mission_ar || null, approval: r.definition.approval_ar || null, skills: r.definition.skills || [],
+        enabled: r.status !== 'disabled', always_on: r.name === ALWAYS_ON, working: inTurn || j.active > 0,
+        last_at: [t.started, t.finished, j.last].filter(Boolean).sort().pop() || null, done_30d: (t.done || 0) + (j.done || 0),
+      };
+    }),
+  });
+}
+
+async function teamMember(request, env, user, match) {
+  const db = env.HQ_DB, name = match[1];
+  if (!(await listRoles(db, user)).some((r) => r.name === name)) throw new HttpError(404, 'not_found');
+  const rows = (await db.prepare(`SELECT type, at, data FROM events WHERE subject_kind = 'role' AND subject_id = ?
+      AND type IN ('role.finished','role.refused','role.enabled','role.disabled') ORDER BY at DESC, rowid DESC LIMIT 15`).bind(name).all()).results;
+  const jobs = (await scopeFor(db, user, 'job.read')) ? (await listJobs(env, user)).filter((j) => j.role === name).slice(0, 5) : [];
+  return json({
+    history: rows.map((e) => ({ type: e.type.slice(5), at: e.at, outcome: JSON.parse(e.data || '{}').outcome || null })),
+    jobs: jobs.map((j) => ({ id: j.id, goal: j.goal.slice(0, 200), status: j.status, at: j.finishedAt || j.createdAt })),
+  });
+}
+
+async function switchMember(request, env, user, match) {
+  const { enabled } = await request.json().catch(() => ({}));
+  if (typeof enabled !== 'boolean' || match[1] === ALWAYS_ON) throw new HttpError(400, 'bad_request', 'this role cannot be set to that');
+  await setRoleEnabled(env.HQ_DB, user, match[1], enabled);
+  return json({ name: match[1], enabled });
+}
+
 export const routes = [
+  { method: 'GET', pattern: /^\/api\/workspace\/roles$/, handler: team },
+  { method: 'GET', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: teamMember },
+  { method: 'POST', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: switchMember },
   { method: 'GET', pattern: /^\/api\/workspace\/summary$/, handler: summary },
   { method: 'POST', pattern: /^\/api\/workspace\/approvals\/((?:apr|mem)_\w+)$/, handler: decide },
   { method: 'GET', pattern: /^\/api\/workspace\/settings$/, handler: async (request, env, user) => json(await readSettings(env.HQ_DB, user)) },

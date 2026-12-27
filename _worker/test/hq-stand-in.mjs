@@ -3,11 +3,11 @@
 // contract (_hq/docs/streams/brain.md), so no model is called. Invented data only.
 import { createServer } from 'node:http';
 import hq, { streamRoutes } from '../../_hq/src/index.js';
-import { routes as workspaceRoutes } from '../../_hq/src/api/workspace-ui.js';
 import { json, newId, nowIso, HttpError } from '../../_hq/src/lib/util.js';
 import { routes as chatRoutes } from '../../_hq/src/api/chat.js';
 import { saveMemory } from '../../_hq/src/lib/memory.js';
 import { createTask } from '../../_hq/src/lib/tasks.js';
+import { startRole, finishRole } from '../../_hq/src/lib/roles.js';
 import { runtimes } from '../../_hq/src/lib/exec/runtimes.js';
 import { makeDb } from '../../_hq/test/helpers.mjs';
 import { TEAM, WS_AUD, JWKS } from './helpers.mjs';
@@ -31,11 +31,13 @@ export async function startHq({ owner, staff }) {
   let stopped = false;
   runtimes.mock = { networks: ['none'], secrets: [], async stop() { stopped = true; }, async close() {}, async artifacts() { return []; },
     async poll(ref, cursor) { return { state: stopped ? 'ended' : 'running', progress: [], usd: 0.35, cursor }; } };
-  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, usd, deadline_at, ref, created_at)
-      VALUES ('job_1', 'usr_owner', 'دراسة مشروع تجريبي بالكامل', 'running', 'mock', 'claude-haiku-5-5', '{"mode":"none"}', 2, 0.35, '2030-01-01T00:00:00Z', '{"id":"r1"}', ?)`).bind(at).run();
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, usd, deadline_at, ref, role, created_at)
+      VALUES ('job_1', 'usr_owner', 'دراسة مشروع تجريبي بالكامل', 'running', 'mock', 'claude-haiku-5-5', '{"mode":"none"}', 2, 0.35, '2030-01-01T00:00:00Z', '{"id":"r1"}', 'cost_estimator', ?)`).bind(at).run();
   await db.prepare("INSERT INTO exec_progress (job_id, at, text) VALUES ('job_1', ?, 'قرأ جدول الكميات')").bind(at).run();
   await db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_1', 'job_1', 'r1', 'دراسة.docx', 'docs/2', 9, 'y', ?)").bind(at).run();
   files.set('docs/2', 'DOCX-test');
+  await startRole(db, 'project_manager', { taskRef: 'msg_1' });
+  await finishRole(db, 'project_manager', { taskRef: 'msg_1' });
   const state = { chats: [], uploads: [], tokens: [], fail: null, delay: 0, real: false, db };
   const conversations = new Map();
   const seen = new Map();
@@ -75,7 +77,6 @@ export async function startHq({ owner, staff }) {
     r.handler = (...a) => (state.real ? real : scripted)(...a);
   }
   streamRoutes.unshift(...script);
-  if (!streamRoutes.includes(workspaceRoutes[0])) streamRoutes.push(...workspaceRoutes); // until index.js wires them
 
   const server = createServer((req, res) => {
     const chunks = [];

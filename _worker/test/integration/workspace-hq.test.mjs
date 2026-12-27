@@ -93,6 +93,15 @@ test('approvals and settings follow the brain\'s permissions', async () => {
   assert.equal((await read('settings', { method: 'POST', body: { key: 'quality.mode', value: 'economy' } })).body.values['quality.mode'], 'economy');
 });
 
+test('the team: seen by everyone, switched by the owner only', async () => {
+  const t = (await read('roles', { email: STAFF })).body;
+  assert.equal(t.can_edit, false);
+  assert.equal(t.roles.find((r) => r.name === 'cost_estimator').working, true);
+  assert.equal((await read('roles/marketing_agent', { method: 'POST', body: { enabled: false }, email: STAFF })).status, 403);
+  assert.deepEqual((await read('roles/marketing_agent', { method: 'POST', body: { enabled: false } })).body, { name: 'marketing_agent', enabled: false, ok: true });
+  assert.equal((await read('roles/marketing_agent')).body.history[0].type, 'disabled');
+});
+
 test('nothing outside the list passes, and changes need the same-site header', async () => {
   const before = hq.state.tokens.length;
   for (const p of ['memory/search?q=x', 'health', 'conversations/..%2F..%2Fmemory/messages', 'chat/x', 'files/a%2Fb']) assert.equal((await call(p)).status, 404, p);

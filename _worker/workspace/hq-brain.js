@@ -1,7 +1,7 @@
-/* The company brain (ALBAHRANY AI HQ) inside the workspace: one conversation, one page for its work and
-   one small settings panel. Loaded before ws.js, which passes its helpers in (ABHQ(kit)); the server
+/* The company brain (ALBAHRANY AI HQ) inside the workspace: one conversation, one page for its work, one for its
+   digital employees and one small settings panel. Loaded before ws.js, which passes its helpers in (ABHQ(kit)); the server
    side is _worker/src/api/workspace-hq.js. Everything received is put on the page as text, never as HTML.
-   Screens: #/brain (the last conversation), #/brain/c/<id>, #/brain/work, #/brain/settings.
+   Screens: #/brain (the last conversation), #/brain/c/<id>, #/brain/work, #/brain/team, #/brain/settings.
    People the brain does not know, and sites where it is not connected, see none of this. */
 window.ABHQ = function (kit) {
   'use strict';
@@ -81,6 +81,7 @@ window.ABHQ = function (kit) {
     check().then(kit.live(function () {
       if (!on()) return kit.render([kit.pageHead(NAME), h('p', { class: 'banner' }, ERR.hq_no_access)]);
       if (sub === 'work') return showWork();
+      if (sub === 'team') return showTeam();
       if (sub === 'settings') return showSettings();
       var id = sub.slice(0, 2) === 'c/' ? sub.slice(2) : null;
       if (id && id !== conv.id) conv = fresh(id);
@@ -94,7 +95,7 @@ window.ABHQ = function (kit) {
   function top(tab, buttons) {
     function link(key, href, label) { return h('a', { href: href, 'aria-current': tab === key ? 'page' : null }, label); }
     return [h('div', { class: 'head' }, h('a', { class: 'icon-btn back', href: '#/', 'aria-label': 'رجوع إلى الرئيسية' }, icon('back')), h('h1', null, NAME), buttons || null),
-      h('nav', { class: 'tabs tabs-3', 'aria-label': 'أقسام ' + NAME }, link('chat', '#/brain', 'المحادثة'), link('work', '#/brain/work', 'الأعمال'), link('settings', '#/brain/settings', 'الإعدادات'))];
+      h('nav', { class: 'tabs', 'aria-label': 'أقسام ' + NAME }, link('chat', '#/brain', 'المحادثة'), link('work', '#/brain/work', 'الأعمال'), link('team', '#/brain/team', 'الفريق'), link('settings', '#/brain/settings', 'الإعدادات'))];
   }
 
   // ---------------------------------------------------------------- conversation
@@ -370,7 +371,8 @@ window.ABHQ = function (kit) {
   }
   function job(j) {
     var bits = [JOB[j.status] || j.status, j.stop_reason && WHY[j.stop_reason], typeof j.usd === 'number' ? usd(j.usd) + (j.budget_usd ? ' من ' + usd(j.budget_usd) : '') : null].filter(Boolean);
-    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { jobSheet(j, bits.join(' · ')); } }, icon('clock', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, j.goal)), h('span', { class: 'meta' }, bits.join(' · ')))),
+    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { jobSheet(j, bits.join(' · ')); } }, icon('clock', 'proj-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, j.goal)), h('span', { class: 'meta' }, bits.join(' · ')),
+      j.active && j.last_progress ? h('span', { class: 'meta hq-now' }, 'آخر تقدم: ', h('bdi', null, j.last_progress)) : null)),
       j.active && j.status !== 'stopping' ? h('button', { class: 'btn light small hq-stop', type: 'button', onclick: function (e) {
         e.target.disabled = true;
         api('POST', 'hq/jobs/' + encodeURIComponent(j.id) + '/cancel', {}).then(function () { showWork(true); }, function (er) { e.target.disabled = false; kit.toast(kit.errText(er), true); });
@@ -397,6 +399,71 @@ window.ABHQ = function (kit) {
     } });
     return h('li', null, h('label', { class: 'tick' }, tick), h('div', { class: 'main hq-row' }, h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, t.title)),
       t.due_at ? h('span', { class: 'meta' + (late ? ' hq-late' : '') }, (late ? 'فات موعدها: ' : 'الموعد: ') + kit.date(t.due_at)) : null)));
+  }
+
+  // ---------------------------------------------------------------- team: the digital employees, as the records show them
+  var DEPTS = [['executive', 'الإدارة والتنسيق'], ['engineering', 'الهندسة'], ['commercial', 'التجارية والمالية'], ['research', 'البحث والتطوير'], ['creative', 'التسويق والتصميم'], ['governance', 'الجودة والرقابة']];
+  var SKILL = { pdf: 'ملفات PDF', xlsx: 'جداول Excel', docx: 'مستندات Word', pptx: 'العروض التقديمية', company_docs: 'مستندات الشركة' };
+  function showTeam(quiet) {
+    if (!quiet) kit.render([top('team'), kit.skeleton(4)]);
+    api('GET', 'hq/roles').then(kit.live(drawTeam), kit.live(function (e) { if (!quiet) failed('team', e); }));
+  }
+  function drawTeam(d) {
+    var y = window.scrollY;
+    var busy = d.roles.filter(function (r) { return r.working; });
+    // sections the person opened stay open when the page is drawn again
+    var open = {};
+    document.querySelectorAll('.hq-team[data-dept]').forEach(function (s) { open[s.dataset.dept] = s.open; });
+    function row(r) { return member(r, d.can_edit); }
+    var known = DEPTS.map(function (x) { return x[0]; });
+    var depts = DEPTS.concat([['other', 'أخرى']]).map(function (x) {
+      return { key: x[0], label: x[1], roles: d.roles.filter(function (r) { return x[0] === 'other' ? known.indexOf(r.department) < 0 : r.department === x[0]; }) };
+    }).filter(function (x) { return x.roles.length; });
+    kit.render([top('team'),
+      h('p', { class: 'chat-note' }, 'يختار العقل الموظف المناسب لكل طلب. لا تحتاج إلى إدارتهم.'),
+      kit.sectionTitle('يعملون الآن', busy.length || null),
+      busy.length ? h('ul', { class: 'list' }, busy.map(row)) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'),
+      depts.map(function (x) {
+        var used = x.key === 'executive' || x.roles.some(function (r) { return r.last_at || !r.enabled; });
+        return h('details', { class: 'done-list hq-team', 'data-dept': x.key, open: x.key in open ? open[x.key] : used },
+          h('summary', null, x.label + ' (' + NUM.format(x.roles.length) + ')'), h('ul', { class: 'list' }, x.roles.map(row)));
+      })]);
+    window.scrollTo(0, y);
+  }
+  function memberState(r) {
+    if (!r.enabled) return 'موقوف';
+    if (r.working) return 'يعمل الآن';
+    return r.last_at ? 'آخر عمل: ' + kit.ago(r.last_at) : 'لم يعمل بعد';
+  }
+  function member(r, canEdit) {
+    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { memberSheet(r, canEdit); } }, h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }),
+      h('span', { class: 'txt' }, h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, memberState(r))), icon('chev')));
+  }
+  var DID = { refused: 'لم يعمل لأنه موقوف', enabled: 'شُغّل', disabled: 'أُوقف' };
+  /** What one employee does, what it did, and the owner's switch. */
+  function memberSheet(r, canEdit) {
+    var past = h('div', null, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    var sw = h('input', { type: 'checkbox', role: 'switch', checked: r.enabled, onchange: function () {
+      sw.disabled = true;
+      api('POST', 'hq/roles/' + encodeURIComponent(r.name), { enabled: sw.checked }).then(function () { kit.toast(sw.checked ? 'شُغّل.' : 'أُوقف.'); load(); if (/^#\/brain\/team$/.test(location.hash)) showTeam(true); },
+        function (e) { sw.checked = !sw.checked; kit.toast(kit.errText(e), true); }).then(function () { sw.disabled = false; });
+    } });
+    var skills = r.skills.map(function (s) { return SKILL[s]; }).filter(Boolean);
+    kit.sheet({ title: r.title, noFocus: true, body: [
+      r.mission ? h('p', { class: 'hq-mission' }, r.mission) : null,
+      skills.length ? h('p', { class: 'sheet-note' }, 'المهارات: ' + skills.join('، ')) : null,
+      r.approval ? h('p', { class: 'sheet-note' }, r.approval + '.') : null,
+      canEdit && !r.always_on ? h('label', { class: 'hq-switch' }, h('span', null, h('b', null, 'متاح للعمل'), h('span', { class: 'meta' }, 'عند إيقافه لا يستخدمه العقل في أي طلب')), sw) : null,
+      h('p', { class: 'sheet-note' }, 'أعمال أنجزها خلال ٣٠ يومًا: ' + NUM.format(r.done_30d)), past], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
+    function load() {
+      return api('GET', 'hq/roles/' + encodeURIComponent(r.name)).then(function (d) {
+        add(clear(past), [
+          d.jobs.length ? h('ul', { class: 'hq-steps' }, d.jobs.map(function (j) { return h('li', null, h('bdi', null, j.goal), ' ', h('span', { class: 'meta' }, (JOB[j.status] || j.status) + ' · ' + kit.ago(j.at))); })) : null,
+          d.history.length ? h('ul', { class: 'hq-steps' }, d.history.map(function (e) { return h('li', null, DID[e.type] || (e.outcome === 'done' ? 'أنجز طلبًا' : 'لم يكتمل الطلب'), ' ', h('span', { class: 'meta' }, kit.ago(e.at))); })) : null,
+          !d.jobs.length && !d.history.length ? h('p', { class: 'sheet-note' }, 'لا سجل عمل بعد.') : null]);
+      }, function (e) { add(clear(past), h('p', { class: 'err-msg' }, kit.errText(e))); });
+    }
+    load();
   }
 
   // ---------------------------------------------------------------- settings

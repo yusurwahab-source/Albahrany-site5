@@ -6,6 +6,7 @@ import { routes } from '../../src/api/workspace-ui.js';
 import { saveMemory, getMemory } from '../../src/lib/memory.js';
 import { createTask } from '../../src/lib/tasks.js';
 import { getSetting } from '../../src/lib/settings.js';
+import { startRole, finishRole } from '../../src/lib/roles.js';
 
 async function setup() {
   const db = makeDb();
@@ -91,4 +92,57 @@ test('long tasks: the newest first, a private one only for its owner', async () 
   assert.equal(o.costs.month_usd, 0, 'reserved money is not shown as spent');
   assert.equal(Math.round(o.costs.reserved_usd * 100), 330);
   assert.deepEqual((await get(users.staff, 'GET', '/api/workspace/summary')).jobs.map((j) => j.id), ['job_1']);
+});
+
+test('long tasks: the last progress comes with the list', async () => {
+  const { db, users, get } = await setup();
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, deadline_at, created_at)
+      VALUES ('job_1', 'usr_owner', 'عمل', 'running', 'mock', 'claude-haiku-5-5', '{"mode":"none"}', 2, '2030-01-01', '2026-01-01')`).bind().run();
+  const last = async () => (await get(users.owner, 'GET', '/api/workspace/summary')).jobs[0].last_progress;
+  assert.equal(await last(), null);
+  for (const t of ['خطوة أولى', 'خطوة ثانية']) await db.prepare("INSERT INTO exec_progress (job_id, at, text) VALUES ('job_1', '2026-01-01', ?)").bind(t).run();
+  assert.equal(await last(), 'خطوة ثانية');
+});
+
+test('team: every employee has its Arabic texts; states come from real events and jobs only', async () => {
+  const { db, users, get } = await setup();
+  const team = async (u = users.owner) => { const d = await get(u, 'GET', '/api/workspace/roles'); return { ...d, by: Object.fromEntries(d.roles.map((r) => [r.name, r])) }; };
+  let t = await team();
+  assert.ok(t.roles.length >= 35);
+  assert.deepEqual(t.roles.filter((r) => !r.title || !r.mission).map((r) => r.name), []);
+  assert.ok(t.by.quotation_specialist.approval);
+  assert.equal(t.by.project_manager.approval, null);
+  assert.ok(t.roles.every((r) => r.enabled && !r.working && r.last_at === null && r.done_30d === 0), 'nothing is claimed before it happened');
+
+  await startRole(db, 'project_manager');
+  assert.equal((await team()).by.project_manager.working, true);
+  await finishRole(db, 'project_manager');
+  await startRole(db, 'hvac_engineer'); await finishRole(db, 'hvac_engineer', { outcome: 'stopped' });
+  // a start whose turn was cut off long ago is not work going on
+  await db.prepare("INSERT INTO events (id, at, actor_kind, actor_id, type, subject_kind, subject_id, data) VALUES ('evt_old', '2026-01-01T00:00:00.000Z', 'role', 'fire_engineer', 'role.started', 'role', 'fire_engineer', '{}')").bind().run();
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, network, budget_usd, deadline_at, created_at, role)
+      VALUES ('job_1', 'usr_owner', 'دراسة خاصة', 'running', 'mock', 'claude-haiku-5-5', 'private', '{"mode":"none"}', 2, '2030-01-01', '2026-01-01T00:00:00.000Z', 'cost_estimator')`).bind().run();
+  t = await team();
+  assert.deepEqual([t.by.project_manager.working, t.by.project_manager.done_30d, t.by.hvac_engineer.done_30d], [false, 1, 0]);
+  assert.deepEqual([t.by.fire_engineer.working, t.by.cost_estimator.working], [false, true]);
+
+  const mine = await get(users.owner, 'GET', '/api/workspace/roles/cost_estimator'), theirs = await get(users.staff, 'GET', '/api/workspace/roles/cost_estimator');
+  assert.deepEqual([mine.jobs.map((j) => j.goal), theirs.jobs], [['دراسة خاصة'], []], 'a private task is named to its owner only');
+  assert.deepEqual((await get(users.staff, 'GET', '/api/workspace/roles/project_manager')).history.map((e) => [e.type, e.outcome]), [['finished', 'done']]);
+});
+
+test('team: only the owner switches an employee off and on; the orchestrator stays on', async () => {
+  const { db, users, call, get } = await setup();
+  const set = (u, name, enabled) => call(u, 'POST', '/api/workspace/roles/' + name, { enabled });
+  assert.equal((await get(users.staff, 'GET', '/api/workspace/roles')).can_edit, false);
+  await assert.rejects(set(users.staff, 'marketing_agent', false), { status: 403 });
+  await assert.rejects(set(users.owner, 'marketing_agent', 'no'), { status: 400 });
+  await assert.rejects(set(users.owner, 'executive_orchestrator', false), { status: 400 });
+  await assert.rejects(set(users.owner, 'nobody', false), { status: 404 });
+  await assert.rejects(call(users.owner, 'GET', '/api/workspace/roles/nobody'), { status: 404 });
+  await set(users.owner, 'marketing_agent', false);
+  await assert.rejects(startRole(db, 'marketing_agent'), { status: 409 });
+  assert.equal((await get(users.owner, 'GET', '/api/workspace/roles')).roles.find((r) => r.name === 'marketing_agent').enabled, false);
+  await set(users.owner, 'marketing_agent', true);
+  assert.deepEqual((await get(users.owner, 'GET', '/api/workspace/roles/marketing_agent')).history.map((e) => e.type), ['enabled', 'refused', 'disabled']);
 });

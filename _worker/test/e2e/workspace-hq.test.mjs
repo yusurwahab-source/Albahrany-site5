@@ -1,5 +1,5 @@
 // Browser test (Playwright + Chromium) of the company brain inside the workspace, on a phone and a
-// desktop: conversation, attachments, dictation, a lost answer, approvals, settings, and people without
+// desktop: conversation, attachments, dictation, a lost answer, approvals, the team, settings, and people without
 // access. The brain's own code stands behind it with a scripted conversation (hq-stand-in.mjs).
 // Screenshots go to .webdev-studio/v2/e2e/ (git-ignored).
 import { test, before, after } from 'node:test';
@@ -122,17 +122,44 @@ test('phone: a recording becomes text to check, and is not sent by itself', asyn
   assert.deepEqual(page.errors, []);
 });
 
+test('team: who works now, what one of them did, and the owner\'s switch', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/team');
+  await page.locator('.hq-lamp.on').first().waitFor();
+  await noOverflow(page);
+  await page.screenshot({ path: SHOTS + 'hq-phone-team.png', fullPage: true });
+  await page.getByRole('button', { name: /مدير المشاريع/ }).click();
+  await page.getByText('أنجز طلبًا').waitFor();
+  await shot(page, 'phone-team-member');
+  await page.getByRole('switch', { name: /متاح للعمل/ }).click();
+  await page.locator('.hq-steps', { hasText: 'أُوقف' }).waitFor();
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await page.getByRole('button', { name: /مدير المشاريع.*موقوف/ }).waitFor();
+  await page.getByRole('button', { name: /المدير التنفيذي/ }).click();
+  await page.getByText(/يفهم الهدف/).waitFor();
+  assert.equal(await page.getByRole('switch').count(), 0, 'the conversation itself cannot be switched off here');
+  const other = await open(DESK, STAFF);
+  await go(other, '/brain/team');
+  await other.getByRole('button', { name: /مدير المشاريع/ }).click();
+  await other.getByText('أنجز طلبًا').waitFor();
+  assert.equal(await other.getByRole('switch').count(), 0);
+  await other.getByRole('button', { name: 'إغلاق' }).click();
+  await other.screenshot({ path: SHOTS + 'hq-desktop-team.png', fullPage: true });
+  assert.deepEqual(page.errors.concat(other.errors), []);
+});
+
 test('work: approve, stop a long task, finish a task', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');
   await page.getByText('أيام استلام المواد').first().waitFor();
   await page.getByText('٠٫٣٥ دولار').or(page.getByText('٠,٣٥ دولار')).waitFor();
+  await page.locator('.hq-now', { hasText: 'قرأ جدول الكميات' }).waitFor();
   await noOverflow(page);
   await page.screenshot({ path: SHOTS + 'hq-phone-work.png', fullPage: true });
   await page.getByRole('button', { name: 'موافقة' }).click();
   await page.getByText('لا شيء ينتظر موافقتك').waitFor();
   await page.getByText('دراسة مشروع تجريبي بالكامل').click();
-  await page.getByText('قرأ جدول الكميات').waitFor();
+  await page.locator('.hq-steps', { hasText: 'قرأ جدول الكميات' }).waitFor();
   await page.getByText('دراسة.docx').waitFor();
   await shot(page, 'phone-job');
   await page.getByRole('button', { name: 'إغلاق' }).click();

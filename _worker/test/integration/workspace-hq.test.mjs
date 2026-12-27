@@ -106,7 +106,7 @@ test('one employee: the real brain takes the role, and names who did the work', 
 
 test('costs, skills and system state', async () => {
   const s = (await read('system')).body;
-  assert.deepEqual(s.parts.map((p) => p.key), ['ai', 'jobs', 'telegram', 'background', 'files']);
+  assert.deepEqual(s.parts.map((p) => p.key), ['ai', 'jobs', 'telegram', 'background', 'backup', 'files']);
   assert.ok(s.costs && Array.isArray(s.costs.people));
   assert.equal((await read('system', { email: STAFF })).body.costs.people, null);
   const list = (await read('skills')).body.results;

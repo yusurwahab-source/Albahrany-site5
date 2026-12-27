@@ -1,10 +1,11 @@
 // Projects as the model sees them: what is stored for each, within what the person may see (proposal in docs/streams/brain.md).
-import { scopeFor, visibilityWhere } from '../permissions.js';
+import { scopeFor, requirePermission, visibilityWhere } from '../permissions.js';
 
 const day = (iso) => String(iso || '').slice(0, 10);
 
 /** Every project, last active first. files and open_tasks are missing when the person has no right to them. hidden: something counted is not shared. */
 export async function projectList(db, user, { projectId = null, sharedOnly = false } = {}) {
+  await requirePermission(db, user, 'memory.read');
   const rows = (await db.prepare(`SELECT id, name, status, created_at, (SELECT MAX(at) FROM events WHERE type = 'project.state' AND subject_kind = 'entity' AND subject_id = entities.id) AS since FROM entities WHERE kind = 'project'${projectId ? ' AND id = ?' : ''}`).bind(...(projectId ? [projectId] : [])).all()).results || [];
   const byId = new Map(rows.map((p) => [p.id, { id: p.id, name: p.name, ...(p.status && p.status !== 'registered' ? { state: p.status, state_since: day(p.since) } : {}), registered: day(p.created_at), last: p.created_at }]));
   let hidden = false;

@@ -119,6 +119,12 @@ test('forwarded content is marked external', async () => {
   assert.equal(s.brain[0].envelope.trust, 'external');
 });
 
+test('what an inline bot wrote is not the sender\'s own word', async () => {
+  const s = await setup();
+  await s.post(msg({ via_bot: { id: 5, is_bot: true } }));
+  assert.equal(s.brain[0].envelope.trust, 'external');
+});
+
 test('a group is silent until an administrator connects it, then answers only when addressed', async () => {
   const s = await setup();
   const ask = (from, text = '@HQ_test_bot شنو الجديد؟') => s.post(groupMsg({ text }, from));

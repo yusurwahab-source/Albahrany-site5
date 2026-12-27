@@ -4,16 +4,16 @@ import { logEvent, userActor } from '../events.js';
 import { findRevision } from '../documents/text.js';
 import { norm, numbers, contentWords } from './text.js';
 
-/** Records a gap once. A question already known in any state is not opened again. */
-export async function recordGap(db, user, { question, options = [], why = null, status = 'open', priority = 3 }) {
+/** Records a gap once, for one person or (askUserId null) for the owner. A question already known in any state is not opened again. */
+export async function recordGap(db, user, { question, options = [], why = null, status = 'open', priority = 3, askUserId = null }) {
   const q = String(question || '').trim().slice(0, 300);
   if (!q) return null;
   const known = (await db.prepare('SELECT id, question, status FROM knowledge_gaps').all()).results.find((g) => norm(g.question) === norm(q));
   if (known) return { id: known.id, existed: true };
   const id = newId('gap');
   const opts = (Array.isArray(options) ? options : []).map((o) => String(o).trim()).filter(Boolean).slice(0, 5);
-  await db.prepare('INSERT INTO knowledge_gaps (id, question, options, why, priority, status, asked_at, created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .bind(id, q, JSON.stringify(opts), why, priority, status, status === 'asked' ? nowIso() : null, nowIso()).run();
+  await db.prepare('INSERT INTO knowledge_gaps (id, question, options, why, priority, status, ask_user_id, asked_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(id, q, JSON.stringify(opts), why, priority, status, askUserId, status === 'asked' ? nowIso() : null, nowIso()).run();
   await logEvent(db, { actor: userActor(user), type: 'gap.opened', subjectKind: 'knowledge_gap', subjectId: id });
   return { id, existed: false };
 }

@@ -14,7 +14,7 @@ before(async () => {
   hq = await startHq({ owner: ADMIN, staff: STAFF });
   stt = createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ text: sttText, transcription_info: { language: 'ar', language_probability: 0.95 } })); }); });
   await new Promise((r) => stt.listen(0, '127.0.0.1', r));
-  w = await startWorker({ extraEnv: ['HQ_TEST_URL=' + hq.url, 'STT_TEST_URL=http://127.0.0.1:' + stt.address().port, 'STT_DAILY_MINUTES=1'] });
+  w = await startWorker({ extraEnv: ['HQ_TEST_URL=' + hq.url, 'STT_TEST_URL=http://127.0.0.1:' + stt.address().port, 'STT_DAILY_MINUTES=1', 'HQ_DICTATION=1'] });
 });
 after(() => { if (w) w.stop(); if (hq) hq.close(); if (stt) stt.close(); });
 
@@ -27,7 +27,7 @@ const read = async (...a) => { const r = await call(...a); return { status: r.st
 test('a person the brain does not know is told so without losing the workspace session', async () => {
   assert.deepEqual((await read('me', { email: 'other@example.com' })).body, { ok: true, available: false });
   assert.deepEqual(await read('summary', { email: 'other@example.com' }), { status: 403, body: { ok: false, error: 'hq_no_access' } });
-  assert.deepEqual((await read('me')).body, { ok: true, available: true, name: 'نور', role: 'owner' });
+  assert.deepEqual((await read('me')).body, { ok: true, available: true, name: 'نور', role: 'owner', dictation: true });
 });
 
 test('sign-in by cookie works too, and the cookie itself is not passed on', async () => {

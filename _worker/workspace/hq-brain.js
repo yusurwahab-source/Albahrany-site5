@@ -671,6 +671,7 @@ window.ABHQ = function (kit) {
       kit.sectionTitle('حالة النظام'), h('ul', { class: 'list' }, d.parts.map(part)),
       d.costs ? [kit.sectionTitle('كلفة هذا الشهر'), costCard(d.costs)] : null,
       kit.sectionTitle('مكتبة المهارات', d.skills && d.skills.length),
+      d.skills && d.skills.length && !d.skills.some(function (s) { return s.realRuns > 0; }) ? h('p', { class: 'chat-note' }, 'لم تُستخدم أي مهارة في عمل فعلي بعد. ما فُحص كان في جلسات التطوير وبمحتوى مخترع.') : null,
       d.skills ? d.skills.length ? h('ul', { class: 'list' }, d.skills.map(function (s) { return skill(s, d.live); })) : h('p', { class: 'empty-inline' }, 'لا مهارات بعد.') : h('p', { class: 'empty-inline' }, 'تعذر تحميل المهارات.')]);
   }
   function part(p) {
@@ -699,7 +700,7 @@ window.ABHQ = function (kit) {
       s.does ? h('p', null, s.does) : null,
       s.tested ? h('p', null, h('b', null, 'ما جُرّب: '), s.tested) : null,
       s.notTested ? h('p', null, h('b', null, 'ما لم يُجرّب: '), s.notTested) : null,
-      s.lastCheck ? h('div', null, h('p', null, h('b', null, 'آخر فحص بمحتوى مخترع: '), kit.date(s.lastCheck.at)), h('ul', null, s.lastCheck.checks.map(function (c) { return h('li', null, c); })))
+      s.lastCheck ? h('p', null, h('b', null, 'آخر فحص بمحتوى مخترع، في جلسة تطوير: '), kit.date(s.lastCheck.at) + '. ' + s.lastCheck.checks.join('، ') + '.')
         : s.lastCheck === null ? h('p', null, 'لم تُفحص هذه النسخة بعد.') : null,
       s.status !== 'approved' ? h('p', { class: 'ai-meta' }, live ? 'لا يستخدمها العقل قبل اعتمادها.' : 'تعمل في بيئة التجربة فقط، ولا يستخدمها النظام الفعلي قبل اعتمادها.') : null));
   }

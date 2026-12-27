@@ -308,6 +308,7 @@ test('costs, skills and system state on one page', async () => {
     await skill.locator('summary').click();
     await skill.getByText('ما لم يُجرّب').waitFor();
     await skill.getByText('آخر فحص بمحتوى مخترع').waitFor();
+    await page.getByText('لم تُستخدم أي مهارة في عمل فعلي بعد').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: SHOTS + 'hq-' + name + '-system.png', fullPage: true });
     assert.deepEqual(page.errors, []);

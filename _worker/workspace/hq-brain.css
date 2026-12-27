@@ -123,4 +123,3 @@ dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 dialog.sheet .hq-able ul, dialog.sheet .hq-waiting ul { margin: 4px 0 12px; padding-inline-start: 20px; }
 .hq-waiting { margin-block: 12px; padding: 10px 14px 1px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); }
 .hq-ask { margin-block: 4px 12px; white-space: normal; }
-.hq-skill ul { margin: 0 0 10px; padding-inline-start: 20px; }

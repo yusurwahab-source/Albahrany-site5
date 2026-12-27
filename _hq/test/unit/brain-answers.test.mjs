@@ -6,6 +6,7 @@ import { docx, fakeR2, pdf } from './documents.fixtures.mjs';
 import { handleMessage } from '../../src/lib/brain/index.js';
 import { figureBook, whole } from '../../src/lib/brain/loop.js';
 import { checkClaims, withoutClaims, citedItems } from '../../src/lib/brain/claims.js';
+import { numbers } from '../../src/lib/brain/text.js';
 import { schemaOf } from '../../src/lib/brain/protocol.js';
 import { agreed, UNCLEAR } from '../../src/lib/brain/vision.js';
 import { convert } from '../../src/lib/brain/units.js';
@@ -276,4 +277,14 @@ test('a file the person sent earlier is not handed back as a result, unless they
   const again = (q) => ({ tool: 'read_document', args: { id: JSON.stringify(q.messages).match(/ver_\w+/)[0] } });
   assert.equal((await s.send('؟', [], scripted(again, answer))).files.length, 0);
   assert.equal((await s.send('دزلي الملف الي بيه عدد المضخات', [], scripted(again, answer))).files.length, 1);
+});
+
+test('a figure joined to an Arabic particle is read whole', () => {
+  const read = (t) => numbers(t).map((n) => n.value);
+  for (const p of ['بـ', 'ب', 'لـ', 'ل', 'و', 'وب', 'كـ']) assert.deepEqual(read(`أعلى ${p}2,500 دولار`), ['2500'], p);
+  assert.deepEqual(read('بنود 3,4 و5'), ['3', '4', '5']);
+  assert.deepEqual(read('AHU2 و doc_77'), [], 'digits inside ids are still not numbers');
+  const f = { ...figureBook(), evidence: new Map(), now: '2026-01-02T10:00' };
+  f.source('عرضنا 12,500 دولار. عرض المورد 10,000 دولار.');
+  assert.deepEqual(checkClaims(f, 'عرضنا أعلى بـ9,999 دولار.', 'company').map((b) => b.value), ['9999'], 'and a wrong one is still caught');
 });

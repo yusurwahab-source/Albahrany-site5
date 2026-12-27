@@ -33,7 +33,7 @@ export const searchTerms = (s) => clean(s).split(/[^\p{L}\p{N}]+/u).filter((w) =
 export function numbers(s) {
   const t = norm(s).replace(/٬/g, ',').replace(/٫/g, '.');
   const out = [];
-  for (const m of t.matchAll(/(?<![\p{L}\p{N}_.])\d+(?:,\d{3})*(?:\.\d+)?/gu)) out.push({ value: String(Number(m[0].replace(/,/g, ''))), start: m.index, end: m.index + m[0].length, text: t });
+  for (const m of t.matchAll(/(?<![\p{L}\p{N}_.])\d+(?:,\d{3})*(?:\.\d+)?|(?<=(?<![\p{L}\p{N}])(?:[وف]?[بلك]|و)ـ*)\d+(?:,\d{3})*(?:\.\d+)?/gu)) out.push({ value: String(Number(m[0].replace(/,/g, ''))), start: m.index, end: m.index + m[0].length, text: t });
   return out;
 }
 

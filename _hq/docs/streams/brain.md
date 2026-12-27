@@ -53,6 +53,7 @@ Tested = unit tests with scripted model answers; also run once in local `wrangle
 | Conversation loop, evidence checks, fallback without a budget | Tested | `loop.js`, `index.js` |
 | Tools: memory, tasks, reminders, projects, arithmetic, settings, skills, heavy jobs | Tested | `tools.js` |
 | Heavy jobs name library skills (at most 3): only those switched on, and in production approved, are listed and accepted; the person sees them before the yes | Tested with a stand-in for the job runner | `tools.js`, `index.js` |
+| Heavy jobs take a letterhead by name (`identity`) with the company_docs skill: approved ones and `neutral` only, an unknown name is asked back, the choice is shown before the yes; one made for a single party is not offered in the group | Tested with a stand-in for the job runner | `tools.js`, `index.js` |
 | Working rules of D-048 (T-040), see below | Tested with invented files and scripted answers | `control.js`, `offers.js`, `mail.js` |
 | Digital employees started and finished as real events, switched off by name | Tested | `index.js` |
 | Knowledge gaps and contradictions (T-018) | Tested | `gaps.js` |

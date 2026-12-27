@@ -5,6 +5,7 @@ import { handleMessage } from '../../src/lib/brain/index.js';
 import { routes } from '../../src/api/chat.js';
 import { getSetting, setSetting } from '../../src/lib/settings.js';
 import { saveMemory, getMemory, approveMemory } from '../../src/lib/memory.js';
+import { saveIdentity, approveIdentity } from '../../src/lib/skills/identities.js';
 import { runFollowUps, listTasks } from '../../src/lib/tasks.js';
 
 /** A model that plays back a script. Each step is an object (sent as JSON), text, or a function of the request. */
@@ -426,6 +427,29 @@ test('a skill switched off between the question and the yes stops the job (real 
   const yes = await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' });
   assert.match(yes.reply, /ما كدرت أسوي.*switched off: docx/s);
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM exec_jobs').first()).n, 0);
+});
+
+test('a heavy job takes an approved letterhead by name; an unknown one is asked back; the choice is shown before the yes', async () => {
+  const { u, env } = await setup();
+  const look = (name, more = {}) => ({ name, margins_mm: { top: 20, bottom: 20, left: 20, right: 20 }, colours: { heading: '000000', table_head: '000000', table_head_text: 'FFFFFF', line: '000000' }, font: 'Arial', footer: { lines: ['invented'] }, ...more });
+  const jobs = heavyJobs();
+  const ask = (args, check = () => {}, extra = {}) => handleMessage(env, u.owner, { text: study, ...extra }, { jobs, ...scripted((q) => { check(q); return { tool: 'start_heavy_job', args: { goal: 'تقرير', skills: ['company_docs'], ...args } }; }, (q) => { check(q, lastContent(q)); return { reply: 'تمام.', basis: 'chat' }; }) });
+  assert.match((await ask({})).reply, /الترويسة: محايدة، لأن ماكو ترويسة معتمدة/);
+
+  for (const l of [look('main_look'), look('party_look', { only_for: 'Invented Party' })]) await approveIdentity(env, u.owner, (await saveIdentity(env, u.owner, l)).id);
+  await saveIdentity(env, u.owner, look('draft_look'));
+  const r = await ask({ identity: 'party_look' }, (q) => { assert.match(lineOf(q), /"main_look", "party_look" \(only for Invented Party\)/); assert.doesNotMatch(lineOf(q), /draft_look/); });
+  assert.match(r.reply, /الترويسة: party_look/);
+  await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' }, { jobs });
+  assert.equal(jobs.started[0].identity, 'party_look'); assert.equal('letterhead' in jobs.started[0], false);
+  assert.match((await ask({})).reply, /الترويسة: main_look/);
+  assert.match((await ask({ identity: 'neutral' })).reply, /الترويسة: محايدة بدون هوية/);
+
+  for (const args of [{ identity: 'draft_look' }, { identity: 'nobody' }, { identity: 'main_look', skills: ['docx'] }]) {
+    assert.equal((await ask(args, (q, result) => { if (result) assert.match(result, /ERROR .*(Ask the user which|only with the company_docs)/); })).pending.length, 0, JSON.stringify(args));
+  }
+  const group = await ask({ identity: 'party_look' }, (q, result) => { assert.doesNotMatch(result || lineOf(q), /Invented Party/); }, { channel: 'telegram_group', externalId: '-5', externalMessageId: '1' });
+  assert.equal(group.pending.length, 0);
 });
 
 test('memory never stores a figure nobody gave', async () => {

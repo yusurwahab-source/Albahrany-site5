@@ -7,8 +7,9 @@
 //   description: text, or a function of ctx when it depends on what is available now
 //   prepare(ctx, args) -> args: checks and completes them before the person is asked, permission included
 //   label(args, ctx): what the person says yes to. It names everything that will be done, not only the title
-//   run(ctx, args) -> { data, items?, done? }: data goes to the model, items are citable evidence,
-//   done is the plain statement of what was actually changed.
+//   derives: its result is worked out from other figures, so its text is no evidence by itself (claims.js)
+//   run(ctx, args) -> { data, items?, done?, more?, readState?, code? }: data goes to the model, items are citable evidence,
+//   done is the plain statement of what was actually changed. more: another part follows. readState and code are for the trace.
 import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { scopeFor, requirePermission } from '../permissions.js';
@@ -17,6 +18,9 @@ import { createTask, listTasks, getTask, addTaskUpdate, createReminder } from '.
 import { getSetting, setSetting } from '../settings.js';
 import { calculate, norm, numbers, contentWords, isMoney, nowFigures } from './text.js';
 import { refuseSum, versionStates } from './offers.js';
+import { convert } from './units.js';
+import { occurrences } from './claims.js';
+import { readPictures } from './vision.js';
 import { recordGap, contradiction } from './gaps.js';
 import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
 import { projectList } from './projects.js';
@@ -309,7 +313,7 @@ export const TOOLS = {
     async run(ctx, a) {
       const rows = await ctx.documents.searchDocuments(ctx.db, ctx.user, a.query, { projectId: await projectNamed(ctx, a.project), kind: a.kind || null });
       const items = (await Promise.all((rows || []).map((r) => documentItem(ctx, r)))).filter(Boolean);
-      return { data: { results: items.map((i) => ({ id: i.id, title: i.title, page: i.page, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, text: i.text, ...(i.ocrConfidence != null ? { ocr_unverified: true, ocr_confidence: i.ocrConfidence } : {}), ...(i.partial ? { incomplete_text: true } : {}) })) }, items };
+      return { data: { results: items.map((i) => ({ id: i.id, chunk: i.chunkId, title: i.title, page: i.page, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, text: i.text, ...(i.ocrConfidence != null ? { ocr_unverified: true, ocr_confidence: i.ocrConfidence } : {}), ...(i.partial ? { incomplete_text: true } : {}) })) }, items };
     },
   },
   similar_projects: {
@@ -327,16 +331,44 @@ export const TOOLS = {
     description: 'Write a preliminary equipment list. It is shown to the user under your reply, so do not repeat it there. Each line needs source (the id of something read in this turn that names this equipment) or assumption (what is assumed, in Arabic). Quantities and ratings come from that source, from the user or from calculate; leave out what is not known. A quantity of an earlier project is that project\'s, not this one\'s: use it only when the user wants the same. No prices. to_confirm: what has to be known before design.', args: '{"title": string, "lines": [{"item": string, "spec"?: string, "quantity"?: number, "unit"?: string, "source"?: id, "assumption"?: string}], "to_confirm"?: [string]}',
     async run(ctx, a) { const r = equipmentList(ctx, a); ctx.list = r; return { data: { shown_under_your_reply: true, lines: a.lines.length }, done: 'جهزت قائمة معدات أولية' }; },
   },
-  read_document: {
-    documents: 'readDocument', description: 'Read one file from its beginning, by its id. Use it when the user asks about a file they sent, or to summarise or analyse a file. A long file comes in parts: call again with from = next_from until it is null, or say that you read only a part. ocr_unverified and incomplete_text mean the same as in search_documents.', args: '{"id": document id, "from"?: number}',
+  list_documents: {
+    documents: 'listDocuments', description: 'The stored files as a list, newest first, across all projects: use it to see which offers, requests, specifications or reports there are when you do not know the project or the words in them. Filter by kind, project or a part of the name. Each line has the beginning of the text only: read_document gives the content. unread means its content could not be read.', args: '{"kind"?: "our_quotation"|"supplier_offer"|"price_request"|"draft_contract"|"signed_contract"|"annex"|"comparison"|"boq"|"spec"|"drawing"|"report", "project"?: string, "name"?: string}',
     async run(ctx, a) {
-      const r = await ctx.documents.readDocument(ctx.db, ctx.user, String(a.id), { from: Number.isInteger(a.from) && a.from > 0 ? a.from : 0 });
+      const rows = await ctx.documents.listDocuments(ctx.db, ctx.user, { projectId: await projectNamed(ctx, a.project), kind: a.kind || null, limit: 200 });
+      const wanted = a.name ? norm(a.name) : null, named = rows.filter((r) => !wanted || norm(`${r.fileName} ${r.title}`).includes(wanted));
+      const items = (await Promise.all(named.slice(0, 30).map((r) => documentItem(ctx, r)))).filter(Boolean);
+      const marks = items.map(() => '?').join(',');
+      const heads = new Map(items.length ? ((await ctx.db.prepare(`SELECT version_id, id, page, text FROM document_chunks WHERE version_id IN (${marks}) AND seq = (SELECT MIN(seq) FROM document_chunks x WHERE x.version_id = document_chunks.version_id)`).bind(...items.map((i) => i.id)).all()).results || []).map((c) => [c.version_id, c]) : []);
+      for (const i of items) { const h = heads.get(i.id); if (h) Object.assign(i, { text: h.text.slice(0, 400), page: h.page ?? null, passages: [{ page: h.page ?? null, text: h.text.slice(0, 400) }] }); }
+      items.sort((x, y) => String(y.docDate || '').localeCompare(String(x.docDate || '')));
+      return { data: { documents: items.map((i) => ({ id: i.id, file: i.fileName, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, ...(i.text ? { begins: i.text } : { unread: true }) })), ...(named.length > items.length ? { incomplete: true, left_out: named.length - items.length } : {}) }, items };
+    },
+  },
+  read_document: {
+    documents: 'readDocument', description: 'Read one file from its beginning, by its id. Use it when the user asks about a file they sent, or to summarise or analyse a file. Pictures and scanned pages are read too. A long file comes in parts: call again with from = next_from until it is null, or say that you read only a part. ocr_unverified and incomplete_text mean the same as in search_documents; [غير واضح] marks what could not be read with certainty: say so, never guess it.', args: '{"id": document id, "from"?: number}',
+    async run(ctx, a) {
+      const from = Number.isInteger(a.from) && a.from > 0 ? a.from : 0, read = () => ctx.documents.readDocument(ctx.db, ctx.user, String(a.id), { from });
+      let r = await read();
       const item = r && await documentItem(ctx, { versionId: r.versionId });
       if (!item) throw bad('no such document');
-      const ocr = r.passages.map((p) => p.ocrConfidence).filter((c) => c != null);
-      Object.assign(item, { page: null, text: r.passages.map((p) => p.text).join('\n'), passages: r.passages.map(({ page, text }) => ({ page, text })), ocrConfidence: ocr.length ? Math.min(...ocr) : null, partial: r.partial });
-      return { data: { id: item.id, file: item.fileName, kind: item.docKind, project: item.projectName, version: item.versionLabel, date: item.docDate, next_from: r.next, ...(r.passages.length || r.next ? {} : { no_text: `nothing in this file could be read (${r.textStatus})` }),
-        ...(ocr.length ? { ocr_unverified: true, ocr_confidence: item.ocrConfidence } : {}), ...(r.partial ? { incomplete_text: true } : {}), parts: r.passages.map((p) => ({ page: p.page, text: p.text })) }, items: [item] };
+      let seen = null, state = r.passages.some((p) => p.ocrConfidence != null) ? 'ocr' : 'text';
+      if (r.unread?.length && ctx.documents.getFile) {
+        const done = (ctx.pictures ||= new Map());                       // one paid reading of a file in one request
+        if (!done.has(item.id)) done.set(item.id, readPictures(ctx, { id: item.id, fileName: item.fileName, visibility: item.visibility, unread: r.unread }, { registry: ctx.deps?.registry }));
+        seen = await done.get(item.id);
+        if (seen.reason) ctx.unread.set(item.id, `${item.fileName}: ${seen.reason}`);
+        if (seen.stored) r = await read();
+        if (seen.pages.length) state = 'vision';
+      }
+      // read for this answer only, when it could not be kept with the file
+      const extra = seen && !seen.stored && !from ? seen.pages.filter((p) => p.text).map((p) => ({ chunkId: null, page: p.page, text: p.text, ocrConfidence: p.confidence })) : [];
+      const parts = [...r.passages, ...extra].sort((x, y) => (x.page ?? 0) - (y.page ?? 0)), about = (seen?.pages || []).filter((p) => p.about).map((p) => ({ page: p.page, seen: p.about }));
+      const ocr = parts.map((p) => p.ocrConfidence).filter((c) => c != null), partial = !!r.partial && !(extra.length && !seen.reason);
+      Object.assign(item, { page: null, text: [...parts.map((p) => p.text), ...about.map((p) => p.seen)].join('\n'), passages: parts.map(({ page, text }) => ({ page, text })), ocrConfidence: ocr.length ? Math.min(...ocr) : null, partial });
+      const nothing = !parts.length && !about.length && !r.next;
+      return { data: { id: item.id, file: item.fileName, kind: item.docKind, project: item.projectName, version: item.versionLabel, date: item.docDate, ...(item.old ? { older_version: true } : {}), pages: r.pages ?? null, next_from: r.next, ...(nothing ? { no_text: 'nothing in this file could be read. The reason is shown to the user under your reply' } : {}),
+        ...(ocr.length ? { ocr_unverified: true, ocr_confidence: item.ocrConfidence } : {}), ...(partial ? { incomplete_text: true } : {}), ...(about.length ? { pictures: about } : {}), parts: parts.map((p) => ({ chunk: p.chunkId, page: p.page, text: p.text })) },
+        items: [item], more: r.next != null, readState: nothing ? 'unread' : partial ? 'partial' : state, code: nothing ? 'IMAGE_NOT_READ' : null };
     },
   },
   current_document: {
@@ -361,16 +393,33 @@ export const TOOLS = {
     },
   },
   calculate: {
-    description: 'Exact arithmetic. Every figure in a calculation must come from the user or from a result. Never add up alternatives, or an annex and its original.', args: '{"expression": string}',
+    derives: true, description: 'Exact arithmetic. Every figure in a calculation must come from the user or from a result. All prices in it must be in one currency. Never add up alternatives, or an annex and its original. State the result as given, or rounded to two decimals.', args: '{"expression": string}',
     async run(ctx, a) {
-      const unknown = numbers(a.expression).filter((n) => !ctx.figures().has(n.value) && !nowFigures(ctx.now.slice(0, 10)).has(n.value) && n.value !== '100' && !(Number.isInteger(Number(n.value)) && Number(n.value) < 10));
+      const used = numbers(a.expression);
+      const unknown = used.filter((n) => !ctx.figures().has(n.value) && !nowFigures(ctx.now.slice(0, 10)).has(n.value) && n.value !== '100' && !(Number.isInteger(Number(n.value)) && Number(n.value) < 10));
       if (unknown.length) throw bad('these figures have no source: ' + unknown.map((n) => n.value).join(', '));
       const no = refuseSum(ctx, a.expression);
       if (no) throw bad(no);
+      const adds = /[+\-−]/.test(norm(a.expression)), read = used.map((n) => measured(ctx, n.value));
+      const currencies = [...new Set(read.map((m) => m.currency).filter(Boolean))], units = [...new Set(read.map((m) => m.unit).filter(Boolean))];
+      if (currencies.length > 1) throw bad(`these figures are in different currencies (${currencies.join(', ')}); currencies are never converted. Report them apart`);
+      if (adds && units.length > 1) throw bad(`these figures are in different units (${units.join(', ')}); convert them first`);
       if (/\d\s*\)?\s*-/.test(norm(a.expression))) ctx.subtracted = true;
-      const result = calculate(a.expression);
+      const result = calculate(a.expression), currency = currencies[0] || null, unit = adds && !currency ? units[0] || null : null;
       (ctx.worked ||= new Set()).add(String(result));
-      return { data: { expression: a.expression, result } };
+      derived(ctx, result, { currency, unit, inputs: used.map((n) => n.value) });
+      return { data: { expression: a.expression, result, ...(currency ? { currency } : {}), ...(unit ? { unit } : {}) } };
+    },
+  },
+  convert: {
+    derives: true, description: 'Convert a figure that was read or given into another unit of the same measure, exactly (W to kW, L/s to m3/h, mm to m, years to months). Not for currencies.', args: '{"value": number, "from": unit, "to": unit}',
+    async run(ctx, a) {
+      const value = String(Number(a.value));
+      if (!ctx.figures().has(value)) throw bad('this figure has no source: ' + value);
+      let r;
+      try { r = convert(Number(a.value), a.from, a.to); } catch { throw bad('these units do not measure the same thing, or are not known'); }
+      derived(ctx, r.result, { currency: null, unit: r.to, inputs: [value] });
+      return { data: { value: Number(a.value), from: r.from, result: r.result, to: r.to } };
     },
   },
   record_gap: {
@@ -467,13 +516,26 @@ export const TOOLS = {
   },
 };
 
+/** The currency and unit a figure has where it was read, or in an earlier result; null when that is not one clear answer. */
+function measured(ctx, value) {
+  const before = ctx.calc.get(value);
+  if (before) return before;
+  const found = occurrences(ctx, value), one = (list) => { const s = new Set(list.filter(Boolean)); return s.size === 1 ? [...s][0] : null; };
+  return { currency: one(found.map((o) => o.currency)), unit: one(found.map((o) => o.unit)) };
+}
+/** Notes a result with what it rests on. Rounding to two decimals is the only rounding a reply may do. */
+function derived(ctx, result, about) {
+  for (const v of about.inputs) ctx.inputs.add(v);
+  for (const v of new Set([result, Math.round(result * 100) / 100])) ctx.calc.set(String(v), about);
+}
+
 /** A document result as evidence. Its visibility comes from our own table; unknown counts as restricted. */
 export async function documentItem(ctx, r) {
-  const row = r.versionId ? await ctx.db.prepare('SELECT d.id, d.title, d.kind, d.visibility, v.file_name, v.version_label, v.doc_date, e.name AS project_name FROM document_versions v JOIN documents d ON d.id = v.document_id LEFT JOIN entities e ON e.id = d.project_id WHERE v.id = ?').bind(r.versionId).first() : null;
+  const row = r.versionId ? await ctx.db.prepare('SELECT d.id, d.title, d.kind, d.visibility, d.current_version_id, v.file_name, v.version_label, v.doc_date, e.name AS project_name FROM document_versions v JOIN documents d ON d.id = v.document_id LEFT JOIN entities e ON e.id = d.project_id WHERE v.id = ?').bind(r.versionId).first() : null;
   const visibility = row?.visibility || r.visibility || 'restricted';
   if (ctx.group && visibility !== 'shared') return null;
   return { kind: 'document', id: r.versionId, documentId: row?.id || r.documentId || null, title: r.title || row?.title || r.fileName || '', fileName: r.fileName || row?.file_name || r.title || '', page: r.page ?? null,
-    docKind: r.kind || row?.kind || null, text: r.text || '', passages: r.text ? [{ page: r.page ?? null, text: r.text }] : [], ocrConfidence: r.ocrConfidence ?? null, partial: !!r.partial, visibility,
+    docKind: r.kind || row?.kind || null, chunkId: r.chunkId ?? null, old: !!row && row.current_version_id !== r.versionId, text: r.text || '', passages: r.text ? [{ page: r.page ?? null, text: r.text }] : [], ocrConfidence: r.ocrConfidence ?? null, partial: !!r.partial, visibility,
     projectName: row?.project_name ?? r.projectName ?? null, versionLabel: row?.version_label ?? r.versionLabel ?? null, docDate: row?.doc_date ?? r.docDate ?? null };
 }
 
@@ -490,7 +552,7 @@ export async function shareFiles(ctx, attachments) {
   return { items, failed };
 }
 
-const READS = new Set(['website_requests', 'search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'security_check', 'find_repeated_work', 'review_skills', 'project_risks', 'search_documents', 'read_document', 'current_document']);
+const READS = new Set(['website_requests', 'search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'security_check', 'find_repeated_work', 'review_skills', 'project_risks', 'search_documents', 'list_documents', 'read_document', 'current_document', 'convert']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
   return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => !(ctx.dry && (t.write || t.sends)) && (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));

@@ -73,7 +73,7 @@ Confirmation ("نعم / لا") is required for: budgets, any setting the model p
 
 "Try again" (rule, `asksRetry`): a request that failed for the budget, the provider, too many steps, a refused answer or an internal error is kept in `meta.retry` of the reply for 48 hours. The words "try again" and nothing else run it again. Commands, voice notes and small talk in between do not lose it; a later request the model answered does. In the group each person repeats only their own.
 
-What is stored (rule, `parseHoldings`): how many projects or files there are, which projects, the files of one project. Counted in the database within what the person may see (shared only in the group), no model. The words for project are recognised when cut short or with one wrong letter. Anything more specific ("the late projects") goes on to the model, which has `list_projects` (`projects.js`): files by kind, open tasks and last activity per project, or only the projects without a kind of file. Counts cover what the person may see, are left out without the right to them, and are shared-only in the group. `entities.status` holds only `registered` until T-024 defines more, so the tool says that open, late or finished is not recorded.
+What is stored (rule, `parseHoldings`): how many projects or files there are, which projects, the files of one project. Counted in the database within what the person may see (shared only in the group), no model. The words for project are recognised when cut short or with one wrong letter. Anything more specific ("the late projects") goes on to the model, which has `list_projects` (`projects.js`): files by kind, open tasks and last activity per project, or only the projects without a kind of file. Counts cover what the person may see, are left out without the right to them, and are shared-only in the group. `entities.status` holds `registered` (no state recorded) or the state a person stated.
 
 One question in two messages: when the person's previous message is under two minutes old and was not understood (or is still being worked on), a following message of up to three words is read together with it. Its own rules are tried first; thanks, yes, no and the like are never joined.
 
@@ -105,6 +105,11 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - A learning question is added to a calm answer only when the request is about it (two shared words, `related` in `gaps.js`), at most one a day. "شنو الأسئلة المفتوحة" lists what is open, also questions left unanswered before; not in the group.
 - A contradiction is asked about only when the answer cites one of its sides. Two files of one kind in one project (or with no known project), one of them marked by name or revision as revising, may differ: both are shown with their versions.
 - A model reply that states a number of projects is sent back unless `list_projects` ran in that request.
+
+## Project state and office roles (brain's part of T-024)
+- States: `open`, `on_hold`, `done`, `cancelled`, in `entities.status` (no migration). "مشروع X خلص" is recorded by rule at once, needs `memory.write`, and is undone by saying another state; each change is the event `project.state {from, to}`. Longer sentences go to the model's `set_project_state`. A state is never inferred.
+- `list_projects` gives `state`, `state_since` and `overdue_tasks` (open tasks past their due time), and filters by `state`. "Late" is not a state: it means overdue tasks.
+- `document_controller`, `project_manager` and `executive_assistant` are chosen for their kind of request after the specialists. Rule answers that are their work (latest offer, project state, task list) write `role.started` and `role.finished` too; a role that is off refuses. `knowledge_manager`, `operations_manager` and `coordination_officer` are not used by the brain yet.
 
 ## Known limits
 - Project names have no visibility: everyone with `memory.read` sees them, also when registered in a private chat (kept so on purpose, D-038).

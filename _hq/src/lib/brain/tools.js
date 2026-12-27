@@ -16,10 +16,10 @@ import { getSetting, setSetting } from '../settings.js';
 import { calculate, norm, numbers, contentWords } from './text.js';
 import { refuseSum, versionStates } from './offers.js';
 import { recordGap, contradiction } from './gaps.js';
-import { registerProject, focusProject, listProjects } from './store.js';
+import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
 import { projectList } from './projects.js';
 import { KINDS } from '../documents/classify.js';
-import { QUALITY, FEATURES } from './control.js';
+import { QUALITY, FEATURES, PROJECT_STATES } from './control.js';
 import { USES_IDENTITY } from '../skills/identities.js';
 
 const MAX_JOB_SKILLS = 3;   // the skills library refuses more
@@ -164,17 +164,28 @@ export const TOOLS = {
       return { data: p, done: p.existed ? `المشروع مسجل من قبل: ${p.name}` : `تسجل المشروع: ${p.name}` };
     },
   },
+  set_project_state: {
+    write: true, description: 'Record where a project stands, only when the user says so: open, on_hold, done or cancelled. Never infer it from files, dates or tasks.', args: '{"project": string, "state": "open"|"on_hold"|"done"|"cancelled"}', label: (a) => `حالة ${a.name || a.project}: ${PROJECT_STATES[a.state] || a.state}`,
+    async run(ctx, a) {
+      if (!Object.hasOwn(PROJECT_STATES, a.state)) throw bad('unknown state');
+      const id = await projectNamed(ctx, a.project);
+      if (!id) throw bad('project is required');
+      const p = await setProjectState(ctx.db, ctx.user, id, a.state);
+      return { data: { ...p, state: a.state }, items: [{ kind: 'project', id, title: p.name, visibility: 'shared' }], done: `تسجل: ${p.name} ${PROJECT_STATES[a.state]}` };
+    },
+  },
   list_projects: {
-    description: `The registered projects, last active first, with the number of files by kind, open tasks and last activity. "without" keeps only projects that have no file of that kind: ${KINDS.filter((k) => !['other', 'unknown'].includes(k)).join('|')}. Files of kind "unknown" may be of any kind, so mention them when it matters. A count that is missing is one the user may not see. Whether a project is open, late or finished is known only if status says so. Cite the project ids.`, args: '{"project"?: string, "without"?: string}',
+    description: `The registered projects, last active first, with the number of files by kind, open and overdue tasks and last activity. "state" keeps only projects recorded as open|on_hold|done|cancelled. "without" keeps only projects that have no file of that kind: ${KINDS.filter((k) => !['other', 'unknown'].includes(k)).join('|')}. Files of kind "unknown" may be of any kind, so mention them when it matters. A count that is missing is one the user may not see. A project without a state has none recorded: say so, never infer it. Late means it has overdue tasks; say that, not more. Cite the project ids.`, args: '{"project"?: string, "without"?: string, "state"?: string}',
     async run(ctx, a) {
       if (a.without && !KINDS.includes(a.without)) throw bad('unknown document kind');
+      if (a.state && !Object.hasOwn(PROJECT_STATES, a.state)) throw bad('unknown state');
       ctx.countedProjects = true;
       const r = await projectList(ctx.db, ctx.user, { projectId: a.project ? await projectNamed(ctx, a.project) : null, sharedOnly: ctx.group });
       if (a.without && r.projects.some((p) => !p.files)) throw bad('the user may not see documents');
       if (r.hidden) ctx.visibility = 'restricted';
-      const found = a.without ? r.projects.filter((p) => !p.files[a.without]) : r.projects, list = found.slice(0, 50);
-      const others = found.length ? [] : r.projects.slice(0, 20);
-      return { data: { total: found.length, ...(found.length > list.length ? { shown: list.length } : {}), ...(list.some((p) => p.status) ? {} : { note: 'whether a project is open, late or finished is not recorded' }),
+      const found = r.projects.filter((p) => (!a.without || !p.files[a.without]) && (!a.state || p.state === a.state)), list = found.slice(0, 50);
+      const others = found.length || !a.without ? [] : r.projects.filter((p) => !a.state || p.state === a.state).slice(0, 20);
+      return { data: { total: found.length, ...(found.length > list.length ? { shown: list.length } : {}), ...(r.projects.every((p) => p.state) ? {} : { note: `no state is recorded for ${r.projects.filter((p) => !p.state).length} of ${r.projects.length} projects` }),
         ...(ctx.group ? { counts: 'shared files and tasks only' } : {}), projects: list, ...(others.length ? { all_have_it: others.map((p) => ({ id: p.id, name: p.name })) } : {}) },
         items: [...list, ...others].map((p) => ({ kind: 'project', id: p.id, title: p.name, visibility: 'shared' })) };
     },

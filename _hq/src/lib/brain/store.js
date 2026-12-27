@@ -100,7 +100,7 @@ export async function listMessages(db, user, conversationId) {
 // --- projects -------------------------------------------------------------------------------
 export async function listProjects(db, user) {
   await requirePermission(db, user, 'memory.read');
-  return (await db.prepare("SELECT id, name FROM entities WHERE kind = 'project' ORDER BY length(name) DESC LIMIT 1000").all()).results || [];
+  return (await db.prepare("SELECT id, name, status FROM entities WHERE kind = 'project' ORDER BY length(name) DESC LIMIT 1000").all()).results || [];
 }
 export async function registerProject(db, user, name) {
   await requirePermission(db, user, 'memory.write');
@@ -111,6 +111,17 @@ export async function registerProject(db, user, name) {
   await db.prepare("INSERT INTO entities (id, kind, name, status, created_at) VALUES (?, 'project', ?, 'registered', ?)").bind(id, n, nowIso()).run();
   await logEvent(db, { actor: userActor(user), type: 'project.registered', subjectKind: 'entity', subjectId: id });
   return { id, name: n, existed: false };
+}
+/** Records where a project stands, as a person said it. The event keeps the state before. */
+export async function setProjectState(db, user, id, state) {
+  await requirePermission(db, user, 'memory.write');
+  const p = await db.prepare("SELECT id, name, status FROM entities WHERE id = ? AND kind = 'project'").bind(id).first();
+  if (!p) throw new HttpError(404, 'not_found', 'unknown project');
+  if (p.status !== state) {
+    await db.prepare('UPDATE entities SET status = ? WHERE id = ?').bind(state, id).run();
+    await logEvent(db, { actor: userActor(user), type: 'project.state', subjectKind: 'entity', subjectId: id, data: { from: p.status, to: state } });
+  }
+  return { id, name: p.name, was: p.status };
 }
 export async function focusProject(db, conv, projectId) {
   if (conv.project_id === projectId) return;

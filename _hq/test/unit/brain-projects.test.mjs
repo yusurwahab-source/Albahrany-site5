@@ -75,7 +75,7 @@ test('counts a person may not see are left out, and cannot be asked for', async 
 test('one project by name; an unknown name or kind is an error; no state is made up', async () => {
   const { u, list } = await setup();
   const d = await list(u.owner, { project: 'مجمع النخيل' });
-  assert.deepEqual(d.projects.map((p) => p.name), ['مجمع النخيل']); assert.match(d.note, /not recorded/); assert.ok(!('status' in d.projects[0]));
+  assert.deepEqual(d.projects.map((p) => p.name), ['مجمع النخيل']); assert.match(d.note, /no state is recorded/); assert.ok(!('state' in d.projects[0]));
   assert.match(await list(u.owner, { project: 'مشروع خيالي' }), /ERROR no registered project/);
   assert.match(await list(u.owner, { without: 'poem' }), /ERROR unknown/);
 });

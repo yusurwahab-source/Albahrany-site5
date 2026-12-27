@@ -8,7 +8,7 @@ window.ABHQ = function (kit) {
   'use strict';
   var h = kit.h, add = kit.add, clear = kit.clear, icon = kit.icon, api = kit.api, ERR = kit.ERR, NUM = kit.NUM;
   var NAME = 'عقل البحراني';
-  var MAX_FILE = 25 * 1048576, MAX_FILES = 10, LAST = 'ab-hq-conv', DRAFT = 'ab-hq-draft', NONE = 'ab-hq-none';
+  var MAX_FILE = 25 * 1048576, MAX_FILES = 10, LAST = 'ab-hq-conv', DRAFT = 'ab-hq-draft', ORCHESTRATOR = 'executive_orchestrator', NONE = 'ab-hq-none';
   var EXAMPLES = ['شنو المهام اللي تشتغل عليها حاليًا؟', 'سجّل مشروعًا جديدًا فقط، بلا أي عمل عليه', 'راجع الملف المرفق وأعطني ملخصًا'];
   var CHANNEL = { telegram_private: 'تيليجرام', telegram_group: 'مجموعة تيليجرام', email: 'البريد' };
 
@@ -135,7 +135,7 @@ window.ABHQ = function (kit) {
       if (ta.scrollHeight) ta.style.height = Math.min(ta.scrollHeight + 2, 150) + 'px';
     };
     var form = h('form', { class: 'composer', onsubmit: function (e) { e.preventDefault(); submit(); } }, u.recBar, clip, picker, ta, send, mic);
-    var screen = h('div', { class: 'chat' }, u.list, u.note, h('div', { class: 'hq-dock' }, u.tray, form));
+    var screen = h('div', { class: 'chat' }, u.list, u.note, h('div', { class: 'hq-dock' }, u.who = h('div', { class: 'hq-who', hidden: true }), u.tray, form));
     // on a computer, files can be dropped anywhere on the conversation
     screen.addEventListener('dragover', function (e) { e.preventDefault(); });
     screen.addEventListener('drop', function (e) { e.preventDefault(); attach(Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || [])); });
@@ -176,20 +176,37 @@ window.ABHQ = function (kit) {
     if (!ui) return;
     var c = conv;
     clear(ui.list);
+    drawWho();
     if (!c.loaded && !c.waiting) add(ui.list, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
     else if (!c.items.length) add(ui.list, welcome());
     c.items.forEach(function (m, i) { add(ui.list, bubble(m, i === c.items.length - 1)); });
     if (c.waiting) add(ui.list, h('div', { class: 'msg hq-msg' }, h('div', { class: 'bubble' }, h('p', { class: 'hq-think', role: 'status' }, h('span', { class: 'hq-dots', 'aria-hidden': 'true' }), c.waiting.slow ? 'ما زال يعمل على طلبك. يمكنك مغادرة الصفحة والعودة لاحقًا.' : 'يعمل على طلبك…'))));
     ui.syncButtons();
   }
+  /** Says who the next message goes to, while the person talks to one employee. */
+  function drawWho() {
+    ui.who.hidden = !conv.role;
+    add(clear(ui.who), conv.role ? [h('span', null, 'تتحدث مع: ', h('b', null, conv.role.title)),
+      h('button', { class: 'link', type: 'button', onclick: function () { conv.role = null; draw(); ui.input.focus(); } }, 'العودة إلى العقل')] : null);
+  }
+  /** A new conversation with one employee, from their card. */
+  function talkTo(r, text) {
+    kit.dlg.close('link');
+    conv = fresh(null);
+    store(LAST, '');
+    if (r.name !== ORCHESTRATOR) conv.role = { name: r.name, title: r.title, ask: r.ask };
+    if (text) { var typed = stored(DRAFT).trim(); store(DRAFT, typed ? typed + '\n' + text : text); }
+    kit.go('#/brain');
+  }
   function welcome() {
+    if (conv.role) return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')), h('h2', null, conv.role.title),
+      h('p', null, 'اكتب طلبك، وسيعمل عليه هذا الموظف بنفس صلاحياتك.'), conv.role.ask ? h('div', { class: 'chips' }, sample(conv.role.ask)) : null);
     return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')),
       h('h2', null, 'كيف أساعدك' + (me.name ? '، ' : ''), me.name ? h('bdi', null, me.name) : null, '؟'),
       h('p', null, me.dictation ? 'اكتب طلبك كما تتكلم، أو سجّله بصوتك، أو أرفق ملفًا.' : 'اكتب طلبك كما تتكلم، أو أرفق ملفًا.'),
-      h('div', { class: 'chips' }, EXAMPLES.map(function (t) {
-        return h('button', { class: 'chip', type: 'button', onclick: function () { ui.input.value = t; store(DRAFT, t); ui.syncButtons(); ui.input.focus(); } }, t);
-      })));
+      h('div', { class: 'chips' }, EXAMPLES.map(sample)));
   }
+  function sample(t) { return h('button', { class: 'chip', type: 'button', onclick: function () { ui.input.value = t; store(DRAFT, t); ui.syncButtons(); ui.input.focus(); } }, t); }
 
   function bubble(m, last) {
     var mine = m.direction === 'in';
@@ -200,9 +217,12 @@ window.ABHQ = function (kit) {
     if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title)); }))));
     // only the newest question can still be answered; the answer is an ordinary message
     if (last && !conv.waiting) (m.pending || []).forEach(function (p) {
-      parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, h('p', null, p.title),
+      parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, (m.text || '').indexOf(p.title) < 0 ? h('p', null, p.title) : null, // the reply often says it already
+       
         (p.options || []).map(function (o) { return h('button', { class: 'btn light', type: 'button', onclick: function () { deliver(o, []); } }, o); })));
     });
+    // who really answered, as the records say
+    if (m.role && m.role.name !== ORCHESTRATOR) parts.push(h('p', { class: 'ai-meta' }, 'أجاب: ' + m.role.title));
     if (m.failed) parts.push(h('p', { class: 'when err' }, kit.errText(m.failed)), h('button', { class: 'btn light small', type: 'button', onclick: function () { retry(m); } }, 'إعادة الإرسال'));
     else if (m.created_at) parts.push(h('span', { class: 'when' }, kit.clock(m.created_at)));
     return h('div', { class: 'msg ' + (mine ? 'mine' : 'hq-msg') }, h('div', { class: 'bubble' }, parts));
@@ -228,7 +248,7 @@ window.ABHQ = function (kit) {
   function deliver(text, files) {
     if (conv.waiting) return;
     // the same id goes with every retry, so a request whose answer was lost is never carried out twice
-    var m = { direction: 'in', text: text, attachments: files, created_at: new Date().toISOString(), cid: kit.newCid() };
+    var m = { direction: 'in', text: text, attachments: files, created_at: new Date().toISOString(), cid: kit.newCid(), to: conv.role ? conv.role.name : null };
     conv.items.push(m);
     post(conv, m);
   }
@@ -245,12 +265,13 @@ window.ABHQ = function (kit) {
     kit.toBottom();
     var body = { text: m.text, attachments: m.attachments, externalMessageId: m.cid };
     if (c.id) body.conversationId = c.id;
+    if (m.to) body.role = m.to; // a retry goes to the same employee
     api('POST', 'hq/chat', body).then(function (d) {
       c.id = d.conversationId; c.loaded = true;
       if (conv === c) store(LAST, c.id);
       // an earlier try of this same message is still being worked on: ask again until its answer is ready
       if (d.inProgress) { again = true; return; }
-      c.items.push({ id: d.messageId, direction: 'out', text: d.reply, sources: d.sources, files: d.files, pending: d.pending, created_at: new Date().toISOString() });
+      c.items.push({ id: d.messageId, direction: 'out', text: d.reply, sources: d.sources, files: d.files, pending: d.pending, role: d.role, created_at: new Date().toISOString() });
     }, function (e) { m.failed = e; }).then(function () {
       clearTimeout(timer);
       if (again) { setTimeout(function () { post(c, m); }, 5000); return; }
@@ -547,6 +568,20 @@ window.ABHQ = function (kit) {
     if (o.status.textContent !== line) o.status.textContent = line; // said aloud only when it changes
     o.update(departments(d).map(function (x) { return { key: x.key, label: x.label, count: NUM.format(x.roles.length), roles: x.roles }; }));
     under(o);
+    // the boards have their own request; without it the office still shows
+    api('GET', 'hq/summary').then(kit.live(function (s) { if (office === o) { o.work = s; if (!officeRoom) under(o); } }), function () { /* next refresh */ });
+  }
+  /** What is under way, what waits for the person, and the month's cost: the same records as «الأعمال» and «الكلفة». */
+  function boards(w) {
+    function board(href, title, body) { return h('a', { class: 'card hq-board', href: href }, h('b', null, title), body); }
+    var active = w.jobs.filter(function (j) { return j.active; }), c = w.costs;
+    return h('div', { class: 'hq-boards' },
+      board('#/brain/work', 'الأعمال الجارية', active.length ? active.slice(0, 3).map(function (j) {
+        return h('span', { class: 'hq-board-row' }, h('bdi', null, j.goal), h('span', { class: 'meta' }, j.last_progress ? ['آخر تقدم: ', h('bdi', null, j.last_progress)] : JOB[j.status]));
+      }).concat(active.length > 3 ? h('span', { class: 'meta' }, 'وغيرها: ' + NUM.format(active.length - 3)) : []) : h('span', { class: 'meta' }, w.paused ? 'العمل في الخلفية متوقف مؤقتًا.' : 'لا أعمال طويلة الآن.')),
+      board('#/brain/work', 'الموافقات والمهام', [h('span', { class: 'meta' + (w.approvals.length ? ' hq-late' : '') }, w.approvals.length ? waitingText(w.approvals.length) : 'لا شيء ينتظر موافقتك.'), h('span', { class: 'meta' }, 'مهام مفتوحة: ' + NUM.format(w.tasks.length))]),
+      c ? board('#/brain/system', 'كلفة هذا الشهر', [h('span', { class: 'meta' }, usd(c.month_usd) + (c.budget_usd ? ' من ' + usd(c.budget_usd) : '، ولم تُحدد ميزانية')),
+        c.budget_usd ? h('progress', { max: String(c.budget_usd), value: String(Math.min(c.month_usd, c.budget_usd)), 'aria-hidden': 'true' }) : null]) : null);
   }
   /** Below the picture: what the colours mean, or the people of the open room. */
   function under(o) {
@@ -556,7 +591,7 @@ window.ABHQ = function (kit) {
       ? [h('div', { class: 'hq-room-head' }, h('h2', null, room.label), h('button', { class: 'btn light small', type: 'button', onclick: function () { o.back(); } }, 'كل الأقسام')),
         h('ul', { class: 'list' }, room.roles.map(function (r) { return member(r, o.data.can_edit); }))]
       : [h('ul', { class: 'hq-key' }, key('on', 'يعمل الآن'), key('', 'متاح'), key('off', 'موقوف')),
-        h('p', { class: 'ai-meta' }, 'اضغط على قسم لدخوله، واسحب يمينًا أو يسارًا لتدوير المكتب. الحالات من السجل الفعلي.')]);
+        h('p', { class: 'ai-meta' }, 'اضغط على قسم لدخوله، واسحب يمينًا أو يسارًا لتدوير المكتب. الحالات من السجل الفعلي.'), o.work ? boards(o.work) : null]);
   }
   function memberState(r) {
     if (!r.enabled) return 'موقوف';
@@ -566,13 +601,6 @@ window.ABHQ = function (kit) {
   function member(r, canEdit) {
     return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { memberSheet(r, canEdit); } }, h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }),
       h('span', { class: 'txt' }, h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, memberState(r))), icon('chev')));
-  }
-  /** Puts a sample request in the message box; the person sends it, changes it or leaves it. */
-  function ask(text) {
-    var typed = stored(DRAFT).trim();
-    store(DRAFT, typed ? typed + '\n' + text : text);
-    kit.dlg.close('link');
-    location.hash = '#/brain';
   }
   var DID = { refused: 'لم يعمل لأنه موقوف', enabled: 'شُغّل', disabled: 'أُوقف' };
   /** What one employee does, what it did, and the owner's switch. */
@@ -589,7 +617,8 @@ window.ABHQ = function (kit) {
       r.mission ? h('p', { class: 'hq-mission' }, r.mission) : null,
       missing.length ? h('div', { class: 'hq-waiting' }, h('b', null, 'ينقصه الآن'), h('ul', null, missing.map(function (w) { return h('li', null, w.text); }))) : null,
       facts('يستطيع', r.can), facts('لا يستطيع', r.cannot),
-      r.ask && r.enabled ? h('button', { class: 'btn light block hq-ask', type: 'button', onclick: function () { ask(r.ask); } }, 'جرّب أن تطلب: «' + r.ask + '»') : null,
+      r.enabled ? h('button', { class: 'btn block', type: 'button', onclick: function () { talkTo(r); } }, r.name === ORCHESTRATOR ? 'فتح المحادثة' : 'تحدث معه') : null,
+      r.ask && r.enabled ? h('button', { class: 'btn light block hq-try', type: 'button', onclick: function () { talkTo(r, r.ask); } }, 'جرّب أن تطلب: «' + r.ask + '»') : null,
       r.approval ? h('p', { class: 'sheet-note' }, r.approval + '.') : null,
       canEdit && !r.always_on ? h('label', { class: 'hq-switch' }, h('span', null, h('b', null, 'متاح للعمل'), h('span', { class: 'meta' }, 'عند إيقافه لا يستخدمه العقل في أي طلب')), sw) : null,
       h('p', { class: 'sheet-note' }, 'أعمال أنجزها خلال ٣٠ يومًا: ' + NUM.format(r.done_30d)), past], actions: [{ label: 'إغلاق', cls: 'light', value: 'cancel' }] });
@@ -606,7 +635,7 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- settings
   var USD = new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 });
-  function usd(n) { return n > 0 && n < 0.01 ? 'أقل من سنت' : USD.format(n) + ' دولار'; }
+  function usd(n) { return !n ? 'صفر دولار' : n > 0 && n < 0.01 ? 'أقل من سنت' : USD.format(n) + ' دولار'; }
   function showSettings() {
     kit.render([top('settings'), kit.skeleton(3)]);
     api('GET', 'hq/settings').then(kit.live(drawSettings), kit.live(function (e) { failed('settings', e); }));

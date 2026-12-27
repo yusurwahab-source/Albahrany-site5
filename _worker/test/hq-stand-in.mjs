@@ -7,7 +7,7 @@ import { json, newId, nowIso, HttpError } from '../../_hq/src/lib/util.js';
 import { routes as chatRoutes } from '../../_hq/src/api/chat.js';
 import { saveMemory } from '../../_hq/src/lib/memory.js';
 import { createTask } from '../../_hq/src/lib/tasks.js';
-import { startRole, finishRole } from '../../_hq/src/lib/roles.js';
+import { startRole, finishRole, listRoles } from '../../_hq/src/lib/roles.js';
 import { runtimes } from '../../_hq/src/lib/exec/runtimes.js';
 import { checkResearch } from '../../_hq/src/lib/research/index.js';
 import { RECORD, PAGES } from '../../_hq/test/unit/research.fixtures.mjs';
@@ -57,12 +57,13 @@ export async function startHq({ owner, staff }) {
     const c = b.conversationId ? mine(user, b.conversationId) : { id: newId('cnv'), user: user.id, title: b.text.slice(0, 40), created_at: nowIso(), items: [] };
     conversations.set(c.id, c);
     c.items.push({ id: newId('msg'), direction: 'in', text: b.text, attachments: b.attachments || [], sources: [], files: [], pending: [], created_at: nowIso() });
-    const out = { id: newId('msg'), direction: 'out', text: 'فهمت طلبك: ' + b.text, attachments: [], sources: [], files: [], pending: [], created_at: nowIso() };
+    const out = { id: newId('msg'), direction: 'out', text: 'فهمت طلبك: ' + b.text, role: b.role ? { name: b.role, title: (await listRoles(db, user)).find((r) => r.name === b.role).definition.title_ar } : null, attachments: [], sources: [], files: [], pending: [], created_at: nowIso() };
     if (/سجل/.test(b.text)) Object.assign(out, { text: 'هل أسجّل المشروع الآن؟', pending: [{ kind: 'confirmation', id: 'pnd_1', title: 'تسجيل المشروع فقط، بلا أي عمل عليه', options: ['نعم', 'لا'] }] });
+    if (/كل التغييرات/.test(b.text)) { const title = 'أسوي هذه التغييرات؟ ' + Array.from({ length: 8 }, (_, i) => `${i + 1}. أسجل مهمة متابعة توريد المعدات للمشروع التجريبي وأربطها بالملف supplier-offer-revision-${i}.pdf`).join('، '); Object.assign(out, { text: title + ' (نعم / لا)', pending: [{ kind: 'confirmation', id: 'pnd_2', title, options: ['نعم', 'لا'] }] }); }
     if (/ملخص/.test(b.text)) Object.assign(out, { text: '## الخلاصة\n- المشروع في مرحلة التسعير.\n- ينقصه جدول الكميات.\n<img src=x onerror=window.__xss=1>', sources: [{ kind: 'document', id: 'doc_1', title: 'ملخص المشروع' }], files: [{ versionId: 'ver_1', name: 'ملخص المشروع.pdf' }] });
     c.items.push(out);
     c.last_at = nowIso();
-    const res = { conversationId: c.id, messageId: out.id, reply: out.text, sources: out.sources, files: out.files, pending: out.pending, cost: { usd: 0 } };
+    const res = { conversationId: c.id, messageId: out.id, reply: out.text, sources: out.sources, files: out.files, pending: out.pending, role: out.role, cost: { usd: 0 } };
     seen.set(b.externalMessageId, res);
     if (state.delay) await new Promise((r) => setTimeout(r, state.delay));
     if (state.fail === 'lost') { state.fail = null; return new Response('gateway', { status: 502 }); } // done, but the answer never arrives

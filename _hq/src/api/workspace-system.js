@@ -23,8 +23,8 @@ async function monthCosts(env, user) {
       'LEFT JOIN messages m ON m.id = c.task_ref LEFT JOIN conversations v ON v.id = m.conversation_id'),
     models: await by("COALESCE(c.model, c.provider, '')"),
     projects: (await by('e.name', 'JOIN entities e ON e.id = c.project_id')).slice(0, 10),
-    // who spent how much is for the owner alone
-    people: user.role === 'owner' ? await by('u.name', 'JOIN users u ON u.id = c.user_id') : null,
+    // who spent how much is for the owner and the partners, who see what she sees (D-038)
+    people: ['owner', 'partner'].includes(user.role) ? await by('u.name', 'JOIN users u ON u.id = c.user_id') : null,
     jobs: jobs.sort((a, b) => b.usd - a.usd).slice(0, 5).map((j) => ({ id: j.id, goal: j.goal.slice(0, 200), status: j.status, usd: j.usd })),
   };
 }

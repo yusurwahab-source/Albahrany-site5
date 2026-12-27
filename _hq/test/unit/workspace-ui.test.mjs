@@ -148,7 +148,7 @@ test('team: only the owner switches an employee off and on; the orchestrator sta
   assert.deepEqual((await get(users.owner, 'GET', '/api/workspace/roles/marketing_agent')).history.map((e) => e.type), ['enabled', 'refused', 'disabled']);
 });
 
-test('system: the month\'s cost by purpose, from the records; people only for the owner', async () => {
+test('system: the month\'s cost by purpose, from the records; people for the owner and the partners', async () => {
   const { db, users, get } = await setup();
   const at = new Date().toISOString(), system = (u) => get(u, 'GET', '/api/workspace/system');
   assert.deepEqual((await system(users.owner)).costs.purposes, [], 'nothing is claimed before it happened');
@@ -167,6 +167,7 @@ test('system: the month\'s cost by purpose, from the records; people only for th
   assert.equal(mine.spent_usd, 1.875);
   assert.deepEqual(mine.people.map((p) => p.usd), [1.625, 0.25]);
   assert.equal(theirs.people, null);
+  assert.equal((await system(users.partner)).costs.people.length, 2);
   await db.prepare("DELETE FROM permissions WHERE role = 'staff' AND action = 'costs.read'").run();
   assert.equal((await system(users.staff)).costs, null);
 });

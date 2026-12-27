@@ -313,3 +313,27 @@ export const asksRisks = (text) => /^(?:راجع|افحص) (?:ال)?مخاطر(?
 export const asksStudyReview = (text) => new RegExp(`^(?:راجع|دقق|افحص) (?:هاي |هذه )?(?:ال)?دراسه(?: مراجعه مستقله)?${NOW}`, 'u').test(plain(text));
 /** "What is late or standing still", "any conflicts", "what needs my attention" and nothing else. */
 export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : ATTENTION.test(t) ? 'attention' : null; };
+
+// --- learning (T-032) ---------------------------------------------------------------------------
+const titleRe = (title) => fold(title).split(' ').map((w) => `(?:ال)?${w.replace(/^ال/, '')}`).join(' ');
+const named = (words, roles) => roles.find((r) => new RegExp(`^(?:ل|لل)?${titleRe(r.title)}$`, 'u').test(words))?.name || null;
+/** "Teach the HVAC engineer: ..." or "learn: ...": { role, line }, role null for all work, unknown when nobody has that title. */
+export function parseTeach(text, roles) {
+  const f = fold(text), who = f.match(/^(?:و)?(?:علمي?|دربي?|teach)(?: (?:ال)?موظف)? ([^:\n]{3,40}?) ?: ?/u);
+  if (who) { const role = named(who[1].trim(), roles); return { role, unknown: !role, line: text.slice(who[0].length).trim() }; }
+  const everyone = f.match(/^(?:و)?(?:تعلمي?|learn) ?: ?|^من (?:هسه|اليوم|الان)(?: و(?:رايح|طالع)| فصاعدا)?[،,:]? (?=(?:دايما|كل مره) )/u);
+  return everyone ? { role: null, line: text.slice(everyone[0].length).trim(), loose: f.startsWith('من') } : null;
+}
+/** "Take back the instructions of the HVAC engineer": { role, unknown }. */
+export function parseTakeBack(text, roles) {
+  const m = plain(text).match(/^(?:رجعي?|الغي|شيلي?|undo) (?:اخر )?(?:ال)?(?:تعليمات|تعليمه|instructions)(?: (.+))?$/u);
+  if (!m) return null;
+  const role = m[1] ? named(m[1], roles) : null;
+  return { role, unknown: !!m[1] && !role };
+}
+/** "Your answer is wrong", alone ('bare') or with what is right ('more'), else null. */
+export function parseCorrection(text) {
+  const m = fold(text).match(/^(?:لا[،,]? )?(?:(?:هذا|هاي|جوابك|الجواب|كلامك|your answer|this|that|is) )*(?:غلط|خطا|مو صحيح|مو صح|مو هيج|مو مضبوط|wrong|incorrect)(?=\s*$|\s*[.,،:!؛\n]| (?:ال)?صحيح)/u);
+  return m ? (fold(text).slice(m[0].length).replace(/[^\p{L}\p{N}]/gu, '') ? 'more' : 'bare') : null;
+}
+export const asksSelfReview = (text) => /^(?:راجعي? (?:اداءك|نفسك|شغلك)|قيمي? (?:اداءك|نفسك)|شلون (?:اداءك|ادايك)|شنو تعلمت(?: مني| منا)?|review yourself|what did you learn)$/u.test(plain(text));

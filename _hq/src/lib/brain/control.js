@@ -33,6 +33,8 @@ export const ROLES = [
 /** Office work, looked at after the specialists. These roles are switched by their registry titles. */
 const OFFICE = [
   { name: 'document_controller', asks: /(?<!\p{L})(?:اخر|احدث|كل) (?:ال)?(?:نسخه|نسخ|مراجعه|عرض|عقد|ملف)|(?<!\p{L})نسخ (?:ال)?(?:عرض|عقد|ملف|وثيق)|latest (?:version|revision|offer|quotation)/u },
+  { name: 'coordination_officer', asks: /(?<!\p{L})(?:مهام|شغل|اعمال) (?:ال)?مكرر(?:ه)?(?!\p{L})|duplicate (?:work|tasks)/u },
+  { name: 'operations_manager', asks: /(?<!\p{L})(?:ال)?(?:مهام|شغل|اعمال|طلبات) (?:ال)?(?:متاخر|واقف|معلق|متوقف)(?:ه)?(?!\p{L})|(?:overdue|stalled) (?:work|tasks)/u },
   { name: 'project_manager', asks: /(?<!\p{L})(?:حاله|وضع|موقف|تقدم) (?:ال)?(?:مشروع|مشاريع)|(?<!\p{L})(?:ال)?مشاريع (?:ال)?(?:متاخره|متوقفه|واقفه|مفتوحه|منتهيه)|project status/u },
   { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
 ];
@@ -235,6 +237,12 @@ const NOT_MORE = /^(?:و?شكرا|تسلم\p{L}*|عفوا|تمام|زين|اوك
 /** A few words that can be the end of the message before them. */
 export const canComplete = (text) => { const w = norm(text).split(/\s+/); return w.length <= 3 && text.length <= 40 && !/[؟?]\s*\S/.test(text) && !NOT_MORE.test(w.join(' ')); };
 
-const OPEN_QUESTIONS = /^(?:(?:شنو|شنهي|ياهي|عندك|عدك|اكو|هل|show|what are|any)(?: the)? )*(?:(?:ال)?(?:اسيله|اسءله|اسئله|سوال|تعارضات)|(?:open )?questions?)(?: (?:ال)?(?:مفتوحه|معلقه|باقيه|عندك|عدك|الي|open))*$|^(?:شنو|وين) (?:اللي )?(?:تحتاج|محتاج|ناقصك|يعوزك)(?: (?:تعرف|تعرفه|معلومات|مني|من عندي))*$/;
+const OPEN_QUESTIONS = /^(?:(?:شنو|شنهي|ياهي|عندك|عدك|اكو|هل|show|what are|any)(?: the)? )*(?:(?:ال)?(?:اسيله|اسءله|اسئله|سوال)|(?:open )?questions?)(?: (?:ال)?(?:مفتوحه|معلقه|باقيه|عندك|عدك|الي|open))*$|^(?:شنو|وين) (?:اللي )?(?:تحتاج|محتاج|ناقصك|يعوزك)(?: (?:تعرف|تعرفه|معلومات|مني|من عندي))*$/;
 /** "What questions do you have for me?" and nothing else. */
 export const asksOpenQuestions = (text) => OPEN_QUESTIONS.test(norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+
+const NOW = '(?: (?:عدنا|عندنا|عندي|حاليا|هسه|بالشركه|اليوم|now))*$';
+const STILL = new RegExp(`^(?:(?:شنو|شكو|وين|اكو|انطيني|اريد|what is|show) )*(?:(?:ال)?(?:شغل|مهام|اعمال|طلبات) (?:ال)?(?:متاخر|واقف|معلق|متوقف)(?:ه)?|(?:ال)?(?:متاخر|واقف)|(?:overdue|stalled|stuck)(?: work| tasks)?)${NOW}`, 'u');
+const COLLIDES = new RegExp(`^(?:(?:شنو|شكو|اكو|هل|شوف|افحص|راجع|عدنا|عندنا|any|check) )*(?:(?:ال)?تعارض(?:ات)?|(?:ال)?(?:شغل|مهام|اعمال) (?:ال)?مكرر(?:ه)?|(?:ال)?تنسيق|conflicts|duplicate (?:work|tasks))${NOW}`, 'u');
+/** "What is late or standing still", "any conflicts" and nothing else. */
+export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : null; };

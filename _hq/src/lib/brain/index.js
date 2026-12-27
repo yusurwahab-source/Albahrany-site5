@@ -10,16 +10,17 @@ import { listIdentities, USES_IDENTITY } from '../skills/identities.js';
 import { planWork, spend } from '../resources.js';
 import { listTasks } from '../tasks.js';
 import { searchMemory } from '../memory.js';
-import { listRoles, setRoleEnabled, startRole, finishRole } from '../roles.js';
+import { listRoles, setRoleEnabled } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
+import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
 
@@ -71,6 +72,7 @@ export async function handleMessage(env, user, message, deps = {}) {
     evidence: new Map(), done: [], waiting: [], visibility: 'shared', tainted: false, usd: 0, ...book,
     users: (await db.prepare('SELECT id, name FROM users WHERE active = 1').all()).results || [], skills: [], heavySkills: [], identities: [], projects: [],
   };
+  ctx.duty = dutyRoster(ctx);
   let out;
   try { out = await respond(ctx, text, attachments, { ...deps, external, envelope }); }
   catch (e) {
@@ -78,6 +80,7 @@ export async function handleMessage(env, user, message, deps = {}) {
     const did = ctx.done.length ? ctx.done.join('\n') + '\n' : '';
     out = { basis: 'error', reply: did + (e.status === 403 ? 'هذا يحتاج صلاحية ما مفعلة لحسابك. اطلبها من مسؤول النظام.' : e instanceof HttpError && e.status < 500 ? 'ما كدرت أسويها: ' + e.message : 'صار خطأ عندي وما كملت الطلب. رسالتك محفوظة، جرب مرة ثانية.') };
   }
+  await ctx.duty.end(out.basis === 'error' ? 'stopped' : 'done');
   if (!out.pending?.length && out.calm && !ctx.group) await askGap(ctx, out, startedAt);
   const result = {
     conversationId: conv.id, messageId, reply: out.reply,
@@ -190,7 +193,7 @@ async function fileAttachments(ctx, attachments) {
 // --- rules: records, registration, commands ---------------------------------------------------
 async function rules(ctx, text, deps) {
   const record = parseRecord(text);
-  if (record) return statement(ctx, record);
+  if (record) return onDuty(ctx, 'knowledge_manager', () => statement(ctx, record));
 
   const standing = parseProjectState(text, ctx.projects, ctx.conv.project_id);
   if (standing) return onDuty(ctx, 'project_manager', () => projectState(ctx, standing));
@@ -200,7 +203,7 @@ async function rules(ctx, text, deps) {
     if (!reg.name && !ctx.conv.project_id) {
       return { basis: 'chat', reply: 'شنو اسم المشروع؟', pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'question', title: 'شنو اسم المشروع؟', payload: { type: 'project_name', rest: reg.rest } })] };
     }
-    return register(ctx, reg.name, reg.rest, deps);
+    return onDuty(ctx, 'project_manager', () => register(ctx, reg.name, reg.rest, deps));
   }
 
   const stated = ctx.documents.recordState && parseState(text);
@@ -211,10 +214,13 @@ async function rules(ctx, text, deps) {
     const r = await shareFiles(ctx, JSON.parse(last.attachments).filter((a) => !a.kind));
     return { basis: 'action', files: r.items, reply: [...(r.items.length ? [`صار مشترك ويا الشركة: ${r.items.map((i) => i.fileName).join('، ')}.`] : []), ...(r.failed.length ? [`ما كدرت أشاركه وبقى خاص إلك: ${r.failed.join('، ')}.`] : [])].join('\n') };
   }
-  if (asksOpenQuestions(text)) return openQuestions(ctx);
+  if (asksOpenQuestions(text)) return onDuty(ctx, 'knowledge_manager', () => openQuestions(ctx));
+  const office = parseOffice(text);
+  if (office === 'review') return onDuty(ctx, 'operations_manager', async () => { const r = await workReview(ctx); return { basis: 'company', reply: reviewText(r), sources: reviewItems(r).slice(0, 10) }; });
+  if (office) return onDuty(ctx, 'coordination_officer', async () => { const r = await coordinationCheck(ctx); return { basis: 'company', reply: coordinationText(r, PROJECT_STATES), sources: coordinationItems(r).slice(0, 10) }; });
   if (requestLimits(text).registerOnly) {
     const body = registerBody(text);
-    return body ? statement(ctx, { type: 'note', body }) : { basis: 'chat', reply: 'تمام، تسجيل فقط بدون أي شغل. شنو أسجل؟' };
+    return body ? onDuty(ctx, 'knowledge_manager', () => statement(ctx, { type: 'note', body })) : { basis: 'chat', reply: 'تمام، تسجيل فقط بدون أي شغل. شنو أسجل؟' };
   }
 
   const models = (await ctx.db.prepare('SELECT m.id, m.tier FROM models m JOIN providers p ON p.name = m.provider WHERE m.enabled = 1 AND p.enabled = 1').all()).results || [];
@@ -239,13 +245,12 @@ async function rules(ctx, text, deps) {
 
 /** Work done by rule belongs to an office role too: a role that is off does nothing, and the others leave their trace. */
 async function onDuty(ctx, name, work) {
-  const row = (await listRoles(ctx.db, ctx.user)).find((r) => r.name === name);
-  if (!row) return work();
-  const scope = { projectId: ctx.conv.project_id, taskId: ctx.conv.id };
-  if (row.status === 'disabled' || (await getSetting(ctx.db, 'feature.' + name, scope, true)) === false) return offDuty(row);
-  await startRole(ctx.db, name, { taskRef: ctx.messageId });
+  const off = await ctx.duty.off(name);
+  if (off) return offDuty(off);
+  const already = ctx.duty.working(name);
+  await ctx.duty.begin(name);
   let outcome = 'stopped';
-  try { const out = await work(); outcome = 'done'; return out; } finally { await finishRole(ctx.db, name, { taskRef: ctx.messageId, outcome }); }
+  try { const out = await work(); outcome = 'done'; return out; } finally { if (!already) await ctx.duty.end(outcome, name); }
 }
 const offDuty = (row) => ({ basis: 'chat', reply: `${row.definition.title_ar} متوقف حالياً، فما بديت. إذا تريد أشغله كول «شغل ${row.definition.title_ar}».` });
 
@@ -452,7 +457,10 @@ async function answerOpen(ctx, open, text) {
     const failed = [];
     const tools = { ...TOOLS, ...ctx.extraTools };
     for (const a of p.actions) {
-      try { const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
+      try {
+        const owner = await ctx.duty.owner(a.tool);
+        if (owner) await ctx.duty.begin(owner);
+        const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
       catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : e.message}`); }
     }
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
@@ -526,11 +534,9 @@ async function think(ctx, text, deps, files) {
   const roleName = roleFor(text);
   let role = null;
   if (roleName) {
-    const row = (await listRoles(db, user)).find((r) => r.name === roleName);
-    if (row && (row.status === 'disabled' || (await getSetting(db, 'feature.' + roleName, scope, true)) === false)) {
-      return offDuty(row);
-    }
-    role = row || null;
+    const off = await ctx.duty.off(roleName);
+    if (off) return offDuty(off);
+    role = await ctx.duty.find(roleName);
   }
 
   let plan = await planWork(db, text, scope);
@@ -585,10 +591,9 @@ async function think(ctx, text, deps, files) {
 
   const worker = role?.name || 'executive_orchestrator';
   if (ctx.limits?.infoOnly) plan = { ...plan, tools: { internet: false, deepResearch: false, sandbox: false } };
-  let working = false;
-  try { await startRole(db, worker, { taskRef: ctx.messageId }); working = true; } catch (e) { if (!(e instanceof HttpError)) throw e; }
+  try { await ctx.duty.begin(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
   const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });
-  if (working) await finishRole(db, worker, { taskRef: ctx.messageId, outcome: r.failed ? 'stopped' : 'done' });
+  await ctx.duty.end(r.failed ? 'stopped' : 'done', worker);
 
   let out;
   if (r.failed) out = await withoutModel(ctx, text, r.failed);

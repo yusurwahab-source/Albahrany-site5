@@ -109,7 +109,13 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 ## Project state and office roles (brain's part of T-024)
 - States: `open`, `on_hold`, `done`, `cancelled`, in `entities.status` (no migration). "مشروع X خلص" is recorded by rule at once, needs `memory.write`, and is undone by saying another state; each change is the event `project.state {from, to}`. Longer sentences go to the model's `set_project_state`. A state is never inferred.
 - `list_projects` gives `state`, `state_since` and `overdue_tasks` (open tasks past their due time), and filters by `state`. "Late" is not a state: it means overdue tasks.
-- `document_controller`, `project_manager` and `executive_assistant` are chosen for their kind of request after the specialists. Rule answers that are their work (latest offer, project state, task list) write `role.started` and `role.finished` too; a role that is off refuses. `knowledge_manager`, `operations_manager` and `coordination_officer` are not used by the brain yet.
+- `document_controller`, `project_manager` and `executive_assistant` are chosen for their kind of request after the specialists. Rule answers that are their work (latest offer, project state, task list) write `role.started` and `role.finished` too; a role that is off refuses. 
+- Tools and skills per role are in the registry (`definition.tools`, `definition.skills`, migration 0201). An executive role owns its tools: when the model or a confirmed action uses one, that role starts (once per turn) and finishes, and a role that is off takes its tools away. For the other roles the lists only guide the model.
+  - `executive_assistant`: tasks and reminders. `knowledge_manager`: saving, correcting, open questions. `document_controller`: the current document. `project_manager`: registering, states, the list. `operations_manager`: `review_work`. `coordination_officer`: `check_coordination`.
+- `office.js`, by rule and as tools, without a model:
+  - "شنو المتأخر / الشغل الواقف": late tasks, tasks without an update for 7 days, approvals waiting for the asker for 2 days, projects recorded as open without movement for 30 days.
+  - "شوف التعارضات / شغل مكرر": open tasks with nearly the same title in one project (a suspicion), tasks with no one assigned, open tasks on projects that are not open, contradictions not settled (private chats and workspace only).
+- Both answer when asked. Running them on a schedule and flagging what depends on a change are T-030 and T-025.
 
 ## Known limits
 - Project names have no visibility: everyone with `memory.read` sees them, also when registered in a private chat (kept so on purpose, D-038).

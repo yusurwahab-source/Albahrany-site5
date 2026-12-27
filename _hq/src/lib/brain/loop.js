@@ -43,10 +43,12 @@ ${ctx.documents?.searchDocuments ? '' : '- Company files are not searchable yet.
 Tools:
 ${list}
 ${ctx.skills.length ? `\nSkills (load with use_skill when the work matches):\n${ctx.skills.map((s) => `- ${s.name}: ${s.description}`).join('\n')}\n` : ''}
-People: ${ctx.users.map((u) => u.name).join(', ')}.${REQUEST_PART}${ctx.limits?.infoOnly ? '- The user wants the information only: extract what the sources say. No design, no pricing, no recommendation.\n' : ''}${ctx.limits?.preliminary ? '- The user wants a preliminary explanation: name what is assumed and what still has to be checked.\n' : ''}${plan.tools.internet && Object.values(tools).some((t) => t.needs === 'internet') ? '' : '- You have no internet access in this request.\n'}${ctx.replyIn === 'ar' ? '- The language of this conversation is Arabic: reply in Iraqi Arabic.\n' : ''}${role ? `You are working as: ${role.definition.title_ar}. ${role.definition.mission}. Approval rule: ${role.definition.approval}.\n` : ''}Speaking now: ${ctx.user.name}${ctx.group ? ', in the shared group: use shared information only' : ''}.
+People: ${ctx.users.map((u) => u.name).join(', ')}.${REQUEST_PART}${ctx.limits?.infoOnly ? '- The user wants the information only: extract what the sources say. No design, no pricing, no recommendation.\n' : ''}${ctx.limits?.preliminary ? '- The user wants a preliminary explanation: name what is assumed and what still has to be checked.\n' : ''}${plan.tools.internet && Object.values(tools).some((t) => t.needs === 'internet') ? '' : '- You have no internet access in this request.\n'}${ctx.replyIn === 'ar' ? '- The language of this conversation is Arabic: reply in Iraqi Arabic.\n' : ''}${role ? `You are working as: ${role.definition.title_ar}. ${role.definition.mission}. Approval rule: ${role.definition.approval}.${uses(role.definition.tools, Object.keys(tools), ' Work mainly with')}${uses(role.definition.skills, [...ctx.heavySkills, ...ctx.skills].map((s) => s.name), ' Skills that fit this work')}\n` : ''}Speaking now: ${ctx.user.name}${ctx.group ? ', in the shared group: use shared information only' : ''}.
 ${project ? `Project being discussed: ${project.name}.` : 'No project is being discussed.'}
 Now in Baghdad: ${ctx.now}+03:00.`;
 }
+
+const uses = (wanted, there, lead) => { const list = (wanted || []).filter((n) => there.includes(n)); return list.length ? `${lead}: ${list.join(', ')}.` : ''; };
 
 function parse(text) {
   const s = String(text || '');
@@ -80,11 +82,14 @@ async function runTool(ctx, tools, call) {
   let args = call.args && typeof call.args === 'object' ? call.args : {};
   if (!tool) return 'ERROR this tool is not available';
   try {
+    const owner = await ctx.duty.owner(call.tool), off = owner && await ctx.duty.off(owner);
+    if (off) return `ERROR ${off.definition.title_ar} is switched off by the user, so this was not done. Say so, and that «شغل ${off.definition.title_ar}» switches it on.`;
     if (tool.prepare) args = await tool.prepare(ctx, args);
     if (tool.sends || (tool.write && (tool.always || ctx.tainted))) {
       ctx.waiting.push({ tool: call.tool, args, label: tool.label ? tool.label(args) : call.tool });
       return 'WAITING for the user to confirm. It has not been done.';
     }
+    if (owner) await ctx.duty.begin(owner);
     const out = await tool.run(ctx, args);
     if (!Object.hasOwn(ctx.builtIn, call.tool)) ctx.tainted = true;            // the outside world
     for (const i of out.items || []) {

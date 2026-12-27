@@ -181,6 +181,9 @@ export async function converse(ctx, plan, history, text, { registry, extraTools,
   const all = offered(ctx, plan, extraTools), tools = only ? Object.fromEntries(Object.entries(all).filter(([n]) => only.includes(n))) : all;
   const max = Math.min(await getSetting(ctx.db, 'limit.max_tool_calls', scope, 40), LIMITS[plan.level] || LIMITS.standard);
   const retries = await getSetting(ctx.db, 'limit.max_retries', scope, 2);
+  // how much the model thinks: its own default (medium) unless an administrator sets another level, for a trial or for good
+  const effort = await getSetting(ctx.db, 'model.effort', scope, null);
+  if (['low', 'medium', 'high'].includes(effort)) plan = { ...plan, effort };
   const protocol = (await getSetting(ctx.db, 'feature.native_tools', scope, false) ? nativeProtocol : jsonProtocol)(ctx, tools);
   const messages = protocol.start(history, text);
   const system = systemPrompt(ctx, plan, tools, role, protocol);

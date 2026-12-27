@@ -309,3 +309,12 @@ test('a search worded in English by the model still finds the Arabic file the pe
   await s.send('دورلي على وحدات مناولة الهواء', [], scripted({ tool: 'search_documents', args: { query: 'AHU air handling unit' } }, (q) => { found = JSON.stringify(q.messages.at(-1)); return { reply: 'لقيت ملفين.', basis: 'chat' }; }));
   assert.match(found, /عدد 4/); assert.match(found, /2 units/);
 });
+
+test('the thinking level is the model\'s own unless it is set', async () => {
+  const s = await setup(), seen = [];
+  const keep = (q) => { seen.push(q.effort ?? null); return { reply: 'أهلاً', basis: 'chat' }; };
+  await s.send('شنو رأيك بترتيب العمل؟', [], scripted(keep));
+  await setSetting(s.db, s.u.owner, 'model.effort', 'high'); await s.send('شنو رأيك بترتيب العمل اليوم؟', [], scripted(keep));
+  await setSetting(s.db, s.u.owner, 'model.effort', 'enormous'); await s.send('شنو رأيك بترتيب العمل باچر؟', [], scripted(keep));
+  assert.deepEqual(seen, [null, 'high', null]);
+});

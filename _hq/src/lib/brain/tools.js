@@ -43,6 +43,8 @@ async function costBefore(ctx, skills) {
   if (!e.runs) return 'ما عندي قياس سابق لكلفة هيج مهمة';
   return e.lowUsd === e.highUsd ? `المشابهة قبل كلفت ${e.lowUsd.toFixed(2)} دولار` : `المشابهة قبل كلفت من ${e.lowUsd.toFixed(2)} إلى ${e.highUsd.toFixed(2)} دولار`;
 }
+/** Company files never go where the internet is open (the runtime refuses it too); said before the person is asked. */
+export const FILES_AND_WEB = 'ملفات الشركة ما تنفتح بمهمة عدها إنترنت مفتوح، حتى ما تطلع معلوماتنا. نكدر نسويها مهمتين: وحدة على ملفاتنا بدون إنترنت، ووحدة بحث بالإنترنت بدون ملفات';
 const MAX_JOB_SKILLS = 3;   // the skills library refuses more
 const LOG = { kind: 'activity', id: 'activity_log', title: 'سجل النشاط' };
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -368,6 +370,7 @@ export const TOOLS = {
       const letterhead = !skills.includes(USES_IDENTITY) ? null : identity === 'neutral' ? 'محايدة بدون هوية' : identity || ctx.identities.find((i) => i.usual)?.name || 'محايدة، لأن ماكو ترويسة معتمدة بعد';
       const network = a.network === 'open' || skills.some((s) => WEB.includes(s)) ? 'open' : 'none', refused = network === 'open' && await noNetwork(ctx, skills.some((s) => WEB.includes(s)));
       if (refused) throw bad(refused);
+      if (network === 'open' && files.length) throw bad(`company files and an open internet may not be in one job. Tell the user: «${FILES_AND_WEB}».`);
       const limit = await getSetting(ctx.db, 'budget.task_usd', { projectId: ctx.conv.project_id }, 2);
       return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network, estimate: await costBefore(ctx, skills), budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
         projectId: ctx.conv.project_id, taskRef: ctx.messageId, visibility: ctx.visibility, ...(ctx.worker ? { role: ctx.worker } : {}) };

@@ -63,7 +63,7 @@ test('the vendored wheel is the one whose hash the notice records', () => {
 test('the list has one short line per skill and never the skill itself', async () => {
   const s = await setup();
   const list = await listSkills(s.env);
-  assert.deepEqual(list.map((x) => x.name), ['company_docs', 'docx', 'pdf', 'pptx', 'research', 'xlsx']);
+  assert.deepEqual(list.map((x) => x.name), ['company_docs', 'docx', 'pdf', 'pptx', 'research', 'study', 'xlsx']);
   for (const x of list) { assert.deepEqual(Object.keys(x), ['name', 'description', 'status']); assert.ok(x.description.length < 260); }
 });
 
@@ -79,13 +79,13 @@ test('only the named skills are loaded, each once', async () => {
 test('unknown, retired, switched-off and too many skills are refused', async () => {
   const s = await setup();
   await assert.rejects(loadSkills(s.env, ['nope']), { code: 'unknown_skill' });
-  await assert.rejects(loadSkills(s.env, ['docx', 'pdf', 'pptx', 'research', 'xlsx']), { code: 'bad_request' });
+  await assert.rejects(loadSkills(s.env, ['docx', 'pdf', 'pptx', 'research', 'study', 'xlsx']), { code: 'bad_request' });
   await assert.rejects(loadSkills(s.env, 'docx'), { code: 'bad_request' });
   await setSetting(s.db, s.u.owner, 'feature.skill_pdf', false);
   await assert.rejects(loadSkills(s.env, ['pdf']), { code: 'skill_off' });
   s.db.raw.exec("UPDATE skills SET status = 'retired' WHERE name = 'docx'");
   await assert.rejects(loadSkills(s.env, ['docx']), { code: 'unknown_skill' });
-  assert.deepEqual((await listSkills(s.env)).map((x) => x.name), ['company_docs', 'pptx', 'research', 'xlsx']);
+  assert.deepEqual((await listSkills(s.env)).map((x) => x.name), ['company_docs', 'pptx', 'research', 'study', 'xlsx']);
 });
 
 test('production uses approved skills only', async () => {

@@ -16,7 +16,7 @@ const TIMEOUT_MS = 10000, MAX_HOPS = 5, MAX_TRIES = 2;
 /** For the scheduler: takes in finished research jobs and checks a few of their sources on each pass. */
 export async function checkResearch(env, { fetcher = (...a) => fetch(...a) } = {}) {
   const db = env.HQ_DB;
-  const fresh = await db.prepare(`SELECT j.id FROM exec_jobs j WHERE j.status IN ('done','stopped','failed') AND j.skills LIKE '%"name":"research"%'
+  const fresh = await db.prepare(`SELECT j.id FROM exec_jobs j WHERE j.status IN ('done','stopped','failed') AND j.review_of IS NULL AND (j.skills LIKE '%"name":"research"%' OR j.skills LIKE '%"name":"study"%')
       AND NOT EXISTS (SELECT 1 FROM research_reports r WHERE r.job_id = j.id)
       AND (j.status = 'done' OR EXISTS (SELECT 1 FROM exec_artifacts a WHERE a.job_id = j.id AND a.name = ?)) ORDER BY j.finished_at LIMIT ?`).bind(RECORD_FILE, NEW_PER_PASS).all();
   for (const { id } of fresh.results || []) await take(env, id);

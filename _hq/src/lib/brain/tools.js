@@ -21,6 +21,7 @@ import { refuseSum, versionStates } from './offers.js';
 import { convert } from './units.js';
 import { occurrences } from './claims.js';
 import { readPictures } from './vision.js';
+import { delegate, describeTeam } from './team.js';
 import { recordGap, contradiction } from './gaps.js';
 import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
 import { projectList } from './projects.js';
@@ -348,6 +349,7 @@ export const TOOLS = {
     documents: 'readDocument', description: 'Read one file from its beginning, by its id. Use it when the user asks about a file they sent, or to summarise or analyse a file. Pictures and scanned pages are read too. A long file comes in parts: call again with from = next_from until it is null, or say that you read only a part. ocr_unverified and incomplete_text mean the same as in search_documents; [غير واضح] marks what could not be read with certainty: say so, never guess it.', args: '{"id": document id, "from"?: number}',
     async run(ctx, a) {
       const from = Number.isInteger(a.from) && a.from > 0 ? a.from : 0, read = () => ctx.documents.readDocument(ctx.db, ctx.user, String(a.id), { from });
+      if (ctx.allowed && !ctx.allowed.has(String(a.id))) throw bad('this file was not given to you for this work');
       let r = await read();
       const item = r && await documentItem(ctx, { versionId: r.versionId });
       if (!item) throw bad('no such document');
@@ -421,6 +423,10 @@ export const TOOLS = {
       derived(ctx, r.result, { currency: null, unit: r.to, inputs: [value] });
       return { data: { value: Number(a.value), from: r.from, result: r.result, to: r.to } };
     },
+  },
+  delegate: {
+    description: describeTeam, args: '{"role": "document_controller"|"engineering_reviewer"|"quotation_specialist"|"executive_assistant", "goal": string, "files"?: [document id]}',
+    run: (ctx, a) => delegate(ctx, a),
   },
   record_gap: {
     write: true, description: 'Note important company information that is missing, as one short question with 2-4 likely answers.', args: '{"question": string, "options": [string], "why"?: string}',
@@ -555,5 +561,8 @@ export async function shareFiles(ctx, attachments) {
 const READS = new Set(['website_requests', 'search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'security_check', 'find_repeated_work', 'review_skills', 'project_risks', 'search_documents', 'list_documents', 'read_document', 'current_document', 'convert']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
-  return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => !(ctx.dry && (t.write || t.sends)) && (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));
+  return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => !(ctx.dry && (t.write || t.sends)) && (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)
+    // one employee does not hand work on to another, and light requests are not split
+    && (name !== 'delegate' || (ctx.team?.length && !ctx.delegated && !ctx.dry && !ctx.limits?.infoOnly && plan.level !== 'lightweight'))
+    && !(ctx.allowed && ['search_documents', 'list_documents', 'current_document'].includes(name))));
 }

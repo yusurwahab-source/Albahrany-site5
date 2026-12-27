@@ -13,6 +13,7 @@ import { ownOrder } from './order.js';
 import { checkClaims, withoutClaims, repairText, citedItems, sentences } from './claims.js';
 import { jsonProtocol, nativeProtocol } from './protocol.js';
 import { codeOf } from './trace.js';
+import { handOver, ON_REQUEST } from './team.js';
 
 const BASES = ['company', 'general', 'action', 'chat', 'unknown'];
 const LIMITS = { lightweight: 5, standard: 12, advanced: 40 };
@@ -129,8 +130,16 @@ async function runTool(ctx, tools, call) {
       ctx.ran.set(key, 'It waits for the user.');
       return { text: 'WAITING for the user to confirm. It has not been done.', ok: true, waiting: true };
     }
-    if (owner) await ctx.duty.begin(owner);
-    const out = await tool.run(ctx, args);
+    // a change made by one of the four is their work: it is handed over, and its row points at what was made
+    let out;
+    if (owner && tool.write && ON_REQUEST.includes(owner) && !ctx.delegated && ctx.role !== owner) {
+      let failure = null;
+      const h = await handOver(ctx, { role: owner, goal: `${call.tool}_${ctx.ran.size}` }, async () => { try { out = await tool.run(ctx, args); } catch (e) { failure = e; throw e; } return { kind: 'ref', body: { tool: call.tool, id: out.data?.created || out.items?.[0]?.id || null, done: out.done || null } }; });
+      if (failure) throw failure;
+      if (h.off) return no('this employee is switched off by the user', 'TOOL_UNAVAILABLE');
+      if (h.reused) { if (h.body.done) ctx.done.push(h.body.done); return { text: 'ALREADY DONE in this request, not done again.', ok: true }; }
+      if (!out) return no('the tool failed');
+    } else { if (owner) await ctx.duty.begin(owner); out = await tool.run(ctx, args); }
     if (!Object.hasOwn(ctx.builtIn, call.tool)) ctx.tainted = true;            // the outside world
     for (const i of out.items || []) {
       const had = ctx.evidence.get(i.id);
@@ -185,6 +194,7 @@ export async function converse(ctx, plan, history, text, { registry, extraTools,
   };
   const fail = (failed, code) => { ctx.repairing = false; return spare ? finish(spare.r, spare.cited, { withheld: true }) : { failed, code }; };
   for (;;) {
+    if (ctx.capUsd && ctx.usd >= ctx.capUsd) { await ctx.trace.add('check', { code: 'BUDGET_BLOCKED' }); return fail('task_budget_reached', 'BUDGET_BLOCKED'); }
     let out;
     const started = Date.now();
     const mark = (code = null) => ctx.trace.add('model', { model: out?.model, ms: Date.now() - started, usd: out?.usd, stopReason: out?.stopReason, code });

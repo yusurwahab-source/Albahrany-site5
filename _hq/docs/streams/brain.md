@@ -236,6 +236,21 @@ What remains:
 
 Checked in local workerd with two Workers: the binding answers 201, 200 and 400, the public address 404. Not deployed.
 
+## Answer quality and work that is handed over (2026-12-27)
+**Attempts** (`brain_attempts`, migration 0210, `src/lib/brain/trace.js`). One row per model call, tool call, reading, check and delivery: request, release, plan rule, model, role, tool, state of the reading, passages, matches, time, cost, stop reason, code. Codes: `JSON_INVALID`, `OUTPUT_TRUNCATED`, `SOURCE_MISSING`, `FACT_CONFLICT`, `UNSUPPORTED_NUMBER`, `IMAGE_NOT_READ`, `TOOL_UNAVAILABLE`, `BUDGET_BLOCKED`. Never a text, name, figure or the reason in words. A `deliver` row means the reply was stored; that it reached the person is checked in the page.
+
+**Files.** `files` holds only what the answer hands over, once per version id; the person's own attachments are in `stored`. A stored file is not a read one: `read_document` reads a picture or the scanned pages of a PDF only when their content is asked for (`vision.js`; two readings must agree on figures), and the text is kept with its version, page and confidence.
+
+**Claims** (`claims.js`, `units.js`). A figure needs its own currency, unit, party and version in a source. What the person wrote is an input for a calculation, not a company source. One repair per kind of mistake, then the wrong claim is dropped and the rest is kept. A write is never repeated by a repair.
+
+**Hand-overs** (`team.js`, migration 0211). `brain_delegations`: goal (a fixed word), allowed versions, role, cost limit, status, code, output. `brain_outputs`: the result. Unique per message, role and goal, so a retry finds the work instead of paying again. Four employees work on request: document_controller, engineering_reviewer, quotation_specialist, executive_assistant. Clear cases go by rule; otherwise the model has one tool, `delegate`, which lists only those who are available. A colleague reads only the files it was given and cannot delegate further.
+
+**Comparison of offers.** Controller finds the versions by rule; the quotation specialist makes the table in one call, each cell with a quotation; code checks every cell against its offer and asks again for the wrong ones only; `quality_assurance` checks currency and scope by rule. No difference across currencies, no verdict on scopes that differ. An unchecked table is not shown.
+
+**Native tool use** is behind `feature.native_tools` (off): `protocol.js` has both protocols, permissions and argument checks are the same.
+
+**Test.** `test/eval/`: `cases.json` (questions), `answers.json` (reference answers, never sent to a model), `drive.js` (runs them in the workspace page).
+
 ## Backups (T-035)
 The daily copy of the database, its state on the system page and the way back: [backup.md](backup.md).
 
@@ -247,7 +262,7 @@ The daily copy of the database, its state on the system page and the way back: [
 - Contradictions are found for figures with the same unit about the same words, not for differences in meaning.
 - A person who may not approve cannot replace an approved record: the new statement is saved as a draft with a row in `approvals` (`subject_kind = 'memory_record'`). The core approvals endpoint calls `approveMemory`.
 - `model.default` works by choosing that model's tier; with two enabled models in one tier, `pickModel` would need to read the setting.
-- `feature.ocr`, `feature.parallel_agents`, `feature.virtual_computer`, `feature.extra_reviews` are stored; the part that owns each function has to read them.
+- `feature.parallel_agents`, `feature.virtual_computer`, `feature.extra_reviews` are stored; the part that owns each function has to read them.
 - "The same CC" looks in the conversation only, not in stored e-mail files.
 - Alternatives are recognised by the words option or alternative (خيار، بديل) before the figures.
 - Files filed as shared from private chats before this change keep their visibility.

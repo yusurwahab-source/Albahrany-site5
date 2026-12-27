@@ -30,6 +30,7 @@ import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import { tracer, codeOf } from './trace.js';
 import { extOf } from '../documents/extract.js';
+import { asksComparison, asksExcel, compareOffers, tableForJob, available, handOver, ON_REQUEST } from './team.js';
 import * as store from './store.js';
 
 const YES = new Set(['نعم', 'اي', 'اي نعم', 'ايوه', 'تمام', 'موافق', 'موافقه', 'اوكي', 'اوك', 'ok', 'yes', 'اكيد']);
@@ -377,6 +378,13 @@ async function onDuty(ctx, name, work) {
   await ctx.duty.begin(name);
   await ctx.duty.credit(name);
   let outcome = 'stopped';
+  if (ON_REQUEST.includes(name)) {
+    let out, failure = null;
+    await handOver(ctx, { role: name, goal: 'by_rule' }, async () => { try { out = await work(); } catch (e) { failure = e; throw e; } return { kind: 'ref', body: { reply_to: ctx.messageId } }; }).catch((e) => { failure ||= e; });
+    if (!already) await ctx.duty.end(failure ? 'stopped' : 'done', name);
+    if (failure) throw failure;
+    return out || work();
+  }
   try { const out = await work(); outcome = 'done'; return out; } finally { if (!already) await ctx.duty.end(outcome, name); }
 }
 const offDuty = (row) => ({ basis: 'chat', reply: `${row.definition.title_ar} متوقف حالياً، فما بديت. إذا تريد أشغله كول «شغل ${row.definition.title_ar}».` });
@@ -572,6 +580,14 @@ async function answerOpen(ctx, open, text) {
     ctx.limits = requestLimits(p.text); ctx.asked = p.text;
     return think(ctx, p.text, { ...ctx.deps, cc }, { items: [] });
   }
+  if (p.type === 'compare') {
+    const n = /^\d+$/.test(t) ? Number(t) - 1 : open.options.findIndex((o) => norm(o) === t);
+    if (!p.choices[n]) return null;
+    if (!(await store.closeQuestion(ctx.db, open.id, 'answered'))) return { basis: 'chat', reply: 'هذا السؤال انجاوب من قبل.' };
+    await store.focusProject(ctx.db, ctx.conv, p.choices[n]);
+    ctx.limits = requestLimits(p.text); ctx.asked = p.text;
+    return think(ctx, p.text, ctx.deps, { items: [] });
+  }
   let i = /^\d+$/.test(t) ? Number(t) - 1 : open.options.findIndex((o) => norm(o) === t);
   if (open.kind === 'confirmation') i = YES.has(t) ? 0 : NO.has(t) ? 1 : i;
   if (!(i >= 0 && i < open.options.length)) return null;
@@ -685,6 +701,12 @@ async function think(ctx, text, deps, files) {
     if (chosen) plan = { ...plan, tier: chosen.tier };
   }
   ctx.readTier = plan.tier === 'economy' && !(await getSetting(db, 'model.auto', scope, true)) ? 'economy' : 'balanced';
+  if (asksComparison(text) && !ctx.limits?.mail && !ctx.limits?.infoOnly && !ctx.dry && [null, 'quotation_specialist', 'procurement_specialist', 'document_controller'].includes(role?.name || null)) {
+    ctx.worker = role?.name === 'procurement_specialist' ? role.name : null;
+    const made = await comparison(ctx, text, deps, plan, scope);
+    if (made) return { ...made, level: plan.level };
+  }
+  ctx.team = await available(ctx);
   ctx.skills = (await db.prepare("SELECT name, description, current_version FROM skills WHERE status = 'approved' AND environment = 'fast' ORDER BY name").all()).results || [];
   if (plan.tools.sandbox) ctx.heavySkills = await listSkills(ctx.env, scope);
   if (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) && (await scopeFor(db, user, 'identity.read'))) {
@@ -743,7 +765,15 @@ async function think(ctx, text, deps, files) {
   try { await ctx.duty.begin(worker); await ctx.duty.credit(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
   ctx.internet = plan.tools.internet;
   ctx.learned = await learn.instructionsFor(db, role?.name);
-  const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });
+  ctx.role = role?.name || null;
+  let r;
+  const work = async () => { r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role }); };
+  if (ON_REQUEST.includes(worker)) await handOver(ctx, { role: worker, goal: 'answer', sources: files.items.map((i) => i.id), budgetUsd: await getSetting(db, 'budget.task_usd', scope, 2) }, async () => {
+    await work();
+    if (r.failed) throw Object.assign(new HttpError(409, r.failed), { reason: r.code });
+    return { kind: 'ref', body: { reply_to: ctx.messageId }, sources: r.sources.filter((s) => s.kind === 'document').map((s) => s.id) };
+  });
+  if (!r) await work();                      // no hand-over for this employee, or a cut-off run whose reply was never kept
   await ctx.duty.end(r.failed ? 'stopped' : 'done', worker);
 
   let out;
@@ -798,6 +828,33 @@ async function think(ctx, text, deps, files) {
     }
   }
   return out;
+}
+
+/** The comparison, made by three employees one after the other. Null when there are no two offers to compare: then the request is answered as usual. */
+async function comparison(ctx, text, deps, plan, scope) {
+  ctx.trace.about({ rule: 'comparison', level: plan.level });
+  const r = await compareOffers(ctx, text, { registry: deps.registry, plan, ...(ctx.worker ? { maker: ctx.worker } : {}) });
+  if (!r) return null;
+  if (r.off) return offDuty(r.off);
+  if (r.failed) {
+    ctx.by = null;
+    const why = REASONS[r.reason] || (r.failed === 'IMAGE_NOT_READ' ? [...ctx.unread.values()].join('\n') : '');
+    return { basis: 'chat', failed: 'unsupported', code: r.failed, reply: `ما كملت المقارنة، فما أعرض جدول ناقص. ${why || 'اكتب «جرب مرة ثانية» وأعيدها.'}` };
+  }
+  if (!r.docs) return r.out;
+  const out = { ...r.out, calm: false }, past = provenance(r.docs, out.reply);
+  if (past) out.reply += `\n${past}`;
+  if (r.docs.some((d) => d.ocrConfidence != null)) out.reply += `\n${OCR_NOTE}`;
+  if (!asksExcel(text)) return out;
+  // a file is offered only when the runtime, the skill, the permission and the money for it are really there
+  const ready = !ctx.group && (await heavyWork(ctx.env, scope)).ready && (await scopeFor(ctx.db, ctx.user, 'job.run')) && (await listSkills(ctx.env, scope)).some((s) => s.name === 'xlsx');
+  if (!ready) return { ...out, reply: `${out.reply}\n\nملف Excel ما سويته: توليد الملفات مو مفعل هسه. الجدول فوق هو كل الموجود.` };
+  ctx.heavySkills = await listSkills(ctx.env, scope);
+  ctx.worker = 'quotation_specialist';
+  const goal = `Build one Excel workbook, right to left, Arabic headings, from exactly this table: ${tableForJob(r)}. Put the prices as numbers with their currency named in the cell beside them or the heading, and the price difference as a live formula. Add nothing that is not in the table.`;
+  const args = await TOOLS.start_heavy_job.prepare(ctx, { goal, skills: ['xlsx'], budget_usd: 1 });
+  const label = `أسوي ملف Excel بجدول المقارنة هذا (حد الكلفة ${args.budgetUsd} دولار${args.estimate ? `، ${args.estimate}` : ''}، يروح الجدول فقط لبيئة Claude المعزولة، بدون إنترنت)`;
+  return { ...out, reply: `${out.reply}\n\n${label}؟ (نعم / لا)`, pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'confirmation', title: label, options: ['نعم', 'لا'], payload: { type: 'actions', actions: [{ tool: 'start_heavy_job', args, label }] } })] };
 }
 
 /** The model could not finish: keep what was done, and show what the records say, word for word. */

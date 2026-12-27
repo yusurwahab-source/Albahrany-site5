@@ -263,6 +263,77 @@ test('without WebGL the team page says so and shows the list', async () => {
   assert.deepEqual(page.errors, []);
 });
 
+test('a device too slow for the office goes back to the list once, then the person\'s choice stands', async () => {
+  const page = await open(PHONE);
+  await page.addInitScript(() => {
+    localStorage.setItem('ab-hq-3d', '1');
+    const draw = WebGLRenderingContext.prototype.drawArrays;
+    WebGLRenderingContext.prototype.drawArrays = function (...a) { const t = performance.now(); while (performance.now() - t < 60); return draw.apply(this, a); };
+  });
+  const drag = async () => {
+    const b = await page.locator('.hq-office canvas').boundingBox();
+    await page.evaluate(async ([x, y]) => {
+      const c = document.querySelector('.hq-office canvas');
+      c.setPointerCapture = () => {};
+      const send = (type, dx) => c.dispatchEvent(new PointerEvent(type, { clientX: x + dx, clientY: y, pointerId: 1, bubbles: true }));
+      send('pointerdown', 0);
+      for (let i = 0; i < 16; i++) { send('pointermove', 12 + i * 4); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
+      send('pointerup', 80);
+    }, [b.x + 100, b.y + 100]);
+  };
+  await go(page, '/brain/team');
+  await page.locator('.hq-room').first().waitFor();
+  await drag();
+  await page.getByText('العرض ثلاثي الأبعاد بطيء على هذا الجهاز').waitFor();
+  await page.locator('.hq-team').first().waitFor();
+  await page.getByRole('button', { name: 'عرض ثلاثي الأبعاد' }).click();
+  await page.locator('.hq-room').first().waitFor();
+  await drag();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.hq-office').count(), 1);
+  assert.deepEqual(page.errors, []);
+});
+
+test('hostile words from outside stay words: roles, jobs, file names and research links', async () => {
+  const evil = '<img src=x onerror=window.__xss=1>"\'>' + 'ط'.repeat(4000);
+  const name = 'عرض\u202Efdp.exe';
+  const page = await open(PHONE);
+  await page.addInitScript(() => localStorage.setItem('ab-hq-3d', '1'));
+  const change = (path, fn) => page.route('**/api/workspace/hq/' + path, async (route) => { const r = await route.fetch(); const d = await r.json(); fn(d); await route.fulfill({ response: r, json: d }); });
+  await change('roles', (d) => {
+    d.roles.forEach((r) => { if (r.name === 'cost_estimator') Object.assign(r, { title: evil, mission: evil, can: [evil], ask: evil }); });
+    d.roles.push({ ...d.roles[0], name: '../../chat', title: evil, department: '__proto__', working: true, enabled: true }, { ...d.roles[0], name: 'x', title: 'constructor', department: 'constructor', enabled: false });
+  });
+  await change('summary', (d) => d.jobs.forEach((j) => Object.assign(j, { goal: evil, last_progress: evil, status: j.active ? j.status : 'done' })));
+  await change('jobs/job_1', (d) => { Object.assign(d, { summary: evil + '\n[x](javascript:window.__xss=1)' }); d.artifacts = [{ id: 'art_1', name }]; });
+  await change('research/job_r', (d) => { d.sources[0].url = 'https://maker.example.com@evil.example/x'; if (d.sources[1]) d.sources[1].url = 'javascript:window.__xss=1'; });
+  await go(page, '/brain/team');
+  await page.locator('.hq-room[data-room=other]').waitFor();
+  await noOverflow(page);
+  await page.locator('.hq-room[data-room=commercial]').click();
+  await page.locator('.hq-name.on').waitFor();
+  const [tag, box] = [await page.locator('.hq-name.on').boundingBox(), await page.locator('.hq-office').boundingBox()];
+  assert.ok(tag.x >= box.x && tag.x + tag.width <= box.x + box.width, 'a long name stays inside the picture');
+  await noOverflow(page);
+  await page.locator('.hq-room-head + .list button').first().click();
+  await page.locator('dialog.sheet .hq-mission').waitFor();
+  await noOverflow(page);
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await go(page, '/brain/work');
+  await page.locator('.hq-now').first().waitFor();
+  await noOverflow(page);
+  await page.locator('li', { has: page.locator('.hq-now') }).locator('button').first().click();
+  await page.locator('dialog .hq-files').waitFor();
+  assert.match(await page.locator('dialog .hq-files').innerText(), /عرض_fdp\.exe/);
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await go(page, '/brain/r/job_r');
+  await page.locator('.hq-site', { hasText: 'evil.example' }).last().waitFor(); // where the link really leads
+  assert.equal(await page.locator('main a[href^="javascript" i]').count(), 0);
+  assert.equal(await page.evaluate(() => window.__xss), undefined);
+  assert.equal(await page.locator('img[src=x]').count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
 test('research: from the list to the statements, their marks and their sources', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');
@@ -282,6 +353,18 @@ test('research: from the list to the statements, their marks and their sources',
   await page.getByRole('button', { name: 'إغلاق' }).click();
   await go(page, '/brain/r/job_none');
   await page.getByText('هذا البحث غير موجود').waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
+test('a website request among the sources is marked as a visitor\'s words', async () => {
+  const page = await open(PHONE);
+  await page.route('**/api/workspace/hq/chat', async (route) => { const r = await route.fetch(), d = await r.json(); d.sources = [{ kind: 'opportunity', id: 'AB-2026-0001', title: 'طلب من الموقع AB-2026-0001' }, { kind: 'document', id: 'doc_1', title: 'ملف' }]; await route.fulfill({ response: r, json: d }); });
+  await go(page, '/brain');
+  await page.getByRole('button', { name: 'محادثة جديدة' }).click();
+  await say(page, 'شنو طلبات الموقع');
+  await page.getByText('المصادر (').click();
+  await page.locator('.hq-sources li', { hasText: 'AB-2026-0001' }).getByText('كلام زائر، غير مؤكد').waitFor();
+  assert.equal(await page.locator('.hq-sources .tag').count(), 1);
   assert.deepEqual(page.errors, []);
 });
 

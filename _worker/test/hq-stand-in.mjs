@@ -2,7 +2,7 @@
 // workspace routes) over an in-memory database, plus a scripted conversation that follows the chat
 // contract (_hq/docs/streams/brain.md), so no model is called. Invented data only.
 import { createServer } from 'node:http';
-import hq, { streamRoutes } from '../../_hq/src/index.js';
+import hq, { streamRoutes, websiteIntake } from '../../_hq/src/index.js';
 import { json, newId, nowIso, HttpError } from '../../_hq/src/lib/util.js';
 import { routes as chatRoutes } from '../../_hq/src/api/chat.js';
 import { saveMemory } from '../../_hq/src/lib/memory.js';
@@ -46,7 +46,7 @@ export async function startHq({ owner, staff }) {
   await db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_r', 'job_r', 'r2', 'research.json', 'docs/r', 9, 'z', ?)").bind(at).run();
   files.set('docs/r', JSON.stringify(RECORD));
   await checkResearch(env, { fetcher: async (url) => new Response(url.includes('climate') ? '<p>Nothing about winter here.</p>' : PAGES[url], { headers: { 'Content-Type': 'text/html' } }) });
-  const state = { chats: [], uploads: [], tokens: [], fail: null, delay: 0, real: false, db };
+  const state = { chats: [], uploads: [], tokens: [], intake: [], intakeDown: false, fail: null, delay: 0, real: false, db };
   const conversations = new Map();
   const seen = new Map();
   const mine = (user, id) => { const c = conversations.get(id); if (!c || c.user !== user.id) throw new HttpError(404, 'not_found'); return c; };
@@ -91,6 +91,13 @@ export async function startHq({ owner, staff }) {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', async () => {
+      if (req.url === '/__intake/requests') { // the entrance of the service binding HQ_INTAKE
+        const body = Buffer.concat(chunks).toString();
+        state.intake.push(JSON.parse(body));
+        const r = state.intakeDown ? new Response('down', { status: 503 }) : await websiteIntake.fetch(new Request('https://hq.internal/requests', { method: 'POST', body }), env);
+        res.writeHead(r.status);
+        return res.end(await r.text());
+      }
       state.tokens.push(req.headers);
       const r = await hq.fetch(new Request('http://hq.test' + req.url, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
       res.writeHead(r.status, Object.fromEntries(r.headers));

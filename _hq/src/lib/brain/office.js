@@ -6,6 +6,7 @@ import { listTasks } from '../tasks.js';
 import { contentWords } from './text.js';
 import { openGaps } from './gaps.js';
 import { projectList } from './projects.js';
+import { waitingReview, builtOnOlder } from './depend.js';
 
 const DAY = 864e5, SILENT_DAYS = 7, APPROVAL_DAYS = 2, IDLE_PROJECT_DAYS = 30;
 
@@ -56,7 +57,7 @@ export async function workReview(ctx, nowMs = Date.now()) {
   return { late: late.map((t) => line(ctx, t)), silent: silent.map((t) => line(ctx, t)), approvals_waiting_for_you: approvals, idle_projects: idle.map((p) => ({ id: p.id, name: p.name, last_activity: p.last_activity })) };
 }
 
-/** What collides: tasks that look the same, tasks with no one, work left on closed projects, figures that contradict each other. */
+/** What collides: work built on something that changed, tasks that look the same, tasks with no one, work left on closed projects, figures that contradict each other. */
 export async function coordinationCheck(ctx) {
   const tasks = seen(ctx, await listTasks(ctx.db, ctx.user));
   const said = tasks.map((t) => new Set(contentWords(t.title)));
@@ -70,12 +71,14 @@ export async function coordinationCheck(ctx) {
   if (hidden) ctx.visibility = 'restricted';
   const closed = projects.filter((p) => ['done', 'cancelled', 'on_hold'].includes(p.state) && p.open_tasks > 0);
   const gaps = ctx.group ? [] : (await openGaps(ctx.db, ctx.user)).filter((g) => g.why === 'contradiction');
-  return { look_the_same: same.slice(0, 20), nobody_assigned: tasks.filter((t) => !t.assignee_id).map((t) => line(ctx, t)), open_tasks_on_closed_projects: closed.map((p) => ({ id: p.id, name: p.name, state: p.state, open_tasks: p.open_tasks })), contradictions: gaps.map((g) => g.question) };
+  const waiting = seen(ctx, await waitingReview(ctx.db, ctx.user, { sharedOnly: ctx.group })), older = seen(ctx, await builtOnOlder(ctx.db, ctx.user, { sharedOnly: ctx.group }));
+  return { needs_review: waiting.map(({ visibility, assignee, ...f }) => ({ ...f, who: ctx.users.find((u) => u.id === assignee)?.name || null })), built_on_older: older.map(({ visibility, ...l }) => l), look_the_same: same.slice(0, 20), nobody_assigned: tasks.filter((t) => !t.assignee_id).map((t) => line(ctx, t)), open_tasks_on_closed_projects: closed.map((p) => ({ id: p.id, name: p.name, state: p.state, open_tasks: p.open_tasks })), contradictions: gaps.map((g) => g.question) };
 }
 
 const block = (title, rows) => (rows.length ? `${title} (${rows.length}):\n${rows.slice(0, 7).map((r) => '- ' + r).join('\n')}${rows.length > 7 ? '\n- وغيرها' : ''}` : '');
 const task = (t) => `${t.title}${t.who ? ` (${t.who})` : ''}`;
 const taskItems = (rows) => rows.map((t) => ({ kind: 'task', id: t.id, title: t.title }));
+const linkedItems = (rows) => rows.map((r) => ({ kind: r.kind, id: r.id, title: r.title }));
 const projectItems = (rows) => rows.map((p) => ({ kind: 'project', id: p.id, title: p.name, visibility: 'shared' }));
 
 export const reviewItems = (r) => [...taskItems([...r.late, ...r.silent]), ...projectItems(r.idle_projects)];
@@ -86,8 +89,10 @@ export const reviewText = (r) => [
   block('مشاريع شغالة بدون حركة من شهر', r.idle_projects.map((p) => `${p.name}، آخر حركة ${p.last_activity}`)),
 ].filter(Boolean).join('\n\n') || 'ماكو شغل متأخر أو واقف بالسجلات.';
 
-export const coordinationItems = (r) => [...taskItems([...r.look_the_same.flat(), ...r.nobody_assigned]), ...projectItems(r.open_tasks_on_closed_projects)];
+export const coordinationItems = (r) => [...linkedItems([...r.needs_review, ...r.built_on_older]), ...taskItems([...r.look_the_same.flat(), ...r.nobody_assigned]), ...projectItems(r.open_tasks_on_closed_projects)];
 export const coordinationText = (r, stateNames) => [
+  block('يحتاج مراجعة لأن شي يعتمد عليه تغير', r.needs_review.map((f) => `${f.title}${f.who ? ` (${f.who}${f.received ? '' : '، بعده ما شاف التنبيه'})` : ''}، بسبب ${f.because}: ${f.what}`)),
+  block('مبني على نسخة أقدم', r.built_on_older.map((l) => `${l.title}، يعتمد على ${l.built_on}`)),
   block('مهام تشبه بعضها، ممكن مكررة', r.look_the_same.map(([a, b]) => `${task(a)} / ${task(b)}`)),
   block('مهام بدون شخص مسؤول', r.nobody_assigned.map((t) => t.title)),
   block('مشاريع مو شغالة وبعدها بيها مهام مفتوحة', r.open_tasks_on_closed_projects.map((p) => `${p.name} (${stateNames[p.state]})، مهام: ${p.open_tasks}`)),

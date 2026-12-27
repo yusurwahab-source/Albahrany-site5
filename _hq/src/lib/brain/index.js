@@ -14,7 +14,7 @@ import { listRoles, setRoleEnabled } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -31,16 +31,6 @@ const PARTIAL_NOTE = '(هذا الملف ما انقرا كله، فممكن ب�
 const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
 const RESUME_AFTER_MS = 90e3;
 const money = (n) => String(Math.round(n * 100) / 100);
-const REASONS = {
-  no_budget_set: 'ميزانية الذكاء الاصطناعي بعدها صفر، فما أكدر أحلل.',
-  monthly_budget_reached: 'وصلنا حد الميزانية الشهرية، فوقفت التحليل.',
-  project_budget_reached: 'وصلنا حد ميزانية هذا المشروع، فوقفت التحليل.',
-  task_budget_reached: 'وصل هذا الطلب حد ميزانيته، فوقفت التحليل.',
-  no_allowed_provider: 'هاي المعلومات مو مسموح إرسالها لمزود الذكاء الحالي، فبقيت على السجلات.',
-  no_provider: 'خدمة الذكاء الاصطناعي بعدها ما مربوطة، فبقيت على السجلات.',
-  too_many_steps: 'الطلب أخذ خطوات أكثر من الحد المسموح، فوقفت.',
-  provider_error: 'خدمة الذكاء الاصطناعي ما استجابت هسه. جرب بعد شوية.',
-};
 
 export async function handleMessage(env, user, message, deps = {}) {
   const db = env.HQ_DB;
@@ -461,7 +451,7 @@ async function answerOpen(ctx, open, text) {
         const owner = await ctx.duty.owner(a.tool);
         if (owner) await ctx.duty.begin(owner);
         const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
-      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : e.message}`); }
+      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : e.code === 'role_disabled' ? 'الموظف الرقمي متوقف حالياً' : e.message}`); }
     }
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
   }
@@ -589,7 +579,7 @@ async function think(ctx, text, deps, files) {
 
   if (cc) { ctx.support(cc.list.join(' ')); if (cc.external) ctx.tainted = true; input += `\n\nTHE SAME CC, found in the message ${JSON.stringify(cc.name)}: ${cc.list.join(', ')}`; }
 
-  const worker = role?.name || 'executive_orchestrator';
+  const worker = ctx.worker = role?.name || 'executive_orchestrator';
   if (ctx.limits?.infoOnly) plan = { ...plan, tools: { internet: false, deepResearch: false, sandbox: false } };
   try { await ctx.duty.begin(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
   const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });

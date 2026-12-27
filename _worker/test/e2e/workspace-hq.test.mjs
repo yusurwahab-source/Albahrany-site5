@@ -368,6 +368,23 @@ test('a website request among the sources is marked as a visitor\'s words', asyn
   assert.deepEqual(page.errors, []);
 });
 
+test('the system page names the backup and says plainly what is wrong with it', async () => {
+  const page = await open(PHONE);
+  const at = new Date(Date.now() - 3 * 864e5).toISOString();
+  let backup;
+  await page.route('**/api/workspace/hq/system', async (route) => { const r = await route.fetch(), d = await r.json(); d.parts = d.parts.filter((p) => p.key !== 'backup').concat({ key: 'backup', ...backup }); await route.fulfill({ response: r, json: d }); });
+  for (const [state, text] of [[{ state: 'off', why: 'no_backup', last_at: null }, /^النسخ الاحتياطي\s*لا توجد نسخة احتياطية بعد$/], [{ state: 'problem', why: 'backup_failed', last_at: null }, /فشلت آخر نسخة احتياطية · لا نسخة كاملة بعد/],
+    [{ state: 'problem', why: 'backup_late', last_at: at }, /لا نسخة كاملة منذ أكثر من يومين · آخر نسخة كاملة: /], [{ state: 'ok', last_at: at }, /جاهز · آخر نسخة كاملة: /]]) {
+    backup = state;
+    await go(page, '/brain/team');
+    await go(page, '/brain/system');
+    const row = page.locator('.hq-row', { hasText: 'النسخ الاحتياطي' });
+    await row.waitFor();
+    assert.match((await row.innerText()).trim(), text);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test('work: approve, stop a long task, finish a task', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');

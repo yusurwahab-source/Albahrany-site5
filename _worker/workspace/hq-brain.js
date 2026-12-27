@@ -693,8 +693,9 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- the month's cost, the skills library, the state of each part
   var PURPOSE = { workspace: 'محادثات مساحة العمل', telegram: 'محادثات تيليجرام', email: 'البريد', sandbox: 'الأعمال الثقيلة', other: 'أعمال أخرى' };
-  var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة' };
-  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد' };
+  var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة', backup: 'النسخ الاحتياطي' };
+  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد',
+    backup_failed: 'فشلت آخر نسخة احتياطية', backup_late: 'لا نسخة كاملة منذ أكثر من يومين', no_backup: 'لا توجد نسخة احتياطية بعد' };
   function showSystem() {
     kit.render([top('settings'), kit.skeleton(3)]);
     // the skills have their own permission and list; if that one fails, the rest of the page still shows
@@ -714,7 +715,7 @@ window.ABHQ = function (kit) {
   function part(p) {
     var bits = [p.why === 'failures' ? 'يعمل، وفشلت ' + NUM.format(p.failed) + ' من رسائله خلال ٧ أيام' : p.why ? OFF[p.why] || 'لا يعمل' : p.key === 'files' ? 'يستطيع العقل قراءة ' + NUM.format(p.readable) + ' من أصل ' + NUM.format(p.total) : 'جاهز',
       p.scans ? NUM.format(p.scans) + ' ممسوحة ضوئيًا لا يقرؤها بعد' : null, p.key === 'jobs' && p.failed ? 'لم يكتمل ' + NUM.format(p.failed) + ' خلال ٧ أيام' : null,
-      p.last_at ? 'آخر عمل: ' + kit.ago(p.last_at) : p.last_at === null ? 'لم يعمل بعد' : null].filter(Boolean);
+      p.last_at ? (p.key === 'backup' ? 'آخر نسخة كاملة: ' : 'آخر عمل: ') + kit.ago(p.last_at) : p.last_at === null && p.why !== 'no_backup' ? (p.key === 'backup' ? 'لا نسخة كاملة بعد' : 'لم يعمل بعد') : null].filter(Boolean);
     return h('li', null, h('div', { class: 'main hq-row' }, h('span', { class: 'hq-lamp ' + (p.state === 'ok' ? 'on' : p.state === 'problem' ? 'off' : ''), 'aria-hidden': 'true' }),
       h('span', { class: 'txt' }, h('span', { class: 'name' }, PART[p.key] || p.key), h('span', { class: 'meta' + (p.state === 'problem' ? ' hq-late' : '') }, bits.join(' · ')))));
   }

@@ -14,7 +14,7 @@ import { listRoles, setRoleEnabled, startRole, finishRole } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
 import { recordGap, nextGap, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -141,7 +141,14 @@ async function answer(ctx, text, attachments, deps) {
   const filesOnly = attachments.length && (!text || ctx.limits.registerOnly && !parseRegister(text) && !parseRecord(text) || plan.level === 'register_only' && !parseRegister(text) && !parseRecord(text));
   if (filesOnly) return { basis: 'action', calm: true, files: files.items, reply: files.reply };
 
-  const out = await rules(ctx, text, deps) || await think(ctx, text, deps, files);
+  let out = await rules(ctx, text, deps);
+  if (!out) {
+    // one question sent as two messages: "how many ... are there", then "projects"
+    const before = !attachments.length && !deps.envelope?.replyTo && canComplete(text) && await store.unfinished(db, conv, ctx.messageId, user);
+    const whole = before ? `${before} ${text}` : text;
+    if (before) { ctx.limits = requestLimits(whole); ctx.asked = whole; out = await rules(ctx, whole, deps); }
+    out ||= await think(ctx, whole, deps, files);
+  }
   if (attachments.length) { out.files = [...files.items, ...(out.files || [])]; out.reply = `${files.reply}\n\n${out.reply}`; }
   return out;
 }
@@ -211,7 +218,9 @@ async function rules(ctx, text, deps) {
   const parsed = parseControl(text, { projects: ctx.projects, focusId: ctx.conv.project_id, models, roles });
   if (!parsed.commands.length) {
     const wanted = ctx.documents.currentVersion && parseLatest(text, ctx.projects, ctx.conv.project_id);
-    return wanted?.project ? latest(ctx, wanted) : null;
+    if (wanted?.project) return latest(ctx, wanted);
+    const held = parseHoldings(text, ctx.projects, ctx.conv.project_id);
+    return held && (held.what === 'projects' || ctx.documents.holdings) ? holdings(ctx, held) : null;
   }
   const replies = [], pending = [], sources = [];
   for (const c of parsed.commands) {
@@ -239,6 +248,25 @@ async function documentState(ctx, text, stated) {
   const options = one ? ['نعم', 'لا'] : payload.choices.map((c, i) => `${c.name}${list[i].docDate ? ` (${list[i].docDate})` : ''}`);
   return { basis: 'chat', reply: one ? `${title} (نعم / لا)` : [title, ...options.map((o, i) => `${i + 1}. ${o}`), ...(list.length > 8 ? ['إذا مو وحدة من هاي، اكتب اسم الملف.'] : [])].join('\n'),
     pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: one ? 'confirmation' : 'question', title, options, payload })] };
+}
+
+const counted = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+const FILES = ['ملف واحد', 'ملفين', 'ملفات', 'ملف'];
+const listed = (names, total) => [...names.map((n, i) => `${i + 1}. ${n}`), ...(total > names.length ? [`وبعد ${total - names.length} غيرها.`] : [])].join('\n');
+/** "How many projects", "which files": counted in the database, no model. */
+async function holdings(ctx, { what, project, missing }) {
+  if (what === 'projects') {
+    const names = ctx.projects.map((p) => p.name).sort((a, b) => a.localeCompare(b, 'ar'));
+    return { basis: 'company', reply: names.length ? `مسجل عندي ${counted(names.length, ['مشروع واحد', 'مشروعين', 'مشاريع', 'مشروع'])}:\n${listed(names.slice(0, 40), names.length)}` : 'ماكو مشاريع مسجلة بعد.' };
+  }
+  if (missing) return { basis: 'chat', reply: 'أي مشروع تقصد؟ اكتب الطلب ويا اسم المشروع.' };
+  if (project) await store.focusProject(ctx.db, ctx.conv, project.id);
+  const h = await ctx.documents.holdings(ctx.db, ctx.user, { projectId: project?.id || null, sharedOnly: ctx.group });
+  if (h.hidden) ctx.visibility = 'restricted';
+  const where = project ? ` لمشروع ${project.name}` : '';
+  if (!h.documents) return { basis: 'company', reply: `ماكو ملفات محفوظة${where}.` };
+  const older = h.files > h.documents ? ` (ويا النسخ القديمة ${h.files})` : '';
+  return { basis: 'company', reply: `محفوظ عندي ${counted(h.documents, FILES)}${where}${older}${project ? `:\n${listed(h.names, h.documents)}` : '. إذا تريد أسماء ملفات مشروع معين، اكتب: ملفات مشروع، ويا اسمه.'}` };
 }
 
 /** "The latest offer" answered from the library: the newest file, and what is proven sent or approved. */

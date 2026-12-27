@@ -181,3 +181,34 @@ export function parseRegister(text) {
 const RETRY = /^(?:(?:please|pls|ok|now|رجاء|زين|هسه|طيب) )*(?:(?:try|do|run)(?: it| that| this)? (?:again|agian|agin|once more)|retry|again|(?:حاول|جرب)(?:ي|ها|ه|يها|يه)?(?: (?:مره ثانيه|مره اخري|من جديد|هسه))?|(?:عيد|اعد|كرر)(?:ي|ها|ه|يها|يه)?(?: (?:المحاوله|الطلب|مره ثانيه))?|مره ثانيه)(?: (?:please|pls|now|رجاء|هسه))*$/;
 /** "Try again" and nothing else. */
 export const asksRetry = (text) => RETRY.test(norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+
+const COUNTS = new Set('كم جم شكد عدد how many'.split(' ')), LISTS = new Set('شنو شنهي ياهي ياهو اسماء قايمه which what list show'.split(' '));
+const HELD = new Set(('حاليا هسه الان لحد فقط بس رجاء لطفا هي هو هاي هذه اللي عدنا عندنا عندي عندك عدك موجود موجوده الموجوده مسجل مسجله المسجله محفوظ محفوظه المحفوظه بالنظام كل جميع كلها '
+  + 'انطيني اعطيني اريد من في ب ال و تبع مال للشركه الشركه now currently please there are is do we you have stored registered saved all the of our me in names').split(' '));
+const PROJECT_WORDS = ['مشروع', 'مشاريع', 'مشروعات', 'project', 'projects'], FILE_WORDS = ['ملف', 'ملفات', 'مستند', 'مستندات', 'file', 'files', 'document', 'documents'];
+/** One letter changed, missing, added or swapped. */
+function nearly(a, b) {
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+/** "How many projects", "which files does project X have" and nothing else: { what, project, missing }. */
+export function parseHoldings(text, projects, focusId) {
+  const p = findProject(fold(text), projects, focusId);
+  // "what is in the file" asks about one file: without a word for counting only the plural is meant
+  let what = null, asks = false, plural = false;
+  for (const w of p.rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    const bare = w.replace(/^(?:ال|بال|لل)(?=.{3})/, '');
+    // the word for projects is long enough to recognise when it is cut short or mistyped
+    const project = PROJECT_WORDS.includes(bare) || (bare.length >= 5 && PROJECT_WORDS.some((x) => nearly(bare, x))) || (bare.length >= 2 && 'مشروع'.startsWith(bare));
+    const noun = FILE_WORDS.includes(bare) ? 'files' : project ? 'projects' : null;
+    if (noun) { what = what === 'files' ? what : noun; plural ||= /ات$|s$|^مشاريع$/.test(bare); } else if (COUNTS.has(w)) asks = true;
+    else if (!LISTS.has(w) && !HELD.has(w)) return null;
+  }
+  if (!what || !(asks || plural) || (what === 'projects' && (p.project || p.missing))) return null;
+  return { what, project: p.project, missing: !!p.missing };
+}
+
+const NOT_MORE = /^(?:و?شكرا|تسلم\p{L}*|عفوا|تمام|زين|اوكي?|اي|نعم|لا|كلا|خلص|هلو|هلا|مرحبا|سلام|ليش|شلون|مو|ok|okay|yes|no|thanks|thank|hi|hello|why|great)(?!\p{L})/u;
+/** A few words that can be the end of the message before them. */
+export const canComplete = (text) => { const w = norm(text).split(/\s+/); return w.length <= 3 && text.length <= 40 && !/[؟?]\s*\S/.test(text) && !NOT_MORE.test(w.join(' ')); };

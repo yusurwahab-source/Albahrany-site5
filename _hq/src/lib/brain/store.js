@@ -57,6 +57,13 @@ export async function takeOver(db, messageId, afterMs, nowMs = Date.now()) {
   if (nowMs - Date.parse(since) < afterMs) return false;
   return (await db.prepare('UPDATE messages SET meta = ? WHERE id = ? AND meta = ?').bind(JSON.stringify({ claimed_at: nowIso(nowMs) }), messageId, m.meta).run()).meta.changes === 1;
 }
+/** The words this person sent just before, when they were not understood or are still being worked on. */
+export async function unfinished(db, conv, beforeId, user, withinMs = 120e3, nowMs = Date.now()) {
+  const m = await db.prepare(`SELECT i.text, i.attachments, i.trust, i.created_at, o.meta FROM messages i LEFT JOIN messages o ON o.reply_to = i.id AND o.direction = 'out'
+      WHERE i.conversation_id = ? AND i.sender_id = ? AND i.direction = 'in' AND i.rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY i.rowid DESC LIMIT 1`).bind(conv.id, user.id, beforeId).first();
+  if (!m || !m.text || m.text.length > 300 || m.trust === 'external' || m.attachments !== '[]' || nowMs - Date.parse(m.created_at) > withinMs) return null;
+  return !m.meta || JSON.parse(m.meta).basis === 'unknown' ? m.text : null;
+}
 /** This person's last request in the conversation that failed, unless a later one was answered. Small talk and commands do not count as answers. */
 export async function lastFailed(db, conv, beforeId, user, nowMs = Date.now()) {
   const r = await db.prepare(`SELECT o.meta, o.created_at FROM messages o JOIN messages i ON i.id = o.reply_to AND i.sender_id = ?

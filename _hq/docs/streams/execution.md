@@ -70,6 +70,18 @@ Owner's yes on a card in stream D's thread (cmsg_01W4BYGK1nRhAmxDdjsctmQ14da3NmD
 
 The agent reported no missing tool. It was not asked about Arabic fonts, and nothing in the result settles that. One run with one skill and a small list says nothing about the other skills, long jobs or large files. The code that started it was removed afterwards; the setting `exec.first_run` in the staging database stays as the record.
 
+## Excel from the chat (2026-12-27, staging, invented offers)
+Asked in the workspace, confirmed with one yes that names the limit, network `none`, runtime switched off afterwards. The input is the comparison table already checked by the brain; company files are not sent.
+
+| Run | Result |
+|---|---|
+| Workbook | `done` in 67 s, 0.07 USD. Read with openpyxl and drawn in LibreOffice, not opened in Excel: prices are numbers, the difference is a live formula, right to left |
+| Asked again, yes sent twice | One job, `done` in 40 s, 0.04 USD |
+| Deadline 12 s, first try | Finished before the scheduler's pass, so the result was kept; 0.03 USD |
+| Deadline 12 s, second try | `stopped`, reason `time`, no file, cleanup done; 0.03 USD |
+
+The skill stays experimental: enabling it for staff is the owner's decision.
+
 ## Accuracy of the limits
 Limits are checked at each pass (every minute with the scheduler), so a job can run up to about a minute past its time, and spend a little past its budget. Managed Agents also gets the budget as its own hard cap (checked before each model request, so at most one request over).
 

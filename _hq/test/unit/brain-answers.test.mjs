@@ -301,3 +301,11 @@ test('a price written the European way is one amount', () => {
   assert.deepEqual(checkClaims(f, 'عرض المورد 254.31 يورو.', 'company').map((b) => b.value), ['254.31'], 'never a thousandth of it');
   assert.equal(checkClaims(f, 'عرض المورد 254,310 دولار.', 'company').length, 1, 'nor in another currency');
 });
+
+test('a search worded in English by the model still finds the Arabic file the person described', async () => {
+  const s = await setup();
+  await s.send('احفظ', [['spec-ar.docx', docx(['وحدات مناولة الهواء عدد 4'])], ['spec-en.docx', docx(['AHU air handling unit, 2 units'])]], scripted({ reply: 'تم', basis: 'chat' }));
+  let found = null;
+  await s.send('دورلي على وحدات مناولة الهواء', [], scripted({ tool: 'search_documents', args: { query: 'AHU air handling unit' } }, (q) => { found = JSON.stringify(q.messages.at(-1)); return { reply: 'لقيت ملفين.', basis: 'chat' }; }));
+  assert.match(found, /عدد 4/); assert.match(found, /2 units/);
+});

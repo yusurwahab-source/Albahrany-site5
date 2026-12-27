@@ -39,6 +39,8 @@ const SKIP = 'ما أعرف / مو هسه';
 const OLD_REPLY = 700;   // characters of an older reply that go back to the model; its files are named beside it
 const PARTIAL_NOTE = '(هذا الملف ما انقرا كله، فممكن بيه معلومات ما ظاهرة هنا)';
 const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
+/** The reply already says that figures read from a picture must be compared with the original: said once is enough. */
+const SAYS_CHECK = /(?:طابق|مطابق|قارن)[^\n]{0,60}(?:الاصل|original)/;
 const RESUME_AFTER_MS = 90e3;
 /** A message that only asks "well?": it goes on with what came before. */
 const NUDGE = /^[\s؟?!.…]*[؟?][\s؟?!.…]*$/;
@@ -795,7 +797,7 @@ async function think(ctx, text, deps, files) {
     if (ctx.visitor) out.reply += `\n${VISITOR_NOTE}`;
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
     if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
-    if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null)) out.reply += '\n' + OCR_NOTE;
+    if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null) && !SAYS_CHECK.test(norm(out.reply))) out.reply += '\n' + OCR_NOTE;
     if ([...r.sources, ...r.files].some((i) => i.partial && !ctx.unread.has(i.id))) out.reply += '\n' + PARTIAL_NOTE;
     if (r.basis === 'unknown') await recordGap(db, user, { question: text, askUserId: asker(ctx) });
   }

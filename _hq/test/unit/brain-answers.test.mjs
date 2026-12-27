@@ -56,6 +56,13 @@ test('a figure counts only with its own currency, unit, party, version and field
   assert.deepEqual(codes(book({ a: { ...OURS, old: true } }), 'آخر سعر 12,500 دولار.'), ['FACT_CONFLICT'], 'an old version as the latest');
 });
 
+test('the page and clause a figure is taken from are places, not values of the field', () => {
+  const text = 'بند ٢ القدرة الاسمية ٧٬٥٠٠ واط', c = book({ a: { docKind: 'unknown', fileName: 'memo.pdf', text, passages: [{ page: 1, text }] } });
+  assert.deepEqual(codes(c, 'القدرة: 7,500 واط (صفحة 1، بند 2).'), []);
+  assert.deepEqual(codes(c, 'القدرة: 7,500 واط (صفحة 4).'), ['UNSUPPORTED_NUMBER'], 'a page that was not read');
+  assert.deepEqual(codes(c, 'القدرة: 7,500 واط (بند 9).'), ['UNSUPPORTED_NUMBER']);
+});
+
 test('the same number in both offers is still told apart by currency', () => {
   const c = book({ a: { ...OURS, text: 'السعر 9,000 دولار' }, b: { ...THEIRS, text: 'السعر 9,000 يورو' } });
   assert.deepEqual(codes(c, 'سعر عرضنا 9,000 دولار، وسعر المورد 9,000 يورو.'), []);

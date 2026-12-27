@@ -18,6 +18,8 @@ const DENIED_AFTER = /^\s*(?:\p{L}+\s+){0,3}(?:غلط|خطا|مو صح|مو صح
 /** Counts of the answer's own parts, not of anything in a document. */
 const OWN_PARTS = /^\s*(?:ال)?(?:نقاط|نقطه|ملاحظات|ملاحظه|بنود|خطوات|خطوه|اسباب|خيارات|اقسام|اجزاء|ملفات|ملف|عروض|نسخ|نسخه|مستندات|مستند|صفحات|جهات|احتمالات|points?|steps?|options?|files?|items?|reasons?)(?!\p{L})/u;
 const OWN_PLACE = /(?<!\p{L})(?:نقطه|خطوه|خيار|رقم|اولا|step|point|option)\s*$/u;
+/** The place a statement was taken from, "(page 1, clause 2)": it says where, not how much, whatever the sentence is about. */
+const PLACE = /(?<![\p{L}\d])(?:و|ب|بال|ال)?(صفحه|الصفحه|ص|page|p\.?|بند|البند|فقره|الفقره|ماده|الماده|clause|section|item)\s*(?:\d+\s*(?:و|,|،|-|and)\s*)*$/u, PAGE = /صفحه|^ص$|^p/;
 const MONTH = /^\s*(?:كانون|شباط|اذار|نيسان|ايار|حزيران|تموز|اب|ايلول|تشرين|الصبح|صباحا|الظهر|العصر|المغرب|مساء|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/u;
 const NOUN = /^\s*(?:x\s*)?\p{L}{3,}/u;
 const DATE = /(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}:\d{2})(?!\d)/g;
@@ -60,6 +62,12 @@ function judge(ctx, n, { basis, inDate }) {
   if (/(?:^|\n)\s*(?:[-*•]\s*)?$/.test(before) && /^\s*[.)\-:](?:\s|$)/.test(after)) return null;          // a list marker
   if (DENIED_BEFORE.test(before) || DENIED_AFTER.test(after)) return null;
   const known = (v) => ctx.sourced().has(v) || ctx.earlier().has(v), said = ctx.figures().has(n.value) || ctx.figures().has(value);
+  const place = !money && !unit && before.match(PLACE);
+  if (place) {
+    const items = [...ctx.evidence.values()], pages = items.flatMap((i) => [i.page, ...(i.passages || []).map((p) => p.page)]).filter((p) => p != null);
+    if (PAGE.test(place[1]) ? !pages.length || pages.includes(Number(n.value)) : known(value) || occurrences(ctx, value).length) return null;
+    return basis === 'company' ? bad('UNSUPPORTED_NUMBER') : null;
+  }
   if (basis === 'general') return money && !known(value) && !said && !ctx.calc.has(value) ? bad('UNSUPPORTED_NUMBER') : null;
   if (small && !money && (OWN_PARTS.test(after) || OWN_PLACE.test(before))) return null;
   const clock = nowFigures(ctx.now).has(n.value);

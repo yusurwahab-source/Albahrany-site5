@@ -101,6 +101,11 @@ Wired in `index.js` by the planning thread (3524bc1).
 `src/lib/brain/documents.js` already points at stream A's library.
 Extra tools (web search, T-022): pass `deps.tools = { name: { description, args, needs: 'internet', run(ctx, args) -> { data, items? } } }`. A tool is offered only when the plan allows it.
 
+## When the brain asks, and where counts come from
+- A learning question is added to a calm answer only when the request is about it (two shared words, `related` in `gaps.js`), at most one a day. "شنو الأسئلة المفتوحة" lists what is open, also questions left unanswered before; not in the group.
+- A contradiction is asked about only when the answer cites one of its sides. Two files of one kind in one project (or with no known project), one of them marked by name or revision as revising, may differ: both are shown with their versions.
+- A model reply that states a number of projects is sent back unless `list_projects` ran in that request.
+
 ## Known limits
 - Project names have no visibility: everyone with `memory.read` sees them, also when registered in a private chat (kept so on purpose, D-038).
 - Figures written as words ("خمسمية") are not checked; only digits are.

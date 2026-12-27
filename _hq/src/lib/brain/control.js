@@ -183,7 +183,7 @@ const RETRY = /^(?:(?:please|pls|ok|now|رجاء|زين|هسه|طيب) )*(?:(?:t
 export const asksRetry = (text) => RETRY.test(norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
 
 const COUNTS = new Set('كم جم شكد عدد how many'.split(' ')), LISTS = new Set('شنو شنهي ياهي ياهو اسماء قايمه which what list show'.split(' '));
-const HELD = new Set(('حاليا هسه الان لحد فقط بس رجاء لطفا هي هو هاي هذه اللي عدنا عندنا عندي عندك عدك موجود موجوده الموجوده مسجل مسجله المسجله محفوظ محفوظه المحفوظه بالنظام كل جميع كلها '
+const HELD = new Set(('حاليا هسه الان لحد فقط بس رجاء لطفا هي هو هاي هذه اللي عدنا عندنا عندي عندك عدك موجود موجوده الموجوده مسجل مسجله المسجله محفوظ محفوظه المحفوظه بالنظام كل جميع كلها شركه عدكم لدينا لدي مجموع اجمالي كلي '
   + 'انطيني اعطيني اريد من في ب ال و تبع مال للشركه الشركه now currently please there are is do we you have stored registered saved all the of our me in names').split(' '));
 const PROJECT_WORDS = ['مشروع', 'مشاريع', 'مشروعات', 'project', 'projects'], FILE_WORDS = ['ملف', 'ملفات', 'مستند', 'مستندات', 'file', 'files', 'document', 'documents'];
 /** One letter changed, missing, added or swapped. */
@@ -203,7 +203,7 @@ export function parseHoldings(text, projects, focusId) {
     const project = PROJECT_WORDS.includes(bare) || (bare.length >= 5 && PROJECT_WORDS.some((x) => nearly(bare, x))) || (bare.length >= 2 && 'مشروع'.startsWith(bare));
     const noun = FILE_WORDS.includes(bare) ? 'files' : project ? 'projects' : null;
     if (noun) { what = what === 'files' ? what : noun; plural ||= /ات$|s$|^مشاريع$/.test(bare); } else if (COUNTS.has(w)) asks = true;
-    else if (!LISTS.has(w) && !HELD.has(w)) return null;
+    else if (!LISTS.has(w) && !HELD.has(w) && !HELD.has(bare)) return null;
   }
   if (!what || !(asks || plural) || (what === 'projects' && (p.project || p.missing))) return null;
   return { what, project: p.project, missing: !!p.missing };
@@ -212,3 +212,7 @@ export function parseHoldings(text, projects, focusId) {
 const NOT_MORE = /^(?:و?شكرا|تسلم\p{L}*|عفوا|تمام|زين|اوكي?|اي|نعم|لا|كلا|خلص|هلو|هلا|مرحبا|سلام|ليش|شلون|مو|ok|okay|yes|no|thanks|thank|hi|hello|why|great)(?!\p{L})/u;
 /** A few words that can be the end of the message before them. */
 export const canComplete = (text) => { const w = norm(text).split(/\s+/); return w.length <= 3 && text.length <= 40 && !/[؟?]\s*\S/.test(text) && !NOT_MORE.test(w.join(' ')); };
+
+const OPEN_QUESTIONS = /^(?:(?:شنو|شنهي|ياهي|عندك|عدك|اكو|هل|show|what are|any)(?: the)? )*(?:(?:ال)?(?:اسيله|اسءله|اسئله|سوال|تعارضات)|(?:open )?questions?)(?: (?:ال)?(?:مفتوحه|معلقه|باقيه|عندك|عدك|الي|open))*$|^(?:شنو|وين) (?:اللي )?(?:تحتاج|محتاج|ناقصك|يعوزك)(?: (?:تعرف|تعرفه|معلومات|مني|من عندي))*$/;
+/** "What questions do you have for me?" and nothing else. */
+export const asksOpenQuestions = (text) => OPEN_QUESTIONS.test(norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());

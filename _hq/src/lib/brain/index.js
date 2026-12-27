@@ -14,8 +14,8 @@ import { listRoles, setRoleEnabled, startRole, finishRole } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
-import { recordGap, nextGap, markAsked, answerGap, conflictIn } from './gaps.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY } from './control.js';
+import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
@@ -208,6 +208,7 @@ async function rules(ctx, text, deps) {
     const r = await shareFiles(ctx, JSON.parse(last.attachments).filter((a) => !a.kind));
     return { basis: 'action', files: r.items, reply: [...(r.items.length ? [`صار مشترك ويا الشركة: ${r.items.map((i) => i.fileName).join('، ')}.`] : []), ...(r.failed.length ? [`ما كدرت أشاركه وبقى خاص إلك: ${r.failed.join('، ')}.`] : [])].join('\n') };
   }
+  if (asksOpenQuestions(text)) return openQuestions(ctx);
   if (requestLimits(text).registerOnly) {
     const body = registerBody(text);
     return body ? statement(ctx, { type: 'note', body }) : { basis: 'chat', reply: 'تمام، تسجيل فقط بدون أي شغل. شنو أسجل؟' };
@@ -458,13 +459,25 @@ async function recordStated(ctx, p, choice) {
   return { basis: 'action', reply: `تسجل: «${choice.name}» ${p.withdraw ? 'ما ' : ''}${stateWords[p.state]}${p.at && !p.withdraw ? ` بتاريخ ${p.at}` : ''}.` };
 }
 
+/** The person asks what is still open: the first question that has choices, and the others by name. */
+async function openQuestions(ctx) {
+  if (ctx.group) return { basis: 'chat', reply: 'الأسئلة المفتوحة أعرضها بالمحادثة الخاصة، مو بالمجموعة.' };
+  const list = await openGaps(ctx.db, ctx.user);
+  if (!list.length) return { basis: 'chat', reply: 'ما عندي أسئلة مفتوحة إلك.' };
+  const g = list.find((x) => x.options.length >= 2), others = list.filter((x) => x !== g);
+  const out = { basis: 'chat', reply: others.length ? `${g ? 'وبعد' : 'عندي'} هاي الأشياء ما أعرف جوابها:\n${listed(others.slice(0, 10).map((x) => x.question), others.length)}` : '' };
+  if (g) await putGap(ctx, out, g, 'السؤال الأول');
+  return { ...out, reply: out.reply.trim() };
+}
 async function askGap(ctx, out, startedAt) {
-  const g = await nextGap(ctx.db, ctx.user, { before: startedAt });
-  if (!g) return;
+  const g = await nextGap(ctx.db, ctx.user, { before: startedAt, about: ctx.asked });
+  if (g) await putGap(ctx, out, g, 'سؤال سريع حتى أتعلم');
+}
+async function putGap(ctx, out, g, lead) {
   const options = [...g.options, SKIP];
   await markAsked(ctx.db, ctx.user, g.id);
   out.pending = [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'question', title: g.question, options, payload: { type: 'gap', gapId: g.id } })];
-  out.reply += `\n\nسؤال سريع حتى أتعلم: ${g.question}\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}`;
+  out.reply += `\n\n${lead}: ${g.question}\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}`;
 }
 
 // --- the model ----------------------------------------------------------------------------------
@@ -582,7 +595,9 @@ async function think(ctx, text, deps, files) {
     out.reply += `\n\nأنفذ هذا؟ (نعم / لا)\n${list}`;
     return out;
   }
-  const c = conflictIn([...ctx.evidence.values()]);
+  // a contradiction matters here only when the answer stands on one of its sides
+  const used = new Set([...(out.sources || []), ...(out.files || [])].map((i) => i.id));
+  const c = conflictIn([...ctx.evidence.values()], (a, b) => used.has(a.id) || used.has(b.id));
   if (c && !ctx.group) {
     const question = `أكو تعارض عن ${c.about}: ${c.a.figure} أو ${c.b.figure}. ياهو الصحيح؟`;
     const gap = await recordGap(db, user, { question, options: [c.a.figure, c.b.figure], why: 'contradiction', status: 'asked', priority: 1 });

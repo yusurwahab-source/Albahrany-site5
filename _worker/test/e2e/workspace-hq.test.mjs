@@ -285,6 +285,25 @@ test('settings: the owner changes them, others only look', async () => {
   assert.deepEqual(page.errors.concat(other.errors), []);
 });
 
+test('costs, skills and system state on one page', async () => {
+  const at = new Date().toISOString(), add = (id, kind, usd, ref) => hq.state.db.prepare("INSERT INTO costs (id, at, kind, provider, model, usd, user_id, task_ref) VALUES (?,?,?,'anthropic','claude-haiku-5-5',?,'usr_owner',?)").bind(id, at, kind, usd, ref).run();
+  await add('cst_a', 'sandbox', 1.4, null); await add('cst_b', 'model', 0.004, null);
+  for (const [size, name] of [[PHONE, 'phone'], [DESK, 'desktop']]) {
+    const page = await open(size);
+    await go(page, '/brain/settings');
+    await page.getByRole('link', { name: /الكلفة والمهارات وحالة النظام/ }).click();
+    await page.locator('.hq-bars li', { hasText: 'أعمال أخرى' }).getByText('أقل من سنت').waitFor();
+    await page.getByText('لم يُربط بعد').first().waitFor();
+    const skill = page.locator('.hq-skill', { hasText: 'مستندات وورد' });
+    await skill.getByText('مجرّبة ببيانات وهمية فقط').waitFor();
+    await skill.locator('summary').click();
+    await skill.getByText('ما لم يُجرّب').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: SHOTS + 'hq-' + name + '-system.png', fullPage: true });
+    assert.deepEqual(page.errors, []);
+  }
+});
+
 test('someone the brain does not know sees the workspace exactly as before', async () => {
   const page = await open(PHONE, 'colleague@example.com');
   await go(page, '/');

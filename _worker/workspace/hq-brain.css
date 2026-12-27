@@ -106,3 +106,15 @@ dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 .hq-room-head { display: flex; align-items: center; justify-content: space-between; margin-block: 12px 8px; }
 @media (min-width: 1024px) { .hq-room-head + .list { display: grid; grid-template-columns: 1fr 1fr; } }
 @media (max-width: 767px) { .hq-office { height: min(48vh, 440px); } }
+
+/* costs, skills and system state */
+.hq-bars { list-style: none; margin: 0 0 12px; padding: 0; }
+.hq-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-block: 10px; }
+.hq-bars li > span { overflow-wrap: anywhere; }
+.hq-bars progress { grid-column: 1 / -1; }
+.hq-skill { flex: 1; min-width: 0; padding-inline: 14px; }
+.hq-skill > summary { display: flex; align-items: center; min-height: 60px; cursor: pointer; list-style: none; }
+.hq-skill > summary::-webkit-details-marker { display: none; }
+.hq-skill > summary::after { content: "+"; margin-inline-start: auto; padding-inline-start: 12px; font-size: 22px; color: var(--muted); }
+.hq-skill[open] > summary::after { content: "−"; }
+.hq-skill p { margin: 0 0 10px; }

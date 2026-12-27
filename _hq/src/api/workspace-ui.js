@@ -10,6 +10,7 @@ import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
 import { listRoles, setRoleEnabled } from '../lib/roles.js';
+import { routes as systemRoutes } from './workspace-system.js';
 
 /** The only settings the workspace panel may change, with the values each accepts. */
 const isBool = (v) => typeof v === 'boolean';
@@ -192,6 +193,7 @@ async function switchMember(request, env, user, match) {
 }
 
 export const routes = [
+  ...systemRoutes,
   { method: 'GET', pattern: /^\/api\/workspace\/roles$/, handler: team },
   { method: 'GET', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: teamMember },
   { method: 'POST', pattern: /^\/api\/workspace\/roles\/(\w+)$/, handler: switchMember },

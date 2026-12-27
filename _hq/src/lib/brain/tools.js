@@ -25,6 +25,22 @@ import { KINDS } from '../documents/classify.js';
 import { QUALITY, FEATURES, PROJECT_STATES } from './control.js';
 import { USES_IDENTITY } from '../skills/identities.js';
 
+const RESEARCH = 'research';
+/** Why a job may not have the internet, or null. The model passes it on, so it names the words that switch it on. */
+async function noNetwork(ctx, research) {
+  const scope = { projectId: ctx.conv.project_id, taskId: ctx.messageId };
+  if (!(await getSetting(ctx.db, 'feature.internet_research', scope, true))) return 'internet use is switched off. Say so, and that «شغل البحث بالإنترنت» switches it on.';
+  if (!ctx.internet) return 'the user asked for this request to be done without the internet.';
+  if (research && !(await getSetting(ctx.db, 'feature.deep_research', scope, false))) return 'research on the web is switched off. Say so, and that «شغل البحث المعمق» switches it on.';
+  return ctx.visibility === 'shared' ? null : 'private or restricted content was used in this conversation, so the job may not have an open internet. Say so, and that the research can be asked for in a new conversation.';
+}
+/** What earlier jobs with the same skills cost. Only a measurement is shown, never a guess. */
+async function costBefore(ctx, skills) {
+  if (!(await scopeFor(ctx.db, ctx.user, 'job.read'))) return null;
+  const e = await ctx.jobs.estimateJob(ctx.env, ctx.user, { skills });
+  if (!e.runs) return 'ما عندي قياس سابق لكلفة هيج مهمة';
+  return e.lowUsd === e.highUsd ? `المشابهة قبل كلفت ${e.lowUsd.toFixed(2)} دولار` : `المشابهة قبل كلفت من ${e.lowUsd.toFixed(2)} إلى ${e.highUsd.toFixed(2)} دولار`;
+}
 const MAX_JOB_SKILLS = 3;   // the skills library refuses more
 const day = (iso) => String(iso || '').slice(0, 10);
 const bad = (m) => new HttpError(400, 'bad_request', m);
@@ -316,7 +332,8 @@ export const TOOLS = {
     needs: 'sandbox', write: true, always: true, args: '{"goal": string, "files"?: [document id], "skills"?: [name], "identity"?: letterhead name, "network"?: "none"|"open", "budget_usd"?: number}',
     description: (ctx) => 'Hand long work (a full study, building files, code) to the isolated computer. State the goal completely: it sees nothing but the goal, the files and the skills listed. The user confirms the cost limit first.'
       + (ctx.heavySkills.length ? ` Name only the skills the work needs, at most ${MAX_JOB_SKILLS}: ${ctx.heavySkills.map((s) => `${s.name}: ${s.description}`).join(' | ')}` : '')
-      + (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) ? ` identity goes with ${USES_IDENTITY} only: leave it out for the usual letterhead, "neutral" for none${ctx.identities.map((i) => `, "${i.name}"${i.onlyFor ? ` (only for ${i.onlyFor})` : ''}`).join('')}. Name one only when the user asked for it; if it is not in this list, ask the user which one they mean.` : ''),
+      + (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) ? ` identity goes with ${USES_IDENTITY} only: leave it out for the usual letterhead, "neutral" for none${ctx.identities.map((i) => `, "${i.name}"${i.onlyFor ? ` (only for ${i.onlyFor})` : ''}`).join('')}. Name one only when the user asked for it; if it is not in this list, ask the user which one they mean.` : '')
+      + (ctx.heavySkills.some((s) => s.name === RESEARCH) ? ` Research on the web takes the ${RESEARCH} skill and always gets the internet.` : ''),
     async prepare(ctx, a) {
       if (!String(a.goal || '').trim()) throw bad('goal is required');
       const files = a.files || [];
@@ -330,12 +347,14 @@ export const TOOLS = {
       if (identity && !skills.includes(USES_IDENTITY)) throw bad(`identity is used only with the ${USES_IDENTITY} skill`);
       if (identity && identity !== 'neutral' && !ctx.identities.some((i) => i.name === identity)) throw bad(`no approved letterhead "${identity}". Ask the user which one they mean: ${['neutral', ...ctx.identities.map((i) => i.name)].join(', ')}`);
       const letterhead = !skills.includes(USES_IDENTITY) ? null : identity === 'neutral' ? 'محايدة بدون هوية' : identity || ctx.identities.find((i) => i.usual)?.name || 'محايدة، لأن ماكو ترويسة معتمدة بعد';
+      const network = a.network === 'open' || skills.includes(RESEARCH) ? 'open' : 'none', refused = network === 'open' && await noNetwork(ctx, skills.includes(RESEARCH));
+      if (refused) throw bad(refused);
       const limit = await getSetting(ctx.db, 'budget.task_usd', { projectId: ctx.conv.project_id }, 2);
-      return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network: a.network === 'open' ? 'open' : 'none', budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
+      return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network, estimate: await costBefore(ctx, skills), budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
         projectId: ctx.conv.project_id, taskRef: ctx.messageId, visibility: ctx.visibility, ...(ctx.worker ? { role: ctx.worker } : {}) };
     },
-    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''}${a.letterhead ? `، الترويسة: ${a.letterhead}` : ''})`,
-    async run(ctx, { letterhead, ...a }) {
+    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.estimate ? `، ${a.estimate}` : ''}${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''}${a.letterhead ? `، الترويسة: ${a.letterhead}` : ''})`,
+    async run(ctx, { letterhead, estimate, ...a }) {
       const j = await ctx.jobs.startJob(ctx.env, ctx.user, { ...a, files: a.files.map((versionId) => ({ versionId })) });
       return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${a.goal}` };
     },

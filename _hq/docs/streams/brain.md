@@ -142,6 +142,11 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - Off by default (`feature.early_alerts`): "شغل التنبيه المبكر". "شنو يحتاج انتباهي" shows everything at any time, in a private chat only. Halted follow-ups (`feature.auto_followups`) and done or cancelled projects are respected.
 - Not covered: the validity date of a quotation (not stored as a field), an answer to a quotation that is not a signed contract, and the margin check (waits for the margin rules, KG-09).
 
+## Research jobs (brain's part of T-022)
+- `start_heavy_job` with the `research` skill always asks for the open network. Before the person is asked, the brain refuses when internet use or deep research is off (naming the words that switch it on), when the request said "our files only", or when private content was used in the conversation.
+- The confirmation shows what earlier jobs with the same skills cost (`estimateJob`), or that there is no measurement yet, beside the cost limit.
+- A switch turned off between the question and the yes is explained in Arabic (`REFUSED` in `index.js`).
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

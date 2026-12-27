@@ -115,5 +115,18 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 
 No dependency added.
 
+## Proposal: projects as a source (Designed, not built; for T-024)
+
+Problem: a company statement needs a source read in that turn, and a project is not one. So the model can neither list projects nor answer "which projects have no quotation yet". Only the fixed rule (`parseHoldings`) lists them.
+
+- **Contract**: `sources[].kind` gets one more value, `project`: `{ kind: 'project', id: <entities.id>, title: <entities.name> }`. An addition only. The Workspace page (`_worker/workspace/hq-brain.js`) and the Telegram bridge print the title of any source whatever its kind, so both show it without a change; a link to a project page can follow.
+- **Tool** `list_projects`, reading only, also offered for "information only": `{ "project"?: name, "without"?: document kind }`. Per project: `id`, `name`, `status`, `registered` (date), `files` (count by document kind), `open_tasks` (count), `last_activity` (date). At most 50, newest activity first, with the total. No content, prices or parties: those stay with `search_documents` and `current_document`.
+- **Who sees what**: names need `memory.read`, as today. File counts need `document.read`, task counts `task.read`; without the right the field is left out, not shown as 0. Counts cover only what the person may see. In the group only `shared` rows count, and the answer says so when it depends on a count.
+- **Status**: `entities.status` holds only `registered` today. Until T-024 defines who sets other values, the tool must not call a project open, late or finished.
+- **To decide**: `entities` has no visibility, so the name of a project registered in a private chat is seen by everyone with `memory.read`. Keep it so (simplest, proposed), or add a visibility column.
+- **Acceptance**: "which projects have no quotation" answered with project sources; a person without `document.read` gets no file counts; private files change nobody else's counts; "the late projects" is answered with "no recorded state", not a guess.
+
+No migration is needed unless a visibility column is chosen.
+
 ## Resume point
 A budget exists on staging (D-052). Run the acceptance tests against a real economy and balanced model and tune the prompt.

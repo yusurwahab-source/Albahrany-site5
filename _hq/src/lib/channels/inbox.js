@@ -232,12 +232,13 @@ async function processRow(env, deps, row, leaseMs, nowMs) {
     const notice = [messages.some((x) => x.voice) && TEXTS.voice, attachmentErrors.length && TEXTS.tooBig(attachmentErrors.map((e) => e.name).join('، '))].filter(Boolean).join('\n');
     if (!text && !attachments.length) { await finish('done', say(notice || TEXTS.unsupported)); return; }
 
-    const quoted = m.reply_to_message;
+    // A reply to a message of another chat carries only the quoted words; that chat's message id means nothing here.
+    const quoted = m.reply_to_message || (m.quote?.text ? { text: m.quote.text } : null);
     const result = await deps.handleMessage(env, user, {
       channel: isPrivate ? 'telegram_private' : 'telegram_group',
       externalId: row.chat_id,
       externalMessageId: String(row.message_id),
-      ...(quoted ? { replyTo: String(quoted.message_id) } : {}),
+      ...(quoted?.message_id ? { replyTo: String(quoted.message_id) } : {}),
       text, attachments,
       ...(attachmentErrors.length ? { attachmentErrors } : {}),
       envelope: {

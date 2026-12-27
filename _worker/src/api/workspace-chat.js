@@ -150,7 +150,7 @@ async function insertMessage(env, t, projectId, cid, user, text, audio) {
 }
 
 /** Deletes the recordings of expired ordinary messages before their rows go (here on every send, and
- *  in the daily scheduled tidy-up in workspace-ai.js). Anything missed (an R2 error, more than 1000 at
+ *  in the daily tidy-up, workspace-tidy.js). Anything missed (an R2 error, more than 1000 at
  *  once) is removed by the bucket's lifecycle rule on chat-voice/. Never throws. */
 export async function deleteExpiredRecordings(env, t) {
   try {
@@ -279,15 +279,13 @@ async function markMessage(request, env, id, b, user) {
   }
   if (!item) return bad('not_found', 404);
   if (!b.important && res[1].meta.changes === 1) {
-    // a saved message becomes ordinary again: stored assistant reports may quote it, and must not
-    // keep its text beyond its new 7 days. The project report and the daily reports are made again
-    // on request (summaries an employee chose to keep stay: that was an explicit decision).
+    // a saved message becomes ordinary again: the reports and suggestions that the former assistant
+    // stored (removed 2026-12-27) may quote it, and must not keep its text beyond its new 7 days
+    // (summaries an employee chose to keep stay: that was an explicit decision).
     // its voice transcript, if any, goes too: an ordinary voice message is never transcribed
     await env.DB.batch([
       env.DB.prepare("DELETE FROM ws_ai_reports WHERE (kind = 'project' AND project_id = ?1) OR kind = 'daily'").bind(item.project_id),
       env.DB.prepare('DELETE FROM ws_voice_transcripts WHERE message_id = ?1').bind(id),
-      // every suggestion Maha made from it goes too (they restate it; what a person already saved stays,
-      // with its source shown as no longer kept), and a later star makes it a new candidate
       env.DB.prepare('DELETE FROM ws_ai_suggestions WHERE message_id = ?1').bind(id),
       env.DB.prepare('DELETE FROM ws_ai_processed WHERE message_id = ?1').bind(id),
     ]);

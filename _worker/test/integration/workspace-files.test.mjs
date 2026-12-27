@@ -1,29 +1,12 @@
 // Integration tests for Workspace V2 Phase 2 (brief D2 and D2b), against the real worker running
-// locally: the file index card, «متاح لست مها» and what the assistant may see, moving many files,
-// moving a folder, and copying a file. A small local server stands in for the Claude API.
+// locally: the file index card and its approval mark, moving many files, moving a folder, and copying a file.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { startWorker, token, ADMIN, STAFF, WS_AUD } from '../helpers.mjs';
 
-let w, mock;
-const calls = [];
-before(async () => {
-  mock = createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c) => { raw += c; });
-    req.on('end', () => {
-      const body = JSON.parse(raw || '{}');
-      calls.push(body);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: '## الخلاصة\n- تقرير تجريبي.' }],
-        stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 100 } }));
-    });
-  });
-  await new Promise((r) => mock.listen(0, '127.0.0.1', r));
-  w = await startWorker({ extraEnv: ['ANTHROPIC_API_KEY=test-key-not-real', 'AI_TEST_BASE_URL=http://127.0.0.1:' + mock.address().port, 'AI_USER_DAILY_LIMIT=30', 'AI_MONTHLY_BUDGET_USD=10'] });
-});
-after(() => { if (w) w.stop(); if (mock) mock.close(); });
+let w;
+before(async () => { w = await startWorker(); });
+after(() => { if (w) w.stop(); });
 
 const tok = (email) => token({ email, aud: WS_AUD });
 const call = async (path, method = 'GET', body, email = STAFF) => {
@@ -44,7 +27,7 @@ const filesIn = async (id) => (await call('folders/' + id)).body.files;
 const fileIn = async (id, name) => (await filesIn(id)).find((f) => f.name === name);
 const bytesOf = async (id) => new Uint8Array(await (await fetch(w.base + '/api/workspace/files/' + id, { headers: { 'Cf-Access-Jwt-Assertion': tok(STAFF) } })).arrayBuffer());
 
-test('the categories come with /me; an upload gets the category its name suggests and is not for Maha', async () => {
+test('the categories come with /me; an upload gets the category its name suggests and is not approved', async () => {
   const me = (await call('me')).body;
   assert.equal(me.categories.length, 11);
   assert.deepEqual(me.categories[0], { key: 'quotation', label: 'عروض الأسعار' });
@@ -70,7 +53,7 @@ test('an upload can carry one category, description and approval for the whole s
   assert.equal((await upload(p, 'x.pdf', undefined, '&category=nonsense')).status, 400);
 });
 
-test('the file card: category, description and «متاح لست مها», checked', async () => {
+test('the file card: category, description and approval, checked', async () => {
   const p = await folder('مشروع البطاقة');
   const id = (await upload(p, 'ملف.pdf')).body.id;
   assert.equal((await call('files/' + id, 'PATCH', { category: 'contract', description: 'عقد التوريد', ai_ok: true })).status, 200);
@@ -98,29 +81,6 @@ test('many files at once; the Files list filters by category and approval', asyn
   assert.equal((await call('files/index', 'POST', { ids: [a] })).status, 400);
   assert.equal((await call('files/index', 'POST', { ids: [a, 999999], category: 'other' })).status, 404);
   assert.equal((await call('files/recent?category=zzz')).status, 400);
-});
-
-test('Maha sees only approved files, never others; withdrawing approval clears her cached report', async () => {
-  const p = await folder('مشروع خصوصية الملفات');
-  const secret = (await upload(p, 'رواتب الموظفين السرية.xlsx')).body.id;
-  const shared = (await upload(p, 'مخطط الطابق الأرضي.pdf')).body.id;
-  await call('files/' + shared, 'PATCH', { ai_ok: true, description: 'النسخة المعتمدة' });
-  const before = calls.length;
-  const rep = await call('ai/projects/' + p + '/report', 'POST', {});
-  assert.equal(rep.status, 201, JSON.stringify(rep.body));
-  assert.equal(calls.length, before + 1);
-  const prompt = JSON.stringify(calls[calls.length - 1]);
-  assert.ok(!prompt.includes('رواتب الموظفين السرية'), 'an unapproved file never reaches the model');
-  assert.ok(prompt.includes('مخطط الطابق الأرضي.pdf'));
-  assert.ok(prompt.includes('المخططات الهندسية') && prompt.includes('النسخة المعتمدة'));
-  assert.ok(prompt.includes('never seen the contents of any file'));
-  assert.ok((await call('ai/projects/' + p)).body.report);
-  // withdraw: the cached report goes
-  await call('files/' + shared, 'PATCH', { ai_ok: false });
-  assert.equal((await call('ai/projects/' + p)).body.report, null);
-  await call('ai/projects/' + p + '/report', 'POST', {});
-  assert.ok(!JSON.stringify(calls[calls.length - 1]).includes('مخطط الطابق الأرضي'));
-  assert.ok(secret);
 });
 
 test('moving many files: clashes are reported, then kept both or skipped; ids and contents stay', async () => {
@@ -170,7 +130,7 @@ test('moving a folder: not a project, not into itself, not to the top, not too d
   assert.equal((await call('folders/' + f + '/move', 'POST', { parent_id: deep })).body.error, 'depth');
 });
 
-test('copying a file: a new file with the same contents and card, not for Maha; clashes asked', async () => {
+test('copying a file: a new file with the same contents and card, not approved; clashes asked', async () => {
   const p = await folder('مشروع النسخ'), d = await folder('نسخ', p);
   const id = (await upload(p, 'كتالوج Carrier.pdf', new Uint8Array([5, 6, 7, 8]))).body.id;
   await call('files/' + id, 'PATCH', { description: 'الطبعة 2026', ai_ok: true });
@@ -186,25 +146,6 @@ test('copying a file: a new file with the same contents and card, not for Maha; 
   assert.equal((await call('files/' + id + '/copy', 'POST', { folder_id: d, on_conflict: 'skip' })).body.skipped, 1);
   // the original is untouched
   assert.equal((await fileIn(p, 'كتالوج Carrier.pdf')).ai_ok, 1);
-});
-
-test('withdrawing approval deletes the daily report too, whatever its text; trashing an approved file withdraws it', async () => {
-  const p = await folder('مشروع سحب الاعتماد');
-  const id = (await upload(p, 'تقرير الموقع.pdf')).body.id;
-  await call('files/' + id, 'PATCH', { ai_ok: true });
-  const d = await call('ai/daily', 'POST', {});
-  assert.ok([200, 201].includes(d.status), JSON.stringify(d.body));
-  assert.ok((await call('ai')).body.daily, 'a daily report exists');
-  // the stand-in model never repeats the file name, yet the report must go
-  await call('files/' + id, 'PATCH', { ai_ok: false });
-  assert.equal((await call('ai')).body.daily, null);
-  // trash: approval is withdrawn with it
-  await call('files/' + id, 'PATCH', { ai_ok: true });
-  await call('ai/daily', 'POST', {});
-  assert.equal((await call('files/' + id, 'DELETE')).status, 200);
-  assert.equal((await call('ai')).body.daily, null);
-  await call('files/' + id + '/restore', 'POST', {}, ADMIN);
-  assert.equal((await fileIn(p, 'تقرير الموقع.pdf')).ai_ok, 0);
 });
 
 test('a move of 25 files is one request; more is refused', async () => {

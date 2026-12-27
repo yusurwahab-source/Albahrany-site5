@@ -1,7 +1,7 @@
 /* Albahrany Group staff workspace: projects, folders, files and one checklist per project.
    Mobile first. Everything users typed is put on the page as text (never as HTML).
    Screens (in the address hash, so the phone's back button works):
-     #/            home: Maha's card, unread conversations, open tasks, projects
+     #/            home: today at a glance, the team, what needs attention, projects
      #/projects    projects + search
      #/files       file search and the newest files of every project
      #/tasks       open checklist items of every project
@@ -9,8 +9,6 @@
      #/f/<id>      a project or folder: its files
      #/f/<id>/tasks  the project's checklist
      #/f/<id>/chat   the project's chat
-     #/f/<id>/ai     the project's assistant: report, chat summary, questions
-     #/ai          Maha (the AI assistant): daily report, alerts, questions
      #/brain       the company brain: conversation, work, team, settings (hq-brain.js)
      #/search/<q>  search results
      #/trash       deleted files (administrator) */
@@ -43,15 +41,8 @@
 
   var ME = { email: '', admin: false, limits: { singleMax: 20 * 1048576, maxFileBytes: 2 * 1073741824 } };
   var view = { folderId: null };
-  /** The assistant's identity (owner decision 2026-12-12): always shown as an AI assistant. */
-  var MAHA = { name: 'ست مها', title: 'سكرتيرة مجموعة البحراني الذكية', note: 'مساعدة ذكاء اصطناعي' };
 
   var ERR = {
-    // Maha's suggestions (V2 Phase 5)
-    suggestion_used: 'هذا الاقتراح حُفظ أو تُجوهل من قبل.',
-    bad_reply: 'لم تكتمل إجابة ست مها. حاول مرة أخرى لاحقًا.',
-    suggest_busy: 'تجري مراجعة الرسائل المحفوظة الآن. حاول بعد دقائق.',
-    kept_by_other: 'احتفظ زميل بهذا الملخص. يحذفه هو أو مدير مساحة العمل.',
     // corporate memory (V2 Phase 4)
     mem_fields: 'اكتب العنوان والنص.',
     scope: 'اختر النطاق: الشركة أو مشروع.',
@@ -125,21 +116,6 @@
     category: 'التصنيف غير صالح.',
     description: 'الوصف أطول من 300 حرف.',
     ids: 'اختر ملفًا واحدًا على الأقل.',
-    // assistant
-    ai_not_configured: 'ست مها غير مُفعّلة بعد: لم يُضبط مفتاح Claude API. التنبيهات تعمل دونها.',
-    ai_off: 'أوقف المدير ست مها مؤقتًا. التنبيهات تعمل دونها.',
-    budget: 'بلغ استخدام ست مها حد الميزانية الشهرية. تعود في بداية الشهر القادم.',
-    credits: 'نفد رصيد Claude API لهذا الشهر. تعود ست مها عند وصول الرصيد التالي.',
-    ai_limit: 'بلغت الحد اليومي لطلبات ست مها. حاول غدًا.',
-    ai_busy: 'خدمة الذكاء الاصطناعي مشغولة الآن. حاول بعد دقيقة.',
-    ai_user_busy: 'لديك طلب آخر لست مها قيد التنفيذ. انتظر حتى ينتهي ثم حاول.',
-    ai_changed: 'تغيّرت الملفات المتاحة لست مها أثناء كتابة التقرير. أعد المحاولة.',
-    ai_unavailable: 'تعذر الوصول إلى خدمة الذكاء الاصطناعي. حاول بعد قليل.',
-    ai_auth: 'مفتاح Claude API غير صالح. أبلغ المدير.',
-    refused: 'لم تستطع ست مها الإجابة عن هذا الطلب. أعد صياغته.',
-    busy: 'يجري إنشاء هذا التقرير الآن. انتظر قليلًا ثم حدّث الصفحة.',
-    no_messages: 'لا توجد رسائل في محادثة المشروع لتلخيصها.',
-    question: 'اكتب سؤالك أولًا.',
   };
   function errText(e) { return ERR[e && e.code] || 'حدث خطأ. حاول مرة أخرى.'; }
 
@@ -258,13 +234,12 @@
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
     stopChat();
-    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat|ai))?$/))) { navState('projects'); return showFolder(+m[1], m[2] || 'files'); }
+    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat|ai))?$/))) { navState('projects'); return showFolder(+m[1], m[2] === 'ai' ? 'tasks' : m[2] || 'files'); } // «ai»: links kept from before the assistant left
     if ((m = hash.match(/^search\/(.*)$/))) { navState('files'); return showSearch(safeDecode(m[1])); }
     if (hash === 'projects') { navState('projects'); return showProjects(); }
     if (hash === 'files') { navState('files'); return showFiles(); }
     if (hash === 'tasks') { navState('tasks'); return showTasks(); }
     if (hash === 'chats') { navState('chats'); return showChats(); }
-    if (hash === 'ai') { navState('ai'); return showAi(); }
     if ((m = hash.match(/^brain(?:\/(work|team|settings|system|[cr]\/[\w-]+))?$/))) { navState('brain'); return HQ.show(m[1] || ''); }
     if (hash === 'contacts') { navState('contacts'); return showContacts(); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
@@ -297,22 +272,23 @@
   // ---------------------------------------------------------------- navigation (index.html #nav)
   var nav = document.getElementById('nav');
   function navState(sec) {
+    view.sec = sec;
     nav.querySelectorAll('a[data-sec]').forEach(function (a) {
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || sec === 'chats' || sec === 'memory' || (sec === 'ai' && HQ.on());
+    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || (sec === 'chats' && HQ.on()) || sec === 'memory';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
-  /** The unread badge on Conversations (the rail) and, on phones, on «المزيد», which holds Conversations. */
+  /** The unread badge on Conversations and, on phones, on «المزيد» when that holds Conversations. */
   var unreadNow = 0;
   function setUnread(n) {
     unreadNow = n || 0;
     ['chats', 'more'].forEach(function (k) {
       var b = document.getElementById(k + 'Badge');
-      b.hidden = !n;
+      b.hidden = !n || (k === 'more' && !HQ.on());
       b.textContent = n > 99 ? '+' + NUM.format(99) : NUM.format(n || 0);
-      document.getElementById(k + 'Sr').textContent = n ? '، ' + unreadText(n) : '';
+      document.getElementById(k + 'Sr').textContent = !b.hidden ? '، ' + unreadText(n) : '';
     });
   }
   /** «رسالة غير مقروءة واحدة» / «رسالتان …» / «3 رسائل …» / «11 رسالة …» */
@@ -322,17 +298,13 @@
   function unreadBadge(n) {
     return [h('span', { class: 'badge', 'aria-hidden': 'true' }, NUM.format(n)), h('span', { class: 'sr-only' }, unreadText(n))];
   }
-  function alertsText(n) {
-    return n === 1 ? 'تنبيه واحد يحتاج متابعة' : n === 2 ? 'تنبيهان يحتاجان متابعة' : NUM.format(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' تنبيهات تحتاج متابعة' : ' تنبيهًا يحتاج متابعة');
-  }
   var navMore = document.getElementById('navMore');
   navMore.addEventListener('click', function () {
     sheet({ title: 'المزيد', body: [h('nav', { class: 'more-list', 'aria-label': 'أقسام أخرى' },
-      HQ.on() ? h('a', { href: '#/ai', onclick: function () { dlg.close('link'); } }, icon('spark'), MAHA.name) : null,
-      h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null),
+      HQ.on() ? h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null) : null,
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
-      h('a', { href: '#/contacts', onclick: function () { dlg.close('link'); } }, icon('list'), 'جهات الاتصال'),
+      h('a', { href: '#/contacts', onclick: function () { dlg.close('link'); } }, icon('people'), 'جهات الاتصال'),
       h('a', { href: '#/memory', onclick: function () { dlg.close('link'); } }, icon('book'), 'ذاكرة الشركة'),
       h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
       ME.admin ? h('a', { href: '#/trash', onclick: function () { dlg.close('link'); } }, icon('trash'), 'سلة المحذوفات') : null,
@@ -354,8 +326,11 @@
       go('#/search/' + encodeURIComponent(v));
     } }, icon('search'), input);
   }
-  function pageHead(title, sub) {
-    return h('div', { class: 'page-head' }, h('h1', null, title), sub ? h('p', { class: 'page-sub' }, sub) : null);
+  var SEC_ICON = { projects: 'projects', files: 'files', tasks: 'list', chats: 'chat', contacts: 'people', agenda: 'calendar', memory: 'book', brain: 'brain' };
+  function pageHead(title, sub, action) {
+    var ic = SEC_ICON[view.sec];
+    return h('div', { class: 'page-head' + (ic ? ' has-tile' : '') + (action ? ' with-action' : '') }, ic ? h('span', { class: 'tile t-' + view.sec, 'aria-hidden': 'true' }, icon(ic)) : null,
+      h('div', { class: 'page-title' }, h('h1', null, title), sub ? h('p', { class: 'page-sub' }, sub) : null), action || null);
   }
   function skeleton(rows) {
     var out = [];
@@ -388,72 +363,71 @@
   }
 
   // ---------------------------------------------------------------- home
-  /** Baghdad hour now (UTC+3 all year), for the greeting. */
+  /** Baghdad hour now (UTC+3 all year), for the greeting and the sky. */
   function baghdadHour() { return (new Date().getUTCHours() + 3) % 24; }
   function showHome() {
     loadingView(4);
-    var mahaBox = h('div', null, skeleton(1));
     overview().then(live(function (d) {
       var unread = d.conversations.filter(function (c) { return c.unread > 0; }).slice(0, 5);
       var tasks = d.tasks.slice(0, 5);
-      var today = new Date().toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baghdad' });
+      function stat(cls, href, ic, n, label) {
+        return h('a', { class: 'stat ' + cls, href: href }, h('span', { class: 'stat-ic', 'aria-hidden': 'true' }, icon(ic)), h('span', { class: 'stat-txt' }, h('b', null, NUM.format(n)), h('span', null, label)));
+      }
       render([
-        h('div', { class: 'page-head home-head' }, h('h1', null, (baghdadHour() < 12 ? 'صباح الخير' : 'مساء الخير') + '، ', h('bdi', null, person(ME.email))), h('p', { class: 'page-sub' }, today)),
-        h('div', { class: 'stats' },
-          h('a', { class: 'stat', href: '#/projects' }, h('b', null, NUM.format(d.projects.length)), h('span', null, 'المشاريع')),
-          h('a', { class: 'stat', href: '#/tasks' }, h('b', null, NUM.format(d.tasks.length)), h('span', null, 'المهام المفتوحة')),
-          h('a', { class: 'stat' + (d.unread_total ? ' hot' : ''), href: '#/chats' }, h('b', null, NUM.format(d.unread_total)), h('span', null, 'غير المقروءة'))),
+        hero(d.projects),
         HQ.homeCard(),
-        homeAgenda(d.agenda),
-        homeMemory(d.memory),
-        mahaBox,
-        sectionTitle('محادثات غير مقروءة', null, { href: '#/chats', label: 'كل المحادثات' }),
-        unread.length ? h('ul', { class: 'list' }, unread.map(function (c) {
-          return rowLink('#/f/' + c.project_id + '/chat', icon('chat', 'proj-ic'), c.project, lastLine(c), unreadBadge(c.unread));
-        })) : h('p', { class: 'empty-inline' }, 'قرأت كل الرسائل.'),
-        sectionTitle('مهام مفتوحة', d.tasks.length, d.tasks.length ? { href: '#/tasks', label: 'كل المهام' } : null),
-        tasks.length ? h('ul', { class: 'list' }, tasks.map(function (t) {
-          return rowLink('#/f/' + t.project_id + '/tasks', icon('list', 'proj-ic'), t.text, t.project + ' · ' + date(t.created_at));
-        })) : h('p', { class: 'empty-inline' }, 'لا مهام مفتوحة.'),
-        sectionTitle('المشاريع', null, { href: '#/projects', label: 'كل المشاريع' }),
-        d.projects.length ? h('ul', { class: 'list' }, d.projects.slice(0, 6).map(projectRow))
-          : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد.', h('a', { href: '#/projects' }, ' أنشئ أول مشروع')),
+        h('div', { class: 'stats' },
+          stat('t-projects', '#/projects', 'projects', d.projects.length, 'المشاريع'),
+          stat('t-tasks', '#/tasks', 'list', d.tasks.length, 'المهام المفتوحة'),
+          stat('t-chats' + (d.unread_total ? ' hot' : ''), '#/chats', 'chat', d.unread_total, 'غير المقروءة')),
+        HQ.homeTeam(),
+        h('div', { class: 'home-cols' },
+          h('div', null, homeAlerts(), homeAgenda(d.agenda), homeMemory(d.memory)),
+          h('div', null,
+            sectionTitle('محادثات غير مقروءة', null, { href: '#/chats', label: 'كل المحادثات' }),
+            unread.length ? h('ul', { class: 'list' }, unread.map(function (c) {
+              return rowLink('#/f/' + c.project_id + '/chat', icon('chat', 'proj-ic'), c.project, lastLine(c), unreadBadge(c.unread));
+            })) : h('p', { class: 'empty-inline' }, 'قرأت كل الرسائل.'),
+            sectionTitle('مهام مفتوحة', d.tasks.length, d.tasks.length ? { href: '#/tasks', label: 'كل المهام' } : null),
+            tasks.length ? h('ul', { class: 'list' }, tasks.map(function (t) {
+              return rowLink('#/f/' + t.project_id + '/tasks', icon('list', 'proj-ic'), t.text, t.project + ' · ' + date(t.created_at));
+            })) : h('p', { class: 'empty-inline' }, 'لا مهام مفتوحة.'))),
       ]);
     }), live(failView));
-    loadMaha(mahaBox);
   }
-  function loadMaha(box) {
-    api('GET', 'ai').then(function (a) {
-      add(clear(box), mahaCard(a));
-    }, function () {
-      add(clear(box), h('section', { class: 'card maha-card' }, mahaHead(), h('p', { class: 'ai-empty' }, 'تعذر تحميل تقرير ست مها.'),
-        h('div', { class: 'maha-foot' }, h('button', { class: 'btn light', type: 'button', onclick: function () { add(clear(box), skeleton(1)); loadMaha(box); } }, 'إعادة المحاولة'))));
-    });
+  /** The greeting over the company's projects, drawn as a street of buildings under the sky of this hour in Baghdad. */
+  function hero(projects) {
+    var hour = baghdadHour(), sky = hour >= 6 && hour < 17 ? 'day' : hour >= 17 && hour < 19 ? 'dusk' : 'night';
+    var today = new Date().toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baghdad' });
+    var street = h('ul', { class: 'street', 'aria-label': 'المشاريع' }, projects.map(function (p) {
+      return h('li', null, h('a', { href: '#/f/' + p.id + '/tasks', title: p.name }, ABArt.building(p), h('span', { class: 'st-name' }, h('bdi', null, p.name)), h('span', { class: 'st-meta' }, projectState(p))));
+    }));
+    return h('section', { class: 'hero ' + sky, 'aria-label': 'الشركة اليوم' },
+      h('span', { class: 'hero-orb', 'aria-hidden': 'true' }),
+      h('div', { class: 'hero-head' }, h('h1', null, (hour < 12 ? 'صباح الخير' : 'مساء الخير') + '، ', h('bdi', null, HQ.name() || person(ME.email))), h('p', { class: 'page-sub' }, today)),
+      projects.length ? [street, h('p', { class: 'hero-key' }, h('span', null, 'كل بناية مشروع: الشبابيك المضيئة مهام أُنجزت، والرافعة تعني مهام مفتوحة.'), h('a', { href: '#/projects' }, 'كل المشاريع'))]
+        : h('p', { class: 'hero-key' }, h('span', null, 'لا توجد مشاريع بعد.'), h('a', { href: '#/projects' }, 'أنشئ أول مشروع')));
   }
-  function mahaHead(asTitle) {
-    return h('div', { class: 'maha-head' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('spark')),
-      h('span', { class: 'maha-id' }, h(asTitle ? 'h1' : 'b', null, MAHA.name), h('span', null, MAHA.title)),
-      h('span', { class: 'ai-tag' }, MAHA.note));
+  function projectState(p) {
+    return !p.items ? 'لا مهام بعد' : p.open ? 'مفتوحة: ' + NUM.format(p.open) + ' من ' + NUM.format(p.items) : 'كل المهام مكتملة';
   }
-  /** Maha's card on Home: the first lines of today's report (cached, no new AI call) and the alerts count. */
-  function mahaCard(a) {
-    var daily = a.daily && a.daily.day === a.today ? a.daily : null;
-    var lines = daily ? daily.body.split('\n').filter(function (l) { return l.trim() && !/^#/.test(l); }).slice(0, 3)
-      .map(function (l) { return l.replace(/^[-*]\s*/, ''); }) : [];
-    var urgent = a.alerts.filter(function (x) { return x.level >= 2; }).length;
-    return h('section', { class: 'card maha-card', 'aria-label': MAHA.name },
-      mahaHead(),
-      lines.length ? h('ul', { class: 'maha-lines' }, lines.map(function (l) { return h('li', null, l); }))
-        : h('p', { class: 'ai-empty' }, 'لم يُنشأ تقرير اليوم بعد.'),
-      h('div', { class: 'maha-foot' },
-        urgent ? h('span', { class: 'warn-pill' }, alertsText(urgent)) : h('span', { class: 'ok-pill' }, 'لا تنبيهات عاجلة'),
-        h('a', { class: 'btn light', href: '#/ai' }, daily ? 'التقرير كاملًا' : 'فتح صفحة ست مها')));
+  /** «يحتاج متابعة»: filled when it arrives; Home never waits for it, and shows nothing when nothing needs a look. */
+  function homeAlerts() {
+    var box = h('div');
+    api('GET', 'alerts').then(function (d) {
+      if (!d.alerts.length) return;
+      add(box, [sectionTitle('يحتاج متابعة', d.alerts.length), alertList(d.alerts.slice(0, 4), true)]);
+      if (d.alerts.length > 4) add(box, h('details', { class: 'done-list' }, h('summary', null, 'البقية (' + NUM.format(d.alerts.length - 4) + ')'), alertList(d.alerts.slice(4), true)));
+    }, function () { /* the rest of Home is enough */ });
+    return box;
   }
 
   // ---------------------------------------------------------------- projects
   function projectRow(p) {
-    var meta = p.items ? (p.open ? 'المهام المفتوحة: ' + NUM.format(p.open) + ' من ' + NUM.format(p.items) : 'كل المهام مكتملة') : 'لا مهام بعد';
-    return rowLink('#/f/' + p.id, icon('folder', 'proj-ic'), p.name, meta);
+    var done = p.items ? Math.round((p.items - p.open) / p.items * 100) : 0;
+    return h('li', null, h('a', { class: 'main proj', href: '#/f/' + p.id }, h('span', { class: 'proj-bl', 'aria-hidden': 'true' }, ABArt.building(p)),
+      h('span', { class: 'txt' }, h('span', { class: 'name' }, p.name), h('span', { class: 'meta' }, projectState(p)),
+        p.items ? h('progress', { max: '100', value: String(done), 'aria-label': 'نسبة المهام المنجزة' }) : null), icon('chev')));
   }
   function showProjects() {
     loadingView(3);
@@ -463,7 +437,7 @@
         searchBox(''),
         h('button', { class: 'btn block', type: 'button', onclick: newProject }, icon('plus'), 'مشروع جديد'),
         sectionTitle('كل المشاريع', d.projects.length),
-        d.projects.length ? h('ul', { class: 'list' }, d.projects.map(projectRow)) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد. أنشئ أول مشروع.'),
+        d.projects.length ? h('ul', { class: 'proj-grid' }, d.projects.map(projectRow)) : h('p', { class: 'empty' }, 'لا توجد مشاريع بعد. أنشئ أول مشروع.'),
       ]);
     }), live(failView));
   }
@@ -490,18 +464,17 @@
     }), live(failView));
   }
 
-  /** «أحدث الملفات», or the files of one category, the unclassified ones, or those available to Maha. */
+  /** «أحدث الملفات», or the files of one category, or the unclassified ones. */
   function filesByIndex(files) {
     var pickSel = h('select', { class: 'view-pick', 'aria-label': 'عرض الملفات' },
       h('option', { value: '' }, 'أحدث الملفات'),
-      h('option', { value: 'approved' }, 'المتاحة لست مها'),
       h('option', { value: 'none' }, 'غير المصنّفة'),
       CATS.map(function (c) { return h('option', { value: c.key }, c.label); }));
     var box = h('div', null, recentList(files, ''));
     pickSel.addEventListener('change', function () {
       var v = pickSel.value;
       add(clear(box), skeleton(3));
-      api('GET', 'files/recent' + (v === 'approved' ? '?approved=1' : v ? '?category=' + encodeURIComponent(v) : '')).then(function (d) {
+      api('GET', 'files/recent' + (v ? '?category=' + encodeURIComponent(v) : '')).then(function (d) {
         add(clear(box), recentList(d.files, v));
       }, function (e) { add(clear(box), h('p', { class: 'empty-inline' }, errText(e))); });
     });
@@ -512,7 +485,7 @@
     return h('ul', { class: 'list' }, files.map(function (f) {
       var meta = (f.category ? catLabel(f.category) + ' · ' : '') + f.project + ' · ' + size(f.size) + ' · ' + ago(f.created_at);
       return h('li', null, h('a', fileLink(f), icon(fileIcon(f.name), 'file-ic'),
-        h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), aiMark(f), h('span', { class: 'meta' }, meta), f.description ? h('span', { class: 'meta' }, f.description) : null)),
+        h('span', { class: 'txt' }, h('bdi', { class: 'name' }, f.name), h('span', { class: 'meta' }, meta), f.description ? h('span', { class: 'meta' }, f.description) : null)),
         h('a', { class: 'icon-btn', href: '#/f/' + f.folder_id, 'aria-label': 'فتح المجلد: ' + (f.path || [f.project]).join(' / ') }, icon('folder')));
     }));
   }
@@ -610,22 +583,26 @@
       h('a', { class: 'icon-btn back', href: parent, 'aria-label': 'رجوع' }, icon('back')),
       h('h1', null, f.name),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'خيارات المجلد', onclick: function () { folderMenu(f, path); } }, icon('more')));
-    var tabs = h('nav', { class: 'tabs', 'aria-label': 'أقسام المشروع' },
+    var tabs = h('nav', { class: 'tabs tabs-3', 'aria-label': 'أقسام المشروع' },
       h('a', { href: '#/f/' + f.id, 'aria-current': tab === 'files' ? 'page' : null }, 'الملفات'),
       h('a', { href: '#/f/' + f.id + '/tasks', 'aria-current': tab === 'tasks' ? 'page' : null }, 'المهام',
         h('span', { class: 'count' + (open ? '' : ' zero'), 'aria-label': open + ' غير مكتملة' }, String(open))),
-      h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'),
-      h('a', { href: '#/f/' + f.id + '/ai', 'aria-current': tab === 'ai' ? 'page' : null }, 'ست مها'));
+      h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'));
     clear(app);
     app.classList.toggle('chat-mode', tab === 'chat');
     document.body.classList.toggle('in-chat', tab === 'chat');
-    add(app, [crumbs, head, tabs, tab === 'tasks' ? drawChecklist(project, items) : tab === 'chat' ? drawChat(project) : tab === 'ai' ? drawProjectAi(project) : drawFiles(d)]);
+    add(app, [crumbs, head, tabs, tab === 'tasks' ? [projectAlerts(project), drawChecklist(project, items)] : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
     view.items = items;
     announce();
   }
 
+  function projectAlerts(project) {
+    var box = h('div');
+    api('GET', 'alerts?project=' + project.id).then(function (d) { if (d.alerts.length) add(box, [alertList(d.alerts, false)]); }, function () { /* the checklist is enough */ });
+    return box;
+  }
   function drawFiles(d) {
     var f = d.folder;
     if (sel.folderId !== f.id) selReset(f.id);
@@ -643,7 +620,7 @@
     });
     d.files.forEach(function (file) {
       var meta = (file.category ? catLabel(file.category) + ' · ' : '') + size(file.size) + ' · ' + date(file.created_at) + ' · ' + person(file.created_by);
-      var txt = h('span', { class: 'txt' }, h('bdi', { class: 'name' }, file.name), aiMark(file), h('span', { class: 'meta' }, meta));
+      var txt = h('span', { class: 'txt' }, h('bdi', { class: 'name' }, file.name), h('span', { class: 'meta' }, meta));
       var li;
       if (sel.on) {
         var cb = h('input', { type: 'checkbox', checked: sel.ids[file.id] ? true : null, 'aria-label': 'تحديد ' + file.name, onchange: function () {
@@ -714,11 +691,11 @@
     sheet({
       title: file.name,
       body: [h('p', { class: 'sheet-note' }, size(file.size) + ' · رُفع ' + date(file.created_at) + ' بواسطة ' + person(file.created_by)),
-        h('p', { class: 'sheet-note' }, (file.category ? 'التصنيف: ' + catLabel(file.category) : 'غير مصنّف') + (file.description ? ' · ' + file.description : '') + (file.ai_ok ? ' · متاح لست مها' : ''))],
+        h('p', { class: 'sheet-note' }, (file.category ? 'التصنيف: ' + catLabel(file.category) : 'غير مصنّف') + (file.description ? ' · ' + file.description : ''))],
       actions: [
         kind === 'pdf' ? { label: 'عرض', href: viewUrl(file), target: '_blank' } : kind ? { label: 'عرض', value: 'view' } : null,
         { label: 'تنزيل', cls: kind ? 'light' : '', href: API + 'files/' + file.id, download: true },
-        { label: 'بطاقة الملف (التصنيف، ست مها)', cls: 'light', value: 'card' },
+        { label: 'بطاقة الملف (التصنيف والوصف)', cls: 'light', value: 'card' },
         { label: 'إعادة تسمية', cls: 'light', value: 'rename' },
         { label: 'نقل إلى مجلد آخر', cls: 'light', value: 'move' },
         { label: 'نسخ إلى مجلد', cls: 'light', value: 'copy' },
@@ -745,10 +722,6 @@
   // ---------------------------------------------------------------- file card, selection, move, copy (V2 Phase 2)
   var CAT = {}, CATS = []; // document categories, from /me
   function catLabel(k) { return (k && CAT[k]) || ''; }
-  /** A small mark on files staff made available to Maha. */
-  function aiMark(file) {
-    return file.ai_ok ? h('span', { class: 'ai-mark', title: 'ملف معتمد — متاح لست مها' }, icon('spark'), h('span', { class: 'sr-only' }, 'متاح لست مها')) : null;
-  }
   function chunks(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
   /** Runs fn on each item one after the other; resolves to the results. */
   function seq(list, fn) {
@@ -881,7 +854,7 @@
           .then(function (r) { if (r.skipped) skipped++; else copied++; });
       }).catch(function (e) { partial(e, 'الملفات المنسوخة', copied); return 'stop'; }).then(function (stop) {
         if (stop === 'stop') return;
-        finished(copied ? (copied === 1 && !skipped ? 'نُسخ الملف' : countLine('الملفات المنسوخة', copied, skipped)) + '. النسخ غير متاحة لست مها حتى تعتمدها.' : 'لم يُنسخ أي ملف.');
+        finished(copied ? (copied === 1 && !skipped ? 'نُسخ الملف' : countLine('الملفات المنسوخة', copied, skipped)) : 'لم يُنسخ أي ملف.');
       });
     }).catch(oops);
   }
@@ -891,7 +864,7 @@
   }
 
   /** The index card fields for one file, several files, or a batch being uploaded (opts.upload):
-   *  category, short description, «ملف معتمد — متاح لست مها». read() gives only what was set. */
+   *  category and short description. read() gives only what was set. */
   function cardFields(files, opts) {
     var one = files && files.length === 1 ? files[0] : null;
     var many = !one && !opts.upload;
@@ -911,14 +884,9 @@
     var desc = h('textarea', { name: 'description', maxlength: '300', rows: '2', placeholder: many ? 'دون تغيير' : 'مثال: العرض النهائي بعد التفاوض' });
     if (one) desc.value = one.description || '';
     else if (opts.upload && opts.index) desc.value = opts.index.description || '';
-    var aiBox = null, aiSel = null;
-    if (many) aiSel = h('select', { name: 'ai' }, h('option', { value: '' }, 'دون تغيير'), h('option', { value: '1' }, 'ملف معتمد — متاح لست مها'), h('option', { value: '0' }, 'غير متاح لست مها'));
-    else aiBox = h('input', { type: 'checkbox', name: 'ai', checked: (one ? one.ai_ok : opts.index && opts.index.ai_ok) ? true : null });
     var body = [
       h('label', null, 'التصنيف', cat), hint,
       h('label', null, 'وصف قصير (اختياري)', desc),
-      many ? h('label', null, 'ست مها', aiSel) : h('label', { class: 'check-row' }, aiBox, h('span', null, 'ملف معتمد — متاح لست مها')),
-      h('p', { class: 'sheet-note' }, 'لا تقرأ ست مها محتوى الملفات: ترى من الملف المعتمد اسمه وتصنيفه ووصفه فقط. الملفات غير المعتمدة لا تصل إليها، ويمكنك تغيير ذلك في أي وقت؛ إلغاء الاعتماد يحذف تقاريرها المحفوظة التي قد تذكره. الاعتماد لا يضيف شيئًا إلى ذاكرة الشركة.'),
     ];
     function read() {
       var out = {};
@@ -926,8 +894,6 @@
       else if (cat.value && cat.value !== 'auto') out.category = cat.value;
       var t = desc.value.trim();
       if (!many || t) out.description = t;
-      if (aiBox) out.ai_ok = aiBox.checked;
-      else if (aiSel.value) out.ai_ok = aiSel.value === '1';
       return out;
     }
     return { body: body, read: read };
@@ -1614,7 +1580,7 @@
   function enqueue(files, folderId) {
     // the files chosen together form a batch, which may get one optional card while they upload
     var batch = { items: [], index: null };
-    batch.label = h('span', { class: 'up-card-txt' }, 'التصنيف: حسب اسم كل ملف · غير متاحة لست مها');
+    batch.label = h('span', { class: 'up-card-txt' }, 'التصنيف: حسب اسم كل ملف');
     batch.li = h('li', { class: 'up-card' }, batch.label,
       h('button', { class: 'link', type: 'button', onclick: function () { batchCard(batch); } }, 'تصنيف هذه الملفات'));
     upList.appendChild(batch.li);
@@ -1687,7 +1653,7 @@
       it.fileId = d && d.id;
       // the batch card was saved while this file was on its way: give it the card now
       if (it.batch.index && it.sentIndex !== it.batch.index && it.fileId) {
-        var ix = it.batch.index, b = { ids: [it.fileId], ai_ok: !!ix.ai_ok };
+        var ix = it.batch.index, b = { ids: [it.fileId] };
         if (ix.category !== undefined) b.category = ix.category;
         if (ix.description) b.description = ix.description;
         api('POST', 'files/index', b).catch(function (e) { toast(errText(e), true); });
@@ -1705,7 +1671,6 @@
     var q = '';
     if (ix.category !== undefined) q += '&category=' + encodeURIComponent(ix.category === null ? '' : ix.category);
     if (ix.description) q += '&description=' + encodeURIComponent(ix.description);
-    if (ix.ai_ok) q += '&ai_ok=1';
     return q;
   }
   /** One card for all files of a batch: files still waiting take it with their upload, files already
@@ -1719,10 +1684,10 @@
       if (!ix.description) delete ix.description;
       batch.index = ix;
       batch.label.textContent = 'التصنيف: ' + (ix.category === undefined ? 'حسب اسم كل ملف' : ix.category === null ? 'غير مصنّف' : catLabel(ix.category)) +
-        (ix.description ? ' · ' + ix.description : '') + (ix.ai_ok ? ' · متاحة لست مها' : ' · غير متاحة لست مها');
+        (ix.description ? ' · ' + ix.description : '');
       var ids = batch.items.filter(function (i) { return i.state === 'done' && i.fileId; }).map(function (i) { return i.fileId; });
       if (!ids.length) return;
-      var b = { ai_ok: !!ix.ai_ok };
+      var b = {};
       if (ix.category !== undefined) b.category = ix.category;
       if (ix.description) b.description = ix.description;
       return seq(chunks(ids, 25), function (part) { return api('POST', 'files/index', Object.assign({ ids: part }, b)); })
@@ -1819,43 +1784,10 @@
     if (m && m.open && !m.contains(e.target)) m.open = false;
   });
 
-  // ---------------------------------------------------------------- assistant (AI)
-  // Everything the assistant writes is shown as text (never HTML). Lines starting "## " become
-  // headings, "- " list items; lines starting "اقتراح:" are marked as the assistant's suggestions.
-  var AI_ALERT = {
-    quiet: function (a) { return 'لا نشاط منذ ' + a.days + ' يومًا'; },
-    open_long: function (a) { return 'مهام مفتوحة منذ ' + a.days + ' يومًا أو أكثر دون تحديث: ' + a.count; },
-    deadline_passed: function (a) { return 'مواعيد في الأجندة فات تاريخها (تأكّد من إنجازها): ' + a.count; },
-    waiting: function (a) { return 'عناصر بانتظار معلومة أو رد: ' + a.count; },
-    open: function (a) { return 'مهام غير مكتملة: ' + a.count; },
-    no_checklist: function () { return 'لا توجد قائمة مهام للمشروع'; },
-    no_files: function () { return 'لا توجد ملفات في المشروع'; },
-  };
-  var AI_EXAMPLES_ALL = ['أي المشاريع تحتاج متابعة؟', 'ما الذي أُنجز هذا الأسبوع؟', 'ما المهام المتبقية في كل مشروع؟'];
-  var AI_EXAMPLES_ONE = ['أين وصل المشروع؟', 'ما المتبقي؟', 'ما القرارات المسجلة؟'];
-
-  /** Maha's [سجل:uid] and [ملف:id] references: a link when the server sent it in refs, else nothing. */
-  function refParts(txt, refs) {
-    if (!refs || !/\[(سجل|ملف):/.test(txt)) return txt;
-    var recs = {}, files = {};
-    (refs.records || []).forEach(function (r) { recs[r.uid] = r; });
-    (refs.files || []).forEach(function (f) { files[String(f.id)] = f; });
-    var out = [], last = 0, re = /\[(سجل|ملف):([0-9A-Za-z]+)\]/g, m;
-    while ((m = re.exec(txt))) {
-      out.push(txt.slice(last, m.index)); last = re.lastIndex;
-      if (m[1] === 'سجل' && recs[m[2]]) {
-        var r = recs[m[2]];
-        out.push(h('a', { class: 'ai-ref', href: '#/memory/r/' + r.uid }, icon('book'), h('bdi', null, r.title), r.status === 'superseded' ? ' (سابق)' : null));
-      } else if (m[1] === 'ملف' && files[m[2]]) {
-        var f = files[m[2]];
-        var attrs = fileLink(f); attrs.class = 'ai-ref';
-        out.push(h('a', attrs, icon('file'), h('bdi', null, f.name)));
-      }
-    }
-    out.push(txt.slice(last));
-    return out;
-  }
-  function aiText(body, refs) {
+  // ---------------------------------------------------------------- the brain's text, and what needs attention
+  // Everything an assistant writes is shown as text (never HTML). Lines starting "## " become
+  // headings, "- " list items; lines starting "اقتراح:" are marked as suggestions.
+  function aiText(body) {
     var out = h('div', { class: 'ai-text' }), list = null;
     String(body || '').split('\n').forEach(function (raw) {
       var line = raw.replace(/\*\*/g, '').replace(/^\s+|\s+$/g, '');
@@ -1865,27 +1797,12 @@
       var lm = line.match(/^[-•*]\s+(.+)$/);
       var txt = lm ? lm[1] : line;
       var sugg = /^اقتراح\s*:/.test(txt);
-      var el = h(lm ? 'li' : 'p', { class: sugg ? 'sugg' : null }, refParts(txt, refs));
+      var el = h(lm ? 'li' : 'p', { class: sugg ? 'sugg' : null }, txt);
       if (lm) { if (!list) { list = h('ul'); add(out, list); } add(list, el); } else { list = null; add(out, el); }
     });
     return out;
   }
-  function aiWhen(r) {
-    var by = r.created_by === 'schedule' ? 'تلقائيًا' : 'بطلب ' + r.created_by;
-    return 'أُنشئ ' + date(r.created_at) + ' ' + time(r.created_at) + ' · ' + by;
-  }
   function time(iso) { try { return new Date(iso).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
-  function aiNote() { return h('p', { class: 'ai-note' }, 'تكتب ست مها (مساعدة ذكاء اصطناعي) من سجلات مساحة العمل فقط (ذاكرة الشركة المعتمدة، الأجندة، المهام، الرسائل المحفوظة، وبطاقات الملفات المعتمدة لها)، ولا تقرأ محتوى الملفات ولا تغيّر شيئًا. السطور التي تبدأ بـ«اقتراح» رأيٌ من ست مها وليست حقائق مسجّلة. راجع المعلومات المهمة قبل الاعتماد عليها.'); }
-  function aiStatusBanner(st) {
-    if (!st || st.ready) return null;
-    return h('p', { class: 'banner' }, ERR[st.reason] || errText({}));
-  }
-  function aiUsage(st) {
-    if (!st) return null;
-    var t = 'طلباتك اليوم: ' + st.used_today + ' من ' + st.daily_limit;
-    if (st.budget_usd != null) t += ' · إنفاق الشهر: ' + st.month_spent_usd.toFixed(2) + ' من ' + st.budget_usd + ' دولار';
-    return h('p', { class: 'ai-usage' }, t);
-  }
   /** A button that runs fn() once; shows the waiting text while it runs. */
   function busyBtn(label, cls, waitLabel, fn) {
     var b = h('button', { class: 'btn block ' + (cls || ''), type: 'button' }, label);
@@ -1896,159 +1813,24 @@
     });
     return b;
   }
+  /** What the records say needs attention (api/workspace-alerts.js): plain rules, no AI. */
+  var ALERT = {
+    deadline_passed: function (a) { return 'مواعيد فات تاريخها، تأكّد من إنجازها: ' + NUM.format(a.count); },
+    waiting: function (a) { return 'بانتظار معلومة أو رد: ' + NUM.format(a.count); },
+    open_long: function (a) { return 'مهام بلا تحديث منذ ' + NUM.format(a.days) + ' يومًا أو أكثر: ' + NUM.format(a.count); },
+    quiet: function (a) { return 'لا نشاط منذ ' + NUM.format(a.days) + ' يومًا'; },
+  };
   function alertList(alerts, withProject) {
-    var main = alerts.filter(function (a) { return a.level >= 2; }), rest = alerts.filter(function (a) { return a.level < 2; });
-    function row(a) {
+    return h('ul', { class: 'list alerts' }, alerts.filter(function (a) { return ALERT[a.type]; }).map(function (a) {
       var items = (a.items || []).slice(0, 3);
-      var inner = [h('span', { class: 'txt' },
+      var inner = h('span', { class: 'txt' },
         withProject ? h('span', { class: 'name' }, a.project) : null,
-        h('span', { class: withProject ? 'meta' : 'name' }, AI_ALERT[a.type] ? AI_ALERT[a.type](a) : a.type),
-        items.length ? h('span', { class: 'meta items' }, items.map(function (t) { return h('bdi', null, '«' + t + '»'); })) : null)];
-      return h('li', { class: 'alert lv' + a.level }, withProject ? h('a', { class: 'main', href: '#/f/' + a.project_id + '/ai' }, inner, icon('chev')) : h('div', { class: 'main' }, inner));
-    }
-    var out = [];
-    if (main.length) out.push(h('ul', { class: 'list alerts' }, main.map(row)));
-    else out.push(h('p', { class: 'ai-empty' }, 'لا توجد تنبيهات تحتاج متابعة الآن.'));
-    if (rest.length) out.push(h('details', { class: 'done-list' }, h('summary', null, 'تنبيهات أخرى (' + rest.length + ')'), h('ul', { class: 'list alerts' }, rest.map(row))));
-    return out;
-  }
-  function askBox(projects, fixedProjectId) {
-    var sel = fixedProjectId ? null : h('select', { name: 'p', 'aria-label': 'المشروع' }, h('option', { value: '' }, 'كل المشاريع'),
-      projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
-    var q = h('textarea', { name: 'q', maxlength: '600', rows: '3', placeholder: 'مثال: ' + (fixedProjectId ? AI_EXAMPLES_ONE[0] : AI_EXAMPLES_ALL[0]), 'aria-label': 'سؤالك' });
-    var answer = h('div', { class: 'ai-answer', 'aria-live': 'polite' });
-    var btn = h('button', { class: 'btn block', type: 'submit' }, 'اسأل ست مها');
-    var chips = h('div', { class: 'chips' }, (fixedProjectId ? AI_EXAMPLES_ONE : AI_EXAMPLES_ALL).map(function (t) {
-      return h('button', { class: 'chip', type: 'button', onclick: function () { q.value = t; q.focus(); } }, t);
+        h('span', { class: withProject ? 'meta' : 'name' }, ALERT[a.type](a)),
+        items.length ? h('span', { class: 'meta items' }, items.map(function (t) { return h('bdi', null, '«' + t + '»'); })) : null);
+      return h('li', { class: 'alert ' + a.type }, withProject
+        ? h('a', { class: 'main', href: '#/f/' + a.project_id + '/tasks' }, icon('alert', 'alert-ic'), inner, icon('chev'))
+        : h('div', { class: 'main' }, icon('alert', 'alert-ic'), inner));
     }));
-    var form = h('form', { class: 'ai-ask', onsubmit: function (e) {
-      e.preventDefault();
-      var text = q.value.trim();
-      if (!text) return toast(ERR.question, true);
-      if (btn.disabled) return;
-      btn.disabled = true; btn.textContent = 'يبحث في السجلات…';
-      clear(answer);
-      var pid = fixedProjectId || (sel && sel.value ? +sel.value : null);
-      api('POST', 'ai/ask', { question: text, project_id: pid }).then(function (d) {
-        add(clear(answer), h('div', { class: 'card ai-card' }, h('p', { class: 'ai-label' }, 'إجابة ست مها (لا تُحفظ)'), aiText(d.answer, d.refs),
-          d.refs && (d.refs.records.length || d.refs.files.length) ? h('p', { class: 'ai-meta' }, 'الروابط تفتح السجل أو الملف الأصلي. لم تقرأ ست مها محتوى الملفات، بل بطاقاتها فقط.') : null));
-      }, function (e) { add(clear(answer), h('p', { class: 'err-msg' }, errText(e))); })
-        .then(function () { btn.disabled = false; btn.textContent = 'اسأل ست مها'; });
-    } }, sel ? h('label', { class: 'field' }, 'عن', sel) : null, h('label', { class: 'field' }, 'سؤالك', q), chips, btn);
-    return h('div', null, form, answer);
-  }
-
-  /** Maha's pending suggestions from saved messages: accept (a pre-filled form you still save) or dismiss. */
-  function suggestionList(list, projects, withProject, reload) {
-    if (!list || !list.length) return null;
-    function row(s) {
-      var p = s.proposal, isEvent = s.kind === 'event';
-      var when = isEvent ? date(p.date + 'T09:00:00Z') + (p.time ? ' · الساعة ' + p.time.replace(/\d/g, function (n) { return '٠١٢٣٤٥٦٧٨٩'[n]; }) : ' · طوال اليوم') : null;
-      return h('li', { class: 'sugg-row' },
-        h('div', { class: 'txt' },
-          h('span', { class: 'name' }, h('span', { class: 'pill' }, isEvent ? 'موعد مقترح' : 'معرفة مقترحة'), ' ', h('bdi', null, p.title)),
-          h('span', { class: 'meta' }, [withProject ? h('bdi', null, s.project) : null, when, 'من رسالة ' + s.from + ' (★)'].filter(Boolean).reduce(function (a, x, i) { return a.concat(i ? [' · ', x] : [x]); }, [])),
-          s.quote ? h('span', { class: 'meta items' }, h('bdi', null, '«' + s.quote + '»')) : null),
-        h('div', { class: 'sugg-actions' },
-          h('button', { class: 'btn small', type: 'button', onclick: function () {
-            // when the form closes, show the list again (a saved suggestion leaves it), unless the page changed
-            var here = location.hash;
-            dlg.addEventListener('close', function () { setTimeout(function () { if (location.hash === here && !dlg.open) reload(); }, 400); }, { once: true });
-            if (isEvent) eventForm(null, null, projects, { title: p.title, category: p.category, project_id: p.project_id ? String(p.project_id) : '', all_day: !p.time, date: p.date, until: '', start: p.time || '10:00', end: '', endDays: 0, local: false, remind: p.time ? '30' : '', location: '', description: '', suggestion_id: s.id });
-            else memForm(null, { projects: projects, preset: { scope: 'project', project_id: p.project_id, title: p.title, type: p.type, body: p.body, certainty: 'uncertain', source_ref: 'ai:' + s.id } });
-          } }, isEvent ? 'مراجعة وإضافة' : 'مراجعة وحفظ'),
-          h('button', { class: 'btn small light', type: 'button', onclick: function () {
-            api('POST', 'ai/suggestions/' + s.id + '/dismiss', {}).then(function () { toast('تم تجاهل الاقتراح.'); reload(); }, function (e) { toast(errText(e), true); });
-          } }, 'تجاهل')));
-    }
-    return [h('p', { class: 'section-title' }, h('span', null, 'اقتراحات ست مها'), h('span', null, String(list.length))),
-      h('p', { class: 'sheet-note' }, 'اقترحتها ست مها من الرسائل المحفوظة. لا يُضاف شيء إلا إذا راجعته وحفظته بنفسك.'),
-      h('ul', { class: 'list suggestions' }, list.map(row))];
-  }
-
-  function showAi() {
-    render(h('p', { class: 'loading' }, 'جارٍ التحميل…'));
-    api('GET', 'ai').then(live(drawAi), live(failView));
-  }
-  function drawAi(d) {
-    var st = d.status;
-    var daily = d.daily, isToday = daily && daily.day === d.today;
-    var dailyCard = h('section', { class: 'card ai-card', 'aria-labelledby': 'dailyH' },
-      h('div', { class: 'card-head' }, h('h2', { id: 'dailyH' }, 'تقرير اليوم'), daily ? h('span', { class: 'ai-date' }, date(daily.day + 'T09:00:00Z')) : null),
-      daily ? [isToday ? null : h('p', { class: 'sheet-note' }, 'هذا آخر تقرير متاح. لم يُنشأ تقرير لهذا اليوم بعد' + (st.ready ? '.' : '، وست مها غير متاحة الآن.')),
-        aiText(daily.body), h('p', { class: 'ai-meta' }, aiWhen(daily))]
-        : h('p', { class: 'ai-empty' }, 'لا يوجد تقرير بعد. يُنشأ التقرير تلقائيًا كل يوم الساعة ' + st.daily_hour + ' صباحًا بتوقيت بغداد.'),
-      !isToday && st.ready ? busyBtn('إنشاء تقرير اليوم الآن', '', 'جارٍ إنشاء التقرير… (حتى دقيقة)', function () {
-        return api('POST', 'ai/daily', {}).then(function (r) {
-          if (r.unchanged) toast('لم تتغير السجلات منذ آخر تقرير، فهو ما زال صالحًا.');
-          showAi();
-        });
-      }) : null);
-    var projectSel = h('select', { 'aria-label': 'اختر مشروعًا' }, h('option', { value: '' }, 'اختر مشروعًا…'),
-      d.projects.map(function (p) { return h('option', { value: String(p.id) }, p.name); }));
-    render([
-      h('section', { class: 'maha-hero' }, mahaHead(true), h('p', null, 'تتابع ست مها المشاريع والمهام والأجندة والرسائل المحفوظة، وتجيب من ذاكرة الشركة المعتمدة، وتكتب تقرير اليوم وتنبّه إلى ما يحتاج متابعة. لا تغيّر أي سجل.')),
-      aiStatusBanner(st),
-      dailyCard,
-      h('p', { class: 'section-title' }, h('span', null, 'تنبيهات'), h('span', null, String(d.alerts.filter(function (a) { return a.level >= 2; }).length))),
-      alertList(d.alerts, true),
-      suggestionList(d.suggestions, d.projects, true, showAi),
-      h('p', { class: 'section-title' }, h('span', null, 'تقرير مشروع')),
-      h('div', { class: 'card pick' }, projectSel, h('button', { class: 'btn', type: 'button', onclick: function () {
-        if (!projectSel.value) return toast('اختر مشروعًا أولًا.', true);
-        go('#/f/' + projectSel.value + '/ai');
-      } }, 'فتح')),
-      h('p', { class: 'section-title' }, h('span', null, 'اسأل ست مها')),
-      st.ready ? askBox(d.projects, null) : h('p', { class: 'ai-empty' }, ERR[st.reason] || ''),
-      aiNote(), aiUsage(st),
-    ]);
-  }
-
-  /** The project's assistant tab: alerts, report, chat summary, kept summaries, questions. */
-  function drawProjectAi(project) {
-    var box = h('div', { class: 'ai-project' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
-    function load() {
-      api('GET', 'ai/projects/' + project.id).then(function (d) {
-        if (!box.isConnected) return; // the person has moved on
-        var st = d.status;
-        var report = h('section', { class: 'card ai-card' },
-          h('div', { class: 'card-head' }, h('h2', null, 'تقرير المشروع')),
-          d.report ? [aiText(d.report.body), h('p', { class: 'ai-meta' }, aiWhen(d.report))] : h('p', { class: 'ai-empty' }, 'لا يوجد تقرير بعد.'),
-          st.ready ? busyBtn(d.report ? 'تحديث التقرير' : 'إنشاء تقرير', d.report ? 'light' : '', 'جارٍ إنشاء التقرير… (حتى دقيقة)', function () {
-            return api('POST', 'ai/projects/' + project.id + '/report', {}).then(function (r) { if (r.unchanged) toast('لم تتغير سجلات المشروع منذ آخر تقرير.'); load(); });
-          }) : null);
-        var s = d.chat_summary;
-        var summary = h('section', { class: 'card ai-card' },
-          h('div', { class: 'card-head' }, h('h2', null, 'ملخص المحادثة')),
-          h('p', { class: 'sheet-note' }, 'يُحذف الملخص تلقائيًا مع رسائل المحادثة العادية (خلال 7 أيام) إلا إذا اخترت الاحتفاظ به.'),
-          s ? [aiText(s.body), h('p', { class: 'ai-meta' }, aiWhen(s) + (s.expires_at ? ' · يُحذف ' + date(s.expires_at) : ''))] : null,
-          st.ready ? busyBtn(s ? 'تلخيص من جديد' : 'تلخيص المحادثة', s ? 'light' : '', 'جارٍ التلخيص…', function () {
-            return api('POST', 'ai/projects/' + project.id + '/chat-summary', {}).then(function (r) { if (r.unchanged) toast('لا رسائل جديدة منذ آخر ملخص.'); load(); });
-          }) : null,
-          s ? h('button', { class: 'btn block light', type: 'button', onclick: function () {
-            if (!confirm('الاحتفاظ بهذا الملخص؟ سيبقى محفوظًا مثل الرسائل المهمة حتى يحذفه أحد.')) return;
-            api('POST', 'ai/reports/' + s.id + '/keep', {}).then(function () { toast('حُفظ الملخص'); load(); }, function (e) { toast(errText(e), true); });
-          } }, icon('star'), 'الاحتفاظ بالملخص') : null);
-        var kept = d.kept.length ? h('details', { class: 'done-list' }, h('summary', null, 'ملخصات محفوظة (' + d.kept.length + ')'),
-          h('div', { class: 'kept' }, d.kept.map(function (k) {
-            return h('section', { class: 'card ai-card kept-card' }, aiText(k.body),
-              h('p', { class: 'ai-meta' }, aiWhen(k) + ' · احتفظ به ' + k.kept_by),
-              h('button', { class: 'link', type: 'button', onclick: function () {
-                if (!confirm('حذف هذا الملخص المحفوظ؟')) return;
-                api('DELETE', 'ai/reports/' + k.id).then(function () { toast('حُذف الملخص'); load(); }, function (e) { toast(errText(e), true); });
-              } }, 'حذف الملخص'));
-          }))) : null;
-        add(clear(box), [aiStatusBanner(st),
-          h('p', { class: 'section-title' }, h('span', null, 'تنبيهات المشروع')), alertList(d.alerts, false),
-          suggestionList(d.suggestions, [{ id: project.id, name: project.name }], false, load),
-          report, summary, kept,
-          h('p', { class: 'section-title' }, h('span', null, 'اسأل عن هذا المشروع')),
-          st.ready ? askBox([], project.id) : null,
-          aiNote(), aiUsage(st)]);
-      }, function (e) { add(clear(box), h('p', { class: 'banner' }, errText(e))); });
-    }
-    load();
-    return box;
   }
 
   // ---------------------------------------------------------------- agenda (V2 Phase 3, brief D3)
@@ -2205,8 +1987,7 @@
       h('a', { class: 'icon-btn', href: '#/agenda/' + mode + '/' + next, 'aria-label': mode === 'month' ? 'الشهر التالي' : mode === 'week' ? 'الأسبوع التالي' : 'اليوم التالي' }, icon('chev')),
       h('a', { class: 'btn light small', href: '#/agenda/' + mode + '/' + todayBgd() }, 'اليوم'));
     render([
-      h('div', { class: 'page-head with-action' },
-        h('div', null, h('h1', null, 'أجندة الشركة'), h('p', { class: 'page-sub' }, 'الأوقات بتوقيت بغداد' + (LOCAL_DIFFERS ? '، ويظهر وقتك المحلي أيضًا' : ''))),
+      pageHead('أجندة الشركة', 'الأوقات بتوقيت بغداد' + (LOCAL_DIFFERS ? '، ويظهر وقتك المحلي أيضًا' : ''),
         h('button', { class: 'btn', type: 'button', onclick: function () { eventForm(null, mode === 'upcoming' ? todayBgd() : d, projects); } }, icon('plus'), 'موعد جديد')),
       h('nav', { class: 'tabs', 'aria-label': 'طريقة العرض' }, tab('upcoming', 'القادمة'), tab('day', 'اليوم'), tab('week', 'الأسبوع'), tab('month', 'الشهر')),
       h('div', { class: 'ag-filters' }, catSel, projSel),
@@ -2346,8 +2127,7 @@
     sync();
     function read() {
       return { title: title.value.trim(), category: cat.value, project_id: proj.value, all_day: allDay.checked, date: dateIn.value, until: untilIn.value,
-        start: startIn.value, end: endIn.value, endDays: v.endDays || 0, local: !!(localIn && localIn.checked), remind: remind.value, location: loc.value.trim(), description: desc.value.trim(),
-        suggestion_id: v.suggestion_id };
+        start: startIn.value, end: endIn.value, endDays: v.endDays || 0, local: !!(localIn && localIn.checked), remind: remind.value, location: loc.value.trim(), description: desc.value.trim() };
     }
     sheet({ title: e ? 'تعديل الموعد' : 'موعد جديد', body: [
       h('label', null, 'العنوان', title),
@@ -2390,7 +2170,6 @@
     if (!x.date) return { error: 'اختر التاريخ.' };
     var b = { title: x.title, category: x.category, project_id: x.project_id ? +x.project_id : null, all_day: x.all_day,
       remind_minutes: x.remind === '' ? null : +x.remind, location: x.location || null, description: x.description || null };
-    if (x.suggestion_id) b.suggestion_id = x.suggestion_id; // saved from one of Maha's suggestions
     if (x.all_day) {
       if (x.until && x.until < x.date) return { error: 'تاريخ النهاية قبل تاريخ البداية.' };
       b.start_date = x.date; b.end_date = addD(x.until || x.date, 1);
@@ -2523,7 +2302,7 @@
   // #/memory (approved records), #/memory/queue (approvals and my drafts), #/memory/r/<uid> (one record).
   // Every member reads and proposes; approvers (MEMORY_APPROVER_EMAILS on the server) approve, reject,
   // retire and save straight as approved. Approved records go to the private GitHub repository unless
-  // kept in the workspace only. Nothing here is AI: Maha only reads approved records (Phase 5).
+  // kept in the workspace only. Nothing here is AI.
   var MEM = { scope: '', type: '', q: '' };
   var CERT_HINT = 'درجة اليقين تصف المحتوى نفسه: هل هو حقيقة مؤكدة أم قرار أم اقتراح…';
   var GITHUB_WARN = 'يُنسخ السجل المعتمد إلى مستودع GitHub الخاص بالشركة. يحتفظ GitHub بكل نسخة سابقة من الملف حتى بعد حذفه، فلا تكتب فيه معلومات شخصية أو ما قد يلزم حذفه لاحقًا: اختر لهذه «في مساحة العمل فقط».';
@@ -2574,8 +2353,7 @@
         h('option', { value: '' }, 'كل الأنواع'), types.map(function (t) { return h('option', { value: t.key, selected: MEM.type === t.key ? true : null }, t.label); }));
       var q = h('input', { type: 'search', name: 'q', value: MEM.q, placeholder: 'ابحث في العناوين والنصوص والوسوم', 'aria-label': 'بحث في الذاكرة', enterkeyhint: 'search', autocomplete: 'off' });
       render([
-        h('div', { class: 'page-head with-action' }, h('div', null, h('h1', null, 'ذاكرة الشركة'),
-          h('p', { class: 'page-sub' }, 'المعرفة المعتمدة للشركة ومشاريعها: يكتبها الموظفون ويعتمدها المعتمدون، ولا يعتمد الذكاء الاصطناعي شيئًا.')),
+        pageHead('ذاكرة الشركة', 'المعرفة المعتمدة للشركة ومشاريعها: يكتبها الموظفون ويعتمدها المعتمدون، ولا يعتمد الذكاء الاصطناعي شيئًا.',
           h('button', { class: 'btn', type: 'button', onclick: function () { memForm(null, { projects: projects }); } }, icon('plus'), 'إضافة معرفة')),
         memTabs(which === 'retired' ? 'retired' : 'list', queue.pending.length),
         h('form', { class: 'search', role: 'search', onsubmit: function (e) { e.preventDefault(); MEM.q = q.value.trim(); showMemory(which); } }, icon('search'), q),
@@ -2644,7 +2422,7 @@
     var srcText = src.kind === 'chat' ? (src.kept ? h('a', { href: '#/f/' + src.project_id + '/chat' }, 'من رسالة محفوظة في محادثة المشروع') : 'من رسالة في محادثة — المصدر لم يعد محفوظًا')
       : src.kind === 'file' ? (src.kept ? 'من الملف: ' + src.name : 'من ملف — المصدر لم يعد محفوظًا')
       : src.kind === 'event' ? (src.kept ? 'من موعد في الأجندة: ' + src.title : 'من موعد — المصدر لم يعد محفوظًا')
-      : src.kind === 'ai' ? 'اقتراح من ست مها (مساعد ذكي)، راجعه شخص' : 'كتابة مباشرة';
+      : src.kind === 'ai' ? 'اقتراح من المساعد الذكي السابق، راجعه شخص' : 'كتابة مباشرة';
     var banner = r.status === 'superseded' ? h('p', { class: 'banner' }, 'هذا السجل مستبدَل ويبقى للتاريخ فقط. ', h('a', { href: '#/memory/r/' + r.superseded_by }, 'افتح السجل الجديد'))
       : r.status === 'obsolete' ? h('p', { class: 'banner' }, 'هذا السجل ملغى ولم يعد ساريًا. يبقى للتاريخ فقط.')
       : !cur ? h('p', { class: 'banner' }, 'هذا السجل لم يُعتمد بعد، فلا يُعتمد عليه في الإجابات.') : null;
@@ -2774,9 +2552,6 @@
         tags: opts.from.tags || '', certainty: opts.from.certainty, storage: rec.storage, direct: approver }
       : { scope: p.scope || (MEM.scope && MEM.scope !== 'company' ? 'project' : 'company'), project_id: p.project_id ? String(p.project_id) : (MEM.scope && MEM.scope !== 'company' ? MEM.scope : ''),
         type: p.type || '', title: p.title || '', body: p.body || '', tags: '', certainty: p.certainty || 'confirmed', storage: 'github', direct: approver });
-    // a draft from one of Maha's suggestions (brief D4): stays «غير مؤكد», and an approver approves it in a separate step
-    var fromAi = !rec && /^ai:/.test(p.source_ref || '');
-    if (fromAi) { v.certainty = 'uncertain'; v.direct = false; }
     var scope = h('select', { name: 'scope', disabled: rec ? true : null }, h('option', { value: 'company', selected: v.scope === 'company' ? true : null }, 'معرفة عامة للشركة'),
       h('option', { value: 'project', selected: v.scope === 'project' ? true : null }, 'خاصة بمشروع'));
     var proj = h('select', { name: 'project', disabled: rec ? true : null }, (opts.projects || []).map(function (x) { return h('option', { value: String(x.id), selected: v.project_id === String(x.id) ? true : null }, x.name); }));
@@ -2786,10 +2561,10 @@
     var body = h('textarea', { name: 'body', maxlength: '8000', rows: '7', required: true });
     body.value = v.body;
     var tags = h('input', { type: 'text', name: 'tags', maxlength: '200', autocomplete: 'off', value: v.tags, placeholder: 'مثال: تبريد، صيانة' });
-    var cert = h('select', { name: 'certainty', disabled: fromAi ? true : null }, meta.certainty.map(function (c) { return h('option', { value: c.key, selected: v.certainty === c.key ? true : null }, c.label); }));
+    var cert = h('select', { name: 'certainty' }, meta.certainty.map(function (c) { return h('option', { value: c.key, selected: v.certainty === c.key ? true : null }, c.label); }));
     var gh = h('input', { type: 'radio', name: 'storage', value: 'github', checked: v.storage !== 'workspace' ? true : null, disabled: rec ? true : null });
     var ws = h('input', { type: 'radio', name: 'storage', value: 'workspace', checked: v.storage === 'workspace' ? true : null, disabled: rec ? true : null });
-    var direct = approver && !fromAi ? h('input', { type: 'checkbox', name: 'direct', checked: v.direct ? true : null }) : null;
+    var direct = approver ? h('input', { type: 'checkbox', name: 'direct', checked: v.direct ? true : null }) : null;
     function fill() {
       var list = scope.value === 'project' ? meta.project_types : meta.company_types;
       var keep = type.value || v.type;
@@ -2897,7 +2672,7 @@
   // ---------------------------------------------------------------- the company brain (hq-brain.js)
   var HQ = window.ABHQ({ h: h, add: add, clear: clear, icon: icon, api: api, API: API, ERR: ERR, errText: errText, toast: toast, sheet: sheet, dlg: dlg,
     render: render, live: live, go: go, pageHead: pageHead, sectionTitle: sectionTitle, skeleton: skeleton, busyBtn: busyBtn, aiText: aiText, NUM: NUM,
-    ago: ago, date: date, clock: clock, fileIcon: fileIcon, size: size, newCid: newCid, nearBottom: nearBottom, toBottom: toBottom,
+    setUnread: function () { setUnread(unreadNow); }, ago: ago, date: date, clock: clock, fileIcon: fileIcon, size: size, newCid: newCid, nearBottom: nearBottom, toBottom: toBottom,
     voiceType: voiceType, recordBar: recordBar, startRecording: startRecording,
     chatMode: function (on) { app.classList.toggle('chat-mode', on); document.body.classList.toggle('in-chat', on); } });
 

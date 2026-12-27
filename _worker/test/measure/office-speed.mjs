@@ -61,7 +61,7 @@ try {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const office = await memory();
     for (let i = 0; i < 10; i++) {
-      await page.locator('.hq-view button').nth(0).click(); await page.locator('.hq-team').first().waitFor();
+      await page.locator('.hq-view button').nth(0).click(); await page.locator('.hq-dept').first().waitFor();
       await page.locator('.hq-view button').nth(1).click(); await page.locator('.hq-room').first().waitFor();
     }
     console.log(JSON.stringify({ slowed, open_ms: open, turn_ms: whole, enter_room_ms: enter, turn_room_ms: room, heap_mb: { list, office, after_10_switches: await memory() } }));

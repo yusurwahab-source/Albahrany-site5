@@ -1,5 +1,5 @@
 // Browser test (Playwright + Chromium) of Workspace V2 Phase 2 on a phone and a desktop: selecting
-// files, the destination picker, name clashes, copying, the file card («متاح لست مها»), the
+// files, the destination picker, name clashes, copying, the file card, the
 // classification of a batch being uploaded, and the Files list by category.
 // Screenshots go to .webdev-studio/v2/e2e/ (git-ignored).
 import { test, before, after } from 'node:test';
@@ -78,7 +78,7 @@ test('phone: long press selects, the bar moves two files, a clash is asked and k
   assert.deepEqual(page.errors, []);
 });
 
-test('the file card: suggested category, description, approval for Maha', async () => {
+test('the file card: suggested category and description', async () => {
   const page = await open({ width: 390, height: 844 });
   await go(page, '/f/' + inbox);
   await row(page, 'IMG_2041.jpg').locator('button[aria-label^="خيارات الملف"]').click();
@@ -86,18 +86,16 @@ test('the file card: suggested category, description, approval for Maha', async 
   assert.equal(await page.locator('#dlgBody select[name=category]').inputValue(), 'image');
   await page.locator('#dlgBody select[name=category]').selectOption('report');
   await page.locator('#dlgBody textarea[name=description]').fill('صور فحص الطابق الثالث');
-  await page.locator('#dlgBody input[name=ai]').check();
   await page.screenshot({ path: SHOTS + 'card-390.png' });
   await page.locator('#dlgActions button', { hasText: 'حفظ' }).click();
   await page.locator('.toast', { hasText: 'بطاقة الملف' }).waitFor();
   const f = (await call('folders/' + inbox)).files.find((x) => x.name === 'IMG_2041.jpg');
-  assert.deepEqual([f.category, f.description, f.ai_ok], ['report', 'صور فحص الطابق الثالث', 1]);
+  assert.deepEqual([f.category, f.description], ['report', 'صور فحص الطابق الثالث']);
   await page.waitForLoadState('networkidle');
-  assert.equal(await row(page, 'IMG_2041.jpg').locator('.ai-mark').count(), 1);
   assert.deepEqual(page.errors, []);
 });
 
-test('desktop: copy a file to another project; the copy is not for Maha', async () => {
+test('desktop: copy a file to another project, with its card', async () => {
   const other = (await call('folders', 'POST', { name: 'مشروع مستشفى الكرخ', parent_id: null })).id;
   const page = await open({ width: 1280, height: 800 });
   await go(page, '/f/' + inbox);
@@ -109,7 +107,7 @@ test('desktop: copy a file to another project; the copy is not for Maha', async 
   await page.locator('#dlgActions button', { hasText: 'نسخ هنا' }).click();
   await page.locator('.toast', { hasText: 'نُسخ' }).waitFor();
   const copy = (await call('folders/' + other)).files[0];
-  assert.deepEqual([copy.name, copy.category, copy.ai_ok], ['IMG_2041.jpg', 'report', 0]);
+  assert.deepEqual([copy.name, copy.category], ['IMG_2041.jpg', 'report']);
   await page.screenshot({ path: SHOTS + 'folder-1280.png' });
   assert.deepEqual(page.errors, []);
 });
@@ -124,20 +122,19 @@ test('upload: one card for the batch while it uploads', async () => {
   ]);
   await page.locator('.up-card button', { hasText: 'تصنيف هذه الملفات' }).click();
   await page.locator('#dlgBody select[name=category]').selectOption('contract');
-  await page.locator('#dlgBody input[name=ai]').check();
   await page.locator('#dlgActions button', { hasText: 'حفظ' }).click();
   await page.waitForFunction(() => document.querySelectorAll('#upList li.ok').length === 2);
   await page.waitForTimeout(800);
   const files = (await call('folders/' + approved)).files.filter((f) => /عقد التوريد|ملحق/.test(f.name));
   assert.equal(files.length, 2);
-  for (const f of files) assert.deepEqual([f.category, f.ai_ok], ['contract', 1], f.name);
+  for (const f of files) assert.equal(f.category, 'contract', f.name);
   assert.deepEqual(page.errors, []);
 });
 
-test('Files section lists by category and the files available to Maha', async () => {
+test('Files section lists by category', async () => {
   const page = await open({ width: 390, height: 844 });
   await go(page, '/files');
-  await page.locator('.view-pick').selectOption('approved');
+  await page.locator('.view-pick').selectOption('contract');
   await page.locator('.by-index .list li', { hasText: 'عقد التوريد.pdf' }).waitFor();
   assert.equal(await page.locator('.by-index .list li', { hasText: 'جدول الكميات.xlsx' }).count(), 0);
   await page.locator('.view-pick').selectOption('boq');

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { makeDb, seedUsers } from '../helpers.mjs';
 import { listSkills, loadSkills } from '../../src/lib/skills/index.js';
-import { skillsLibrary } from '../../src/lib/skills/about.js';
+import { skillsLibrary, lastCheck } from '../../src/lib/skills/about.js';
 import { PACKAGES } from '../../src/lib/skills/packages.js';
 import { SKILLS, pack, files } from '../../skills/build.mjs';
 import { startJob } from '../../src/lib/exec/index.js';
@@ -156,5 +156,8 @@ test('the library page has a full Arabic entry for every skill, and counts real 
   const list = await skillsLibrary({ HQ_DB: db }, u.staff);
   assert.deepEqual(list.map((x) => x.name).sort(), Object.keys(SKILLS).sort());
   for (const x of list) for (const k of ['title', 'does', 'tested', 'notTested']) assert.match(x[k], /[\u0600-\u06ff]/, x.name + ' ' + k);
+  for (const x of list) { assert.match(x.lastCheck.at, /^\d{4}-\d\d-\d\d$/); assert.ok(x.lastCheck.checks.length); assert.equal(x.lastCheck.sha256, undefined); }
+  assert.equal(lastCheck('docx', { docx: { sha256: 'of an older package', at: '2026-01-01', checks: ['x'] } }), null);      // a check of an older package says nothing about this one
+  assert.equal(lastCheck('docx', {}), null);
   assert.deepEqual(list.filter((x) => x.realRuns).map((x) => [x.name, x.realRuns]), [['docx', 1]]);
 });

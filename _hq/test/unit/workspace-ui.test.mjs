@@ -112,6 +112,7 @@ test('team: every employee has its Arabic texts; states come from real events an
   assert.deepEqual(t.roles.filter((r) => !r.title || !r.mission).map((r) => r.name), []);
   assert.ok(t.by.quotation_specialist.approval);
   assert.equal(t.by.project_manager.approval, null);
+  assert.ok(t.roles.every((r) => r.can.length && r.cannot.length && r.ask && r.waiting.every((w) => w.code && w.text)), 'each says what it can, cannot and lacks');
   assert.ok(t.roles.every((r) => r.enabled && !r.working && r.last_at === null && r.done_30d === 0), 'nothing is claimed before it happened');
 
   await startRole(db, 'project_manager');
@@ -145,4 +146,48 @@ test('team: only the owner switches an employee off and on; the orchestrator sta
   assert.equal((await get(users.owner, 'GET', '/api/workspace/roles')).roles.find((r) => r.name === 'marketing_agent').enabled, false);
   await set(users.owner, 'marketing_agent', true);
   assert.deepEqual((await get(users.owner, 'GET', '/api/workspace/roles/marketing_agent')).history.map((e) => e.type), ['enabled', 'refused', 'disabled']);
+});
+
+test('system: the month\'s cost by purpose, from the records; people only for the owner', async () => {
+  const { db, users, get } = await setup();
+  const at = new Date().toISOString(), system = (u) => get(u, 'GET', '/api/workspace/system');
+  assert.deepEqual((await system(users.owner)).costs.purposes, [], 'nothing is claimed before it happened');
+  for (const [c, m, channel] of [['cnv_w', 'msg_w', 'workspace'], ['cnv_t', 'msg_t', 'telegram_private']]) {
+    await db.prepare('INSERT INTO conversations (id, channel, external_id, user_id, created_at) VALUES (?,?,?,?,?)').bind(c, channel, c, users.owner.id, at).run();
+    await db.prepare("INSERT INTO messages (id, conversation_id, direction, text, created_at) VALUES (?,?,'in','سؤال',?)").bind(m, c, at).run();
+  }
+  const cost = (id, when, kind, usd, ref, user) => db.prepare("INSERT INTO costs (id, at, kind, provider, model, usd, user_id, task_ref) VALUES (?,?,?,'anthropic','claude-haiku-5-5',?,?,?)").bind(id, when, kind, usd, user, ref).run();
+  await cost('c1', at, 'model', 0.5, 'msg_w', users.owner.id);
+  await cost('c2', at, 'model', 0.25, 'msg_t', users.staff.id);
+  await cost('c3', at, 'sandbox', 1, 'msg_w', users.owner.id);
+  await cost('c4', at, 'model', 0.125, null, users.owner.id);
+  await cost('c5', '2020-01-01T00:00:00Z', 'model', 9, 'msg_w', users.owner.id);
+  const mine = (await system(users.owner)).costs, theirs = (await system(users.staff)).costs;
+  assert.deepEqual(mine.purposes.map((p) => [p.key, p.usd]), [['sandbox', 1], ['workspace', 0.5], ['telegram', 0.25], ['other', 0.125]]);
+  assert.equal(mine.spent_usd, 1.875);
+  assert.deepEqual(mine.people.map((p) => p.usd), [1.625, 0.25]);
+  assert.equal(theirs.people, null);
+  await db.prepare("DELETE FROM permissions WHERE role = 'staff' AND action = 'costs.read'").run();
+  assert.equal((await system(users.staff)).costs, null);
+});
+
+test('system: a part is ready only when everything it needs is there', async () => {
+  const { db, users } = await setup();
+  const handler = routes.find((r) => r.pattern.test('/api/workspace/system')).handler;
+  const parts = async (env = {}) => Object.fromEntries((await (await handler(new Request('https://hq.test/api/workspace/system'), { HQ_DB: db, ...env }, users.owner)).json()).parts.map((p) => [p.key, p]));
+  let p = await parts();
+  assert.deepEqual([p.ai.why, p.jobs.why, p.telegram.why, p.files.why, p.background.state], ['no_key', 'no_runtime', 'no_key', 'empty', 'ok']);
+  const env = { ANTHROPIC_API_KEY: 'x', TELEGRAM_BOT_TOKEN: 'x', TELEGRAM_WEBHOOK_SECRET: 'x' };
+  assert.equal((await parts(env)).ai.why, 'no_budget');
+  await db.prepare("UPDATE settings SET value = '5' WHERE key = 'budget.monthly_usd'").run();
+  await db.prepare("UPDATE exec_runtimes SET enabled = 1 WHERE name = 'mock'").run();
+  p = await parts({ ...env, ENVIRONMENT: 'production' });
+  assert.deepEqual([p.ai.state, p.telegram.state, p.jobs.why], ['ok', 'ok', 'no_runtime'], 'the stand-in runtime does not count in production');
+  await db.prepare("UPDATE exec_runtimes SET enabled = 1 WHERE name = 'claude_managed_agents'").run();
+  assert.equal((await parts({ ...env, ENVIRONMENT: 'production' })).jobs.state, 'ok');
+  assert.ok(!JSON.stringify(await parts({ ...env, ANTHROPIC_API_KEY: 'sk-secret' })).includes('sk-secret'));
+  await db.prepare("INSERT INTO channel_outbox (dedupe_key, chat_id, kind, status, created_at) VALUES ('d1','1','text','failed',?)").bind(new Date().toISOString()).run();
+  await db.prepare("INSERT INTO costs (id, at, kind, usd) VALUES ('c1', ?, 'model', 5)").bind(new Date().toISOString()).run();
+  p = await parts(env);
+  assert.deepEqual([p.telegram.state, p.telegram.failed, p.ai.why, p.jobs.why], ['problem', 1, 'budget_reached', 'budget_reached']);
 });

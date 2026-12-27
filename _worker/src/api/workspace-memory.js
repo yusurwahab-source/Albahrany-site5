@@ -5,7 +5,6 @@
 // may save straight as approved. An approved version keeps answering until a newer one is approved.
 // AI never approves. Approved records with storage 'github' are mirrored to GitHub after a content
 // scan (lib/memory-sync.js); storage 'workspace' records stay in D1 and can be deleted for real.
-import { acceptSuggestion, reopenSuggestion } from './workspace-suggest.js';
 import { json, nowIso } from '../lib/util.js';
 import { COMPANY_TYPES, PROJECT_TYPES, CERTAINTY, typeOk, areaFor, ulid, UID_RE, checkContent, searchText, terms, scan, pathFor } from '../lib/memory.js';
 import { runMemorySync, syncPending } from '../lib/memory-sync.js';
@@ -21,7 +20,7 @@ export function memoryMeta(env, user) {
 }
 
 const LIST_MAX = 200;
-const SOURCE_RE = /^(manual|chat:\d+@\d{4}-\d{2}-\d{2}T[\d:.]+Z|file:\d+@\d{4}-\d{2}-\d{2}T[\d:.]+Z|event:\d+|ai:\d+)$/;
+const SOURCE_RE = /^(manual|chat:\d+@\d{4}-\d{2}-\d{2}T[\d:.]+Z|file:\d+@\d{4}-\d{2}-\d{2}T[\d:.]+Z|event:\d+)$/;
 
 export async function handleMemory(request, env, user, path, ctx) {
   if (path !== 'memory' && !path.startsWith('memory/')) return null;
@@ -141,7 +140,7 @@ async function sourceInfo(env, ref) {
     return { kind: 'event', kept: !!e, title: e ? e.title : null };
   }
   if ((m = /^ai:(\d+)$/.exec(ref || ''))) {
-    // from one of Maha's suggestions: kept while the saved message it came from is still saved
+    // from a suggestion of the assistant removed on 2026-12-27: kept while the saved message it came from is still saved
     const s = await env.DB.prepare(`SELECT c.id FROM ws_ai_suggestions s JOIN ws_chat c ON c.id = s.message_id AND c.created_at = s.message_at AND c.expires_at IS NULL
       WHERE s.id = ?1`).bind(+m[1]).first();
     return { kind: 'ai', kept: !!s, message_id: s ? s.id : null };
@@ -195,17 +194,11 @@ async function create(env, user, approver, b, later) {
     const p = await env.DB.prepare("SELECT uid FROM mem_records WHERE type = 'profile'").first();
     if (p) return json({ ok: false, error: 'profile_exists', uid: p.uid }, 409);
   }
-  // from one of Maha's suggestions (brief D4): a person submits it, it stays «غير مؤكد», and an approver
-  // approves it in a separate step: never approved in the same tap
-  const sid = source.startsWith('ai:') ? +source.slice(3) : 0;
-  if (sid) c.certainty = 'uncertain';
-  const direct = approver && b.approve === true && !sid;
+  const direct = approver && b.approve === true;
   if (direct && storage === 'github') {
     const found = scan({ ...c, project_name: scope === 'project' ? (await env.DB.prepare('SELECT name FROM ws_folders WHERE id = ?1').bind(pid).first()).name : '' });
     if (found.length && b.confirm_scan !== true) return scanBlock(found);
   }
-  // only a pending memory suggestion, which is then marked accepted
-  if (sid && !(await acceptSuggestion(env, sid, 'memory', user.email))) return bad('suggestion_used', 409);
   if (scope === 'project') puid = await projectUid(env, pid);
   const t = nowIso(), uid = ulid();
   const status = b.draft === true ? 'draft' : 'pending';
@@ -215,7 +208,6 @@ async function create(env, user, approver, b, later) {
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`)
       .bind(uid, scope, pid, puid, areaFor(scope, b.type), b.type, storage, supersedes, source, user.email, t).first();
   } catch (e) {
-    if (sid) await reopenSuggestion(env, sid);
     if (b.type === 'profile' && /UNIQUE/i.test(String(e && e.message))) return json({ ok: false, error: 'profile_exists' }, 409); // created at the same moment
     throw e;
   }

@@ -44,7 +44,9 @@ test('phone: from Home to a conversation, answered by a tap; it is still there a
   const page = await open(PHONE);
   await go(page, '/');
   assert.ok(await page.locator('#navBrain').isVisible());
-  assert.ok(!(await page.locator('#navMaha').isVisible()), 'ست مها moves to «المزيد»');
+  assert.ok(!(await page.locator('#navChats').isVisible()), '«المحادثات» moves to «المزيد»');
+  // the team by job, on Home itself
+  await page.locator('.hq-strip .hq-tile.on', { hasText: 'مقدر التكاليف' }).waitFor();
   await page.getByText('طلب واحد بانتظار موافقتك').waitFor();
   await shot(page, 'phone-home');
   await page.locator('a.ai-entry').click();
@@ -141,6 +143,10 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await go(page, '/brain/team');
   await page.locator('.hq-lamp.on').first().waitFor();
   await noOverflow(page);
+  // every employee is on the page by job at once, nothing to open first
+  const titles = (await (await page.request.get(w.base + '/api/workspace/hq/roles')).json()).roles.map((r) => r.title).sort();
+  assert.deepEqual((await page.locator('.hq-dept .hq-tile .name').allInnerTexts()).sort(), titles);
+  assert.equal(await page.locator('.hq-dept .hq-tile .name:visible').count(), titles.length);
   await page.screenshot({ path: SHOTS + 'hq-phone-team.png', fullPage: true });
   await page.getByRole('button', { name: /مدير المشاريع/ }).click();
   await page.getByText('أنجز طلبًا').waitFor();
@@ -174,7 +180,7 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
 test('talking to one employee: the message goes to them until the person returns to the brain', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/team');
-  await page.locator('.hq-team summary', { hasText: 'التجارية' }).waitFor();
+  await page.locator('.hq-dept h2', { hasText: 'التجارية' }).waitFor();
   await page.getByRole('button', { name: /مقدر التكاليف/ }).first().click();
   await page.getByRole('button', { name: 'تحدث معه' }).click();
   await page.locator('.hq-who', { hasText: 'مقدر التكاليف' }).waitFor();
@@ -215,6 +221,9 @@ test('the 3D office: the same states, a room, a person, and back to the list', a
   await page.getByRole('button', { name: 'عرض ثلاثي الأبعاد' }).click();
   await page.getByText('يعمل الآن: مقدر التكاليف').waitFor();
   assert.equal(await page.locator('.hq-room').count(), 6);
+  // in the whole office too, every employee's job is written at the desk
+  const all = (await (await page.request.get(w.base + '/api/workspace/hq/roles')).json()).roles.length;
+  assert.equal(await page.locator('.hq-name:visible').count(), all);
   assert.deepEqual(await page.locator('.hq-room.on').evaluateAll((l) => l.map((x) => x.dataset.room)), ['commercial']);
   await page.waitForTimeout(600);
   // something is really drawn: many colours, not an empty canvas
@@ -225,17 +234,25 @@ test('the 3D office: the same states, a room, a person, and back to the list', a
   await page.locator('.hq-board', { hasText: 'الأعمال الجارية' }).getByText('قرأ جدول الكميات').waitFor();
   await page.locator('.hq-board', { hasText: 'كلفة هذا الشهر' }).waitFor();
   await page.screenshot({ path: SHOTS + 'hq-phone-office-full.png', fullPage: true });
+  // the canvas is not the whole office, only what is on the screen and a little more; it follows the page
+  const last = page.locator('.hq-room').last();
+  await last.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  const [c, r] = [await page.locator('.hq-office canvas').boundingBox(), await last.boundingBox()];
+  assert.ok(c.height <= PHONE.height + 600, 'canvas height ' + c.height);
+  assert.ok(c.y <= Math.max(0, r.y - 20) && c.y + c.height >= r.y + r.height, 'the last room is on the canvas');
+  await page.evaluate(() => scrollTo(0, 0));
   await page.locator('.hq-room[data-room=engineering]').click();
   await page.getByRole('button', { name: 'كل الأقسام' }).waitFor();
   await page.waitForTimeout(900);
   await shot(page, 'phone-office-room');
-  await page.getByRole('button', { name: /مهندس التكييف/ }).click();
+  await page.locator('.hq-name', { hasText: 'مهندس التكييف' }).click();
   await page.getByText(/الأحمال واختيار المعدات/).waitFor();
   await page.getByRole('button', { name: 'إغلاق' }).click();
   await page.reload();
   await page.locator('.hq-room').first().waitFor();
   await page.getByRole('button', { name: 'عرض عادي' }).click();
-  await page.locator('.hq-team').first().waitFor();
+  await page.locator('.hq-dept').first().waitFor();
 
   const desk = await open(DESK);
   await desk.addInitScript(() => localStorage.setItem('ab-hq-3d', '1'));
@@ -247,9 +264,9 @@ test('the 3D office: the same states, a room, a person, and back to the list', a
   await desk.locator('.hq-name.on', { hasText: 'مقدر التكاليف' }).waitFor();
   await desk.waitForTimeout(900);
   await shot(desk, 'desktop-office-room');
-  // a tap on the figure itself, just under its name
+  // a tap on the figure itself, above its name
   const n = await desk.locator('.hq-name.on').boundingBox();
-  await desk.mouse.click(n.x + n.width / 2, n.y + n.height + 25);
+  await desk.mouse.click(n.x + n.width / 2, n.y - 70);
   await desk.locator('#dlgTitle', { hasText: 'مقدر التكاليف' }).waitFor();
   assert.deepEqual(page.errors.concat(desk.errors), []);
 });
@@ -259,7 +276,7 @@ test('without WebGL the team page says so and shows the list', async () => {
   await page.addInitScript(() => { localStorage.setItem('ab-hq-3d', '1'); HTMLCanvasElement.prototype.getContext = () => null; });
   await go(page, '/brain/team');
   await page.getByText('هذا الجهاز لا يدعم العرض ثلاثي الأبعاد').waitFor();
-  await page.locator('.hq-team').first().waitFor();
+  await page.locator('.hq-dept').first().waitFor();
   assert.deepEqual(page.errors, []);
 });
 
@@ -285,7 +302,7 @@ test('a device too slow for the office goes back to the list once, then the pers
   await page.locator('.hq-room').first().waitFor();
   await drag();
   await page.getByText('العرض ثلاثي الأبعاد بطيء على هذا الجهاز').waitFor();
-  await page.locator('.hq-team').first().waitFor();
+  await page.locator('.hq-dept').first().waitFor();
   await page.getByRole('button', { name: 'عرض ثلاثي الأبعاد' }).click();
   await page.locator('.hq-room').first().waitFor();
   await drag();
@@ -315,7 +332,7 @@ test('hostile words from outside stay words: roles, jobs, file names and researc
   const [tag, box] = [await page.locator('.hq-name.on').boundingBox(), await page.locator('.hq-office').boundingBox()];
   assert.ok(tag.x >= box.x && tag.x + tag.width <= box.x + box.width, 'a long name stays inside the picture');
   await noOverflow(page);
-  await page.locator('.hq-room-head + .list button').first().click();
+  await page.locator('.hq-room-head + .hq-tiles button').first().click();
   await page.locator('dialog.sheet .hq-mission').waitFor();
   await noOverflow(page);
   await page.getByRole('button', { name: 'إغلاق' }).click();
@@ -456,7 +473,8 @@ test('someone the brain does not know sees the workspace exactly as before', asy
   const page = await open(PHONE, 'colleague@example.com');
   await go(page, '/');
   assert.ok(!(await page.locator('#navBrain').isVisible()));
-  assert.ok(await page.locator('#navMaha').isVisible());
+  assert.ok(await page.locator('#navChats').isVisible());
+  assert.equal(await page.locator('.hq-strip').count(), 0);
   assert.equal(await page.locator('a.ai-entry').count(), 0);
   await go(page, '/brain');
   await page.getByText('حسابك غير مضاف').waitFor();

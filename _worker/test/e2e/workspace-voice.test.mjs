@@ -87,6 +87,7 @@ test('record, send and play: the other phone plays it, loading it only on play',
   assert.equal(android.audio.length, 0, 'nothing downloaded before play');
   await box.locator('.play').click();
   await android.locator('.msg:not(.mine) .voice.on').waitFor({ timeout: 5000 });
+  for (let i = 0; i < 30 && !android.audio.length; i++) await android.waitForTimeout(100); // the button shows it at once, the request follows
   assert.equal(android.audio.length >= 1, true);
   assert.equal(await box.locator('.play').getAttribute('aria-label'), 'إيقاف مؤقت');
   await android.waitForTimeout(1200);

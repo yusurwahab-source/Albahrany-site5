@@ -17,6 +17,8 @@ export const EVENT_CATEGORIES = [
   { key: 'other', label: 'أخرى' },
 ];
 const CAT_KEYS = new Set(EVENT_CATEGORIES.map((c) => c.key));
+// categories where a date that has passed matters: staff confirm whether it was met (workspace-alerts.js)
+export const DEADLINE_CATS = new Set(['deadline', 'quotation', 'delivery', 'payment']);
 // reminder choices, in minutes before the start; all-day events: the day before only
 export const REMIND_TIMED = [0, 10, 30, 60, 120, 1440];
 export const REMIND_ALL_DAY = [1440];

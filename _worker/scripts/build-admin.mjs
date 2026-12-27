@@ -25,6 +25,8 @@ const wsFiles = {
   'index.html': { type: 'text/html; charset=utf-8', body: readFileSync(join(wsDir, 'index.html'), 'utf8') },
   'ws.css': { type: 'text/css; charset=utf-8', body: readFileSync(join(wsDir, 'ws.css'), 'utf8') },
   'ws.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'ws.js'), 'utf8') },
+  // drawings: the employees' faces and the projects' buildings
+  'ws-art.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'ws-art.js'), 'utf8') },
   // the company brain (ALBAHRANY AI HQ): conversation, work, settings
   'hq-brain.css': { type: 'text/css; charset=utf-8', body: readFileSync(join(wsDir, 'hq-brain.css'), 'utf8') },
   'hq-brain.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'hq-brain.js'), 'utf8') },

@@ -79,6 +79,14 @@ async function projectNamed(ctx, name) {
   if (!p) throw bad(`no registered project named "${name}"`);
   return p.id;
 }
+/** The earlier files of the same document, newest first: a document id -> [{ id, file }]. */
+async function olderVersions(ctx, documentIds) {
+  const ids = [...new Set(documentIds.filter(Boolean))], out = new Map();
+  if (!ids.length) return out;
+  const rows = (await ctx.db.prepare(`SELECT v.id, v.document_id, v.file_name FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE d.id IN (${ids.map(() => '?').join(',')}) AND v.id <> d.current_version_id ORDER BY v.created_at DESC`).bind(...ids).all()).results || [];
+  for (const r of rows) out.set(r.document_id, [...(out.get(r.document_id) || []), { id: r.id, file: r.file_name }].slice(0, 5));
+  return out;
+}
 const TASK_STATES = { open: 'مفتوحة', in_progress: 'قيد العمل', waiting: 'تنتظر', done: 'خلصانة', cancelled: 'ملغية' };
 const local = (v) => new Date(Date.parse(v) + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 const parts = (...list) => list.filter(Boolean).join('، ');
@@ -340,7 +348,7 @@ export const TOOLS = {
     async run(ctx, a) { const r = equipmentList(ctx, a); ctx.list = r; return { data: { shown_under_your_reply: true, lines: a.lines.length }, done: 'جهزت قائمة معدات أولية' }; },
   },
   list_documents: {
-    documents: 'listDocuments', description: 'The stored files as a list, newest first, across all projects: use it to see which offers, requests, specifications or reports there are when you do not know the project or the words in them. Filter by kind, project or a part of the name. Each line has the beginning of the text only: read_document gives the content. unread means its content could not be read.', args: '{"kind"?: "our_quotation"|"supplier_offer"|"price_request"|"draft_contract"|"signed_contract"|"annex"|"comparison"|"boq"|"spec"|"drawing"|"report", "project"?: string, "name"?: string}',
+    documents: 'listDocuments', description: 'The stored files as a list, newest first, across all projects: use it to see which offers, requests, specifications or reports there are when you do not know the project or the words in them. Filter by kind, project or a part of the name. Each line has the beginning of the text only: read_document gives the content. unread means its content could not be read. older_versions are earlier files of the same document: to say what changed, read both by their ids.', args: '{"kind"?: "our_quotation"|"supplier_offer"|"price_request"|"draft_contract"|"signed_contract"|"annex"|"comparison"|"boq"|"spec"|"drawing"|"report", "project"?: string, "name"?: string}',
     async run(ctx, a) {
       const rows = await ctx.documents.listDocuments(ctx.db, ctx.user, { projectId: await projectNamed(ctx, a.project), kind: a.kind || null, limit: 200 });
       const wanted = a.name ? norm(a.name) : null, named = rows.filter((r) => !wanted || norm(`${r.fileName} ${r.title}`).includes(wanted));
@@ -348,8 +356,9 @@ export const TOOLS = {
       const marks = items.map(() => '?').join(',');
       const heads = new Map(items.length ? ((await ctx.db.prepare(`SELECT version_id, id, page, text FROM document_chunks WHERE version_id IN (${marks}) AND seq = (SELECT MIN(seq) FROM document_chunks x WHERE x.version_id = document_chunks.version_id)`).bind(...items.map((i) => i.id)).all()).results || []).map((c) => [c.version_id, c]) : []);
       for (const i of items) { const h = heads.get(i.id); if (h) Object.assign(i, { text: h.text.slice(0, 400), page: h.page ?? null, passages: [{ page: h.page ?? null, text: h.text.slice(0, 400) }] }); }
+      const earlier = await olderVersions(ctx, items.map((i) => i.documentId));
       items.sort((x, y) => String(y.docDate || '').localeCompare(String(x.docDate || '')));
-      return { data: { documents: items.map((i) => ({ id: i.id, file: i.fileName, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, ...(i.text ? { begins: i.text } : { unread: true }) })), ...(named.length > items.length ? { incomplete: true, left_out: named.length - items.length } : {}) }, items };
+      return { data: { documents: items.map((i) => ({ id: i.id, file: i.fileName, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, ...(earlier.get(i.documentId)?.length ? { older_versions: earlier.get(i.documentId) } : {}), ...(i.text ? { begins: i.text } : { unread: true }) })), ...(named.length > items.length ? { incomplete: true, left_out: named.length - items.length } : {}) }, items };
     },
   },
   read_document: {
@@ -375,7 +384,8 @@ export const TOOLS = {
       const ocr = parts.map((p) => p.ocrConfidence).filter((c) => c != null), partial = !!r.partial && !(extra.length && !seen.reason);
       Object.assign(item, { page: null, text: [...parts.map((p) => p.text), ...about.map((p) => p.seen)].join('\n'), passages: parts.map(({ page, text }) => ({ page, text })), ocrConfidence: ocr.length ? Math.min(...ocr) : null, partial });
       const nothing = !parts.length && !about.length && !r.next;
-      return { data: { id: item.id, file: item.fileName, kind: item.docKind, project: item.projectName, version: item.versionLabel, date: item.docDate, ...(item.old ? { older_version: true } : {}), pages: r.pages ?? null, next_from: r.next, ...(nothing ? { no_text: 'nothing in this file could be read. The reason is shown to the user under your reply' } : {}),
+      const earlier = item.old || from ? [] : (await olderVersions(ctx, [item.documentId])).get(item.documentId) || [];
+      return { data: { id: item.id, file: item.fileName, kind: item.docKind, project: item.projectName, version: item.versionLabel, date: item.docDate, ...(item.old ? { older_version: true } : {}), ...(earlier.length ? { older_versions: earlier } : {}), pages: r.pages ?? null, next_from: r.next, ...(nothing ? { no_text: 'nothing in this file could be read. The reason is shown to the user under your reply' } : {}),
         ...(ocr.length ? { ocr_unverified: true, ocr_confidence: item.ocrConfidence } : {}), ...(partial ? { incomplete_text: true } : {}), ...(about.length ? { pictures: about } : {}), parts: parts.map((p) => ({ chunk: p.chunkId, page: p.page, text: p.text })) },
         items: [item], more: r.next != null, readState: nothing ? 'unread' : partial ? 'partial' : state, code: nothing ? 'IMAGE_NOT_READ' : null };
     },

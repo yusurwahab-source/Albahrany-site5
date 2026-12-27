@@ -140,3 +140,15 @@ test('the team page and the office get the recorded hand-overs, without what the
   assert.deepEqual(d.handovers.map((h) => h.goal).reverse(), ['إيجاد نسخ العروض', 'جدول المقارنة', 'تدقيق العملة والنطاق']);
   assert.ok(!/12,500|docx|النخيل/.test(JSON.stringify(d.handovers)));
 });
+
+test('the earlier file of an offer is shown to the model with the current one, so a change can be read from both', async () => {
+  const s = await setup({ theirs: null });
+  const doc = (await s.all('SELECT id FROM documents'))[0].id, file = (await s.all('SELECT * FROM document_versions'))[0];
+  const keys = Object.keys(file), next = { ...file, id: 'ver_next', sha256: 'f'.repeat(64), r2_key: 'documents/ff/next', file_name: 'our-updated.docx' };
+  await s.db.prepare(`INSERT INTO document_versions (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).bind(...keys.map((k) => next[k])).run();
+  await s.db.prepare('UPDATE documents SET current_version_id = ? WHERE id = ?').bind('ver_next', doc).run();
+  const seen = [], keep = (reply) => (q) => { seen.push(JSON.stringify(q.messages.at(-1))); return reply; };
+  await s.say('شنو تغير بعرضنا؟', scripted({ tool: 'list_documents', args: {} }, keep({ tool: 'read_document', args: { id: 'ver_next' } }), keep({ reply: 'قريت النسختين.', basis: 'chat' })));
+  for (const x of seen) { assert.match(x, /older_versions/); assert.ok(x.includes(s.ids.our) && x.includes('our.docx')); }
+  assert.equal(seen.length, 2);
+});

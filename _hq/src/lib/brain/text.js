@@ -30,8 +30,8 @@ export const contentWords = (s) => words(s).filter((w) => w.length > 2 && !STOP.
 export const searchTerms = (s) => clean(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(fold(w))).join(' ');
 
 // 166.745,00 as European suppliers write it. Only this full form is certain: 20.670 alone may be a decimal.
-const EURO = /^\d{1,3}(?:\.\d{3})+,\d{2}$/;
-const AMOUNT = String.raw`(?:\d{1,3}(?:\.\d{3})+,\d{2}(?![\d,.]\d|\d)|\d+(?:,\d{3})*(?:\.\d+)?)`;
+const EURO = /^\d{1,3}(?:(?:\.\d{3})+,\d{2}|,00)$/;
+const AMOUNT = String.raw`(?:\d{1,3}(?:(?:\.\d{3})+,\d{2}|,00)(?![\d,.]\d|\d)|\d+(?:,\d{3})*(?:\.\d+)?)`;
 // A number stands alone or directly after a joined particle: بـ2,500 is 2500.
 const NUMBER = new RegExp(String.raw`(?<![\p{L}\p{N}_.])${AMOUNT}|(?<=(?<![\p{L}\p{N}])(?:[وف]?[بلك]|و)ـ*)${AMOUNT}`, 'gu');
 /** Numbers in a text as canonical strings with their positions. Digits inside ids are not numbers. */

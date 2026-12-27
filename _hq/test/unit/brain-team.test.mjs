@@ -152,3 +152,11 @@ test('the earlier file of an offer is shown to the model with the current one, s
   for (const x of seen) { assert.match(x, /older_versions/); assert.ok(x.includes(s.ids.our) && x.includes('our.docx')); }
   assert.equal(seen.length, 2);
 });
+
+test('one scope in two wordings is not called different, and a price takes the currency its offer states elsewhere', () => {
+  const docs = [{ id: 'a', docKind: 'our_quotation', text: 'Total EUR 9,500.00' }, { id: 'b', docKind: 'supplier_offer', text: 'UNIT CURRENCY | EURO\nTOTAL | 9.100,00' }];
+  const rows = (same, theirs) => [{ label: 'السعر', field: 'price', cells: { a: { text: '€9,500.00 (ص 1)' }, b: { text: '9.100,00' } } }, { label: 'النقل', field: 'scope', same, cells: { a: { text: 'النقل مشمول، 2 شاحنة' }, b: { text: theirs } } }];
+  const ok = checkTable(rows(true, 'يشمل النقل، 2 شاحنة'), docs);
+  assert.deepEqual(ok, { differences: [{ id: 'b', value: 400, currency: 'EUR' }], notes: [] });
+  for (const [same, theirs] of [[false, 'يشمل النقل، 2 شاحنة'], [undefined, 'يشمل النقل، 2 شاحنة'], [true, 'يشمل النقل، 3 شاحنة'], [true, 'النقل غير مشمول، 2 شاحنة']]) assert.deepEqual(checkTable(rows(same, theirs), docs).notes.map((n) => n.code), ['scope_differs'], theirs);
+});

@@ -249,6 +249,10 @@ Checked in local workerd with two Workers: the binding answers 201, 200 and 400,
 
 **Native tool use** is behind `feature.native_tools` (off): `protocol.js` has both protocols, permissions and argument checks are the same.
 
+**Names, versions, days.** A project is recognised by its registered name, the part before or inside the brackets, or one telling word after "project", "for" or "in" when a single project has that word (`findProject`, `hintedProject`). `list_documents` and `read_document` name the earlier files of the same document in `older_versions`. The prompt lists the coming 14 days with their weekdays; such a date may be said about a task, never as a fact of a file. "Record a task ..." goes to the assistant whatever the task is about.
+
+**Thinking** follows the model's own level unless `model.effort` (low, medium, high) is set.
+
 **Test.** `test/eval/`: `cases.json` (questions), `answers.json` (reference answers, never sent to a model), `drive.js` (runs them in the workspace page).
 
 ## Backups (T-035)

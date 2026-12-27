@@ -303,6 +303,11 @@ test('a price written the European way is one amount', () => {
   assert.equal(checkClaims(f, 'عرض المورد 254,310 دولار.', 'company').length, 1, 'nor in another currency');
 });
 
+test('a quantity written 7,00 is seven, and thousands stay thousands', () => {
+  assert.deepEqual(numbers('عدد 7,00 وعدد 12,00 طقم').map((n) => n.value), ['7', '12']);
+  assert.deepEqual(numbers('7,000 و 12,001 و 5,00,1').map((n) => n.value).slice(0, 2), ['7000', '12001']);
+});
+
 test('a search worded in English by the model still finds the Arabic file the person described', async () => {
   const s = await setup();
   await s.send('احفظ', [['spec-ar.docx', docx(['وحدات مناولة الهواء عدد 4'])], ['spec-en.docx', docx(['AHU air handling unit, 2 units'])]], scripted({ reply: 'تم', basis: 'chat' }));

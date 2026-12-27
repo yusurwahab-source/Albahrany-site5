@@ -53,7 +53,7 @@ async function cases(ctx, role) {
 async function answerWith(ctx, c, role, learned, registry) {
   const sub = { ...ctx, ...figureBook(), conv: { ...ctx.conv, project_id: c.projectId }, asked: c.text, limits: requestLimits(c.text), learned, dry: true,
     evidence: new Map(), done: [], waiting: [], visibility: c.visibility, tainted: false, carried: false, personal: false, usd: 0, skills: [], heavySkills: [], identities: [],
-    countedProjects: false, list: null, states: null, shown: null, worked: null, subtracted: false, replyIn: languageOf(c.text) || 'ar' };
+    countedProjects: false, visitor: false, list: null, states: null, shown: null, worked: null, subtracted: false, replyIn: languageOf(c.text) || 'ar' };
   sub.duty = dutyRoster(sub);
   sub.support(c.text);
   const p = await planWork(ctx.db, c.text, { projectId: c.projectId });

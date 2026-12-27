@@ -24,6 +24,7 @@ import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
 import { findAlerts, alertsText } from './alerts.js';
 import { LIMITS, securityCheck, securityText, repeatedWork, repeatedText, skillsReview, skillsText, projectRisks, risksText } from './checks.js';
+import { parseWebsite, websiteRequests, requestItem, listText, oneText, VISITOR_NOTE } from './website.js';
 import * as learn from './learn.js';
 import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
@@ -211,6 +212,14 @@ async function rules(ctx, text, deps) {
   const { db } = ctx;
   const lesson = await learning(ctx, text);
   if (lesson) return lesson;
+  const site = parseWebsite(text);
+  if (site) return onDuty(ctx, 'sales_agent', async () => {
+    if (ctx.group) return { basis: 'chat', reply: 'طلبات الموقع بيها معلومات تواصل، فأعرضها بالمحادثة الخاصة، مو بالمجموعة.' };
+    const rows = await websiteRequests(db, ctx.user, site.ref);
+    if (site.ref && !rows.length) return { basis: 'unknown', reply: `ما لكيت طلب بالرقم ${site.ref}.` };
+    if (rows.length) ctx.tainted = true;                       // the visitor's words are in this conversation now
+    return { basis: 'company', reply: site.ref ? oneText(rows[0]) : listText(rows), sources: rows.slice(0, 10).map(requestItem) };
+  });
   const record = parseRecord(text);
   if (record) return onDuty(ctx, 'knowledge_manager', () => statement(ctx, record));
 
@@ -718,6 +727,7 @@ async function think(ctx, text, deps, files) {
     if (ctx.states && asksLatest(text)) out.reply += `\n${statesNote(ctx.states)}`;
     const past = provenance([...new Set([...r.sources, ...r.files])], r.reply);
     if (past) out.reply += `\n${past}`;
+    if (ctx.visitor) out.reply += `\n${VISITOR_NOTE}`;
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
     if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
     if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null)) out.reply += '\n' + OCR_NOTE;

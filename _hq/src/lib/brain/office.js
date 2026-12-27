@@ -65,6 +65,7 @@ export async function coordinationCheck(ctx) {
   const said = tasks.map((t) => new Set(contentWords(t.title)));
   const same = [];
   for (let i = 0; i < tasks.length; i++) for (let j = i + 1; j < tasks.length; j++) {
+    if ([i, j].every((k) => tasks[k].source_ref?.startsWith('website:'))) continue;     // each is another visitor
     if ((tasks[i].project_id || null) !== (tasks[j].project_id || null)) continue;
     const common = [...said[i]].filter((w) => said[j].has(w)).length;
     if (common >= 2 && common / Math.max(said[i].size, said[j].size) >= 0.75) same.push([line(ctx, tasks[i]), line(ctx, tasks[j])]);

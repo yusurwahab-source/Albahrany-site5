@@ -211,6 +211,17 @@ test('OCR text keeps its warning when a second passage of the file was not scann
   assert.match((await (await setup({ budget: 0 })).say('سعة الجهاز', { documents })).reply, /مقروء من صورة/);
 });
 
+test('text of a file that could be read only in part says so to the model and to the person', async () => {
+  const { say } = await setup();
+  const rows = [{ documentId: 'd', versionId: 'v', title: 's', fileName: 's.pdf', kind: 'spec', visibility: 'shared', page: 1, text: 'السعة 300 طن', partial: true }];
+  const documents = { searchDocuments: async () => rows };
+  const seen = (q) => { assert.match(JSON.stringify(q.messages), /incomplete_text/); return { reply: 'السعة 300 طن.', basis: 'company', sources: ['v'] }; };
+  assert.match((await say('شنو سعة الجهاز؟', { documents, ...scripted(search, seen) })).reply, /ما انقرا كله/);
+  assert.match((await (await setup({ budget: 0 })).say('سعة الجهاز', { documents })).reply, /ما انقرا كله/);
+  rows[0].partial = false;
+  assert.doesNotMatch((await (await setup({ budget: 0 })).say('سعة الجهاز', { documents })).reply, /ما انقرا كله/);
+});
+
 test('with the real library: private then shared, and "sent" only after a person recorded it', async () => {
   const { db, u, env } = await setup({ budget: 0 });
   const send = (text, name) => handleMessage(env, u.owner, { channel: 'telegram_private', externalId: '7', externalMessageId: String(Math.random()), text, attachments: name ? [{ r2Key: 'inbox/usr_owner/' + name, name, mime: 'x' }] : [] }, scripted());

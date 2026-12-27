@@ -26,6 +26,7 @@ import * as store from './store.js';
 const YES = new Set(['نعم', 'اي', 'اي نعم', 'ايوه', 'تمام', 'موافق', 'موافقه', 'اوكي', 'اوك', 'ok', 'yes', 'اكيد']);
 const NO = new Set(['لا', 'كلا', 'الغي', 'لا شكرا', 'no', 'cancel']);
 const SKIP = 'ما أعرف / مو هسه';
+const PARTIAL_NOTE = '(هذا الملف ما انقرا كله، فممكن بيه معلومات ما ظاهرة هنا)';
 const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
 const RESUME_AFTER_MS = 90e3;
 const money = (n) => String(Math.round(n * 100) / 100);
@@ -512,6 +513,7 @@ async function think(ctx, text, deps, files) {
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
     if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
     if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null)) out.reply += '\n' + OCR_NOTE;
+    if ([...r.sources, ...r.files].some((i) => i.partial)) out.reply += '\n' + PARTIAL_NOTE;
     if (r.basis === 'unknown') await recordGap(db, user, { question: text });
   }
   out.level = plan.level;
@@ -563,6 +565,6 @@ async function withoutModel(ctx, text, reason) {
   if (found.some((f) => f.visibility && f.visibility !== 'shared')) ctx.visibility = 'restricted';
   if (!found.length) return { basis: 'unknown', failed: reason, reply: `ما عندي شي مسجل عن هذا. ${why}` };
   const shown = found.map((f) => (f.quote || f.text).slice(0, 400));
-  const notes = [provenance(found, shown.join('\n')), found.some((f) => f.ocrConfidence != null) ? OCR_NOTE : ''].filter(Boolean).map((n) => '\n' + n).join('');
+  const notes = [provenance(found, shown.join('\n')), found.some((f) => f.ocrConfidence != null) ? OCR_NOTE : '', found.some((f) => f.partial) ? PARTIAL_NOTE : ''].filter(Boolean).map((n) => '\n' + n).join('');
   return { basis: 'company', failed: reason, sources: found, reply: `${why}\nأقرب شي مسجل عندي:\n${found.map((f, i) => `- ${shown[i]}${f.date ? ` (${f.date}${f.status === 'draft' ? '، مسودة' : ''})` : ''}`).join('\n')}${notes}` };
 }

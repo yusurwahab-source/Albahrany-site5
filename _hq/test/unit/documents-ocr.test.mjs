@@ -63,6 +63,9 @@ test('OCR text: found by search, marked as OCR with its confidence, never as the
   assert.equal(r.kind, 'our_quotation'); assert.equal(r.kindConfidence, 'inferred');
   const [hit] = await searchDocuments(db, u.owner, 'freezing compressor');
   assert.equal(hit.versionId, doc.versionId); assert.equal(hit.page, 1); assert.equal(hit.ocrConfidence, 91.4);
+  assert.equal(hit.partial, true);                                                      // page 2 could not be read
+  await add(pdf([['Valve list for the store', 'Valve 40 mm brass']]), 'valves.pdf');
+  assert.equal((await searchDocuments(db, u.owner, 'valve brass'))[0].partial, false);
   assert.deepEqual(await searchDocuments(db, u.owner, 'zz qq ww'), []);
   const done = await storeOcr(db, u.owner, doc.versionId, { engine: ENGINE, pages: [{ page: 2, text: 'Delivery within twelve weeks to site', confidence: 80 }] });
   assert.equal(done.textStatus, 'extracted'); assert.equal(done.textSource, 'ocr');

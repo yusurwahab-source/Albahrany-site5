@@ -31,6 +31,20 @@ export const ROLES = [
   { name: 'financial_analyst', re: '(?:موظف|قسم) (?:ال)?ماليه|(?:ال)?تحليل (?:ال)?مالي', asks: /تحليل مالي|دراسه ماليه|هامش|financial analysis/ },
   { name: 'contract_reviewer', re: '(?:موظف|قسم) (?:ال)?عقود', asks: /(?:راجع|دقق|لخص).* (?:ال)?عقد|contract review/ },
 ];
+/** Engineering work: a word that asks for engineering, and the discipline it is about, the first one named. */
+const ENGINEERING = /(?<!\p{L})(?:ال|لل|ب|و)*(?:معدات|اجهزه|احسب|حساب|حمل|احمال|اختار|اختيار|صمم|تصميم|مواصفات|مشابه(?:ه)?|يشبه|تشبه|equipment|sizing|design|similar|specifications?|loads?)(?!\p{L})/u;
+const DISCIPLINES = [
+  { name: 'hvac_engineer', re: /(?<!\p{L})(?:ال|لل|ب|و)*(?:تكييف|تبريد|تهويه|جلر|جيلر|دكت|vrf|hvac|chillers?|ahu|fcu)(?!\p{L})/u },
+  { name: 'fire_engineer', re: /(?<!\p{L})(?:ال|لل|ب|و)*(?:حريق|اطفاء|مرشات|sprinklers?|fire)(?!\p{L})/u },
+  { name: 'elevator_engineer', re: /(?<!\p{L})(?:ال|لل|ب|و)*(?:مصعد|مصاعد|سلالم متحركه|elevators?|lifts?|escalators?)(?!\p{L})/u },
+  { name: 'bms_engineer', re: /(?<!\p{L})(?:ال|لل|ب|و)*(?:bms|اداره (?:ال)?(?:مباني|بنايات)|building management)(?!\p{L})/u },
+];
+function engineerFor(f) {
+  if (/(?<!\p{L})(?:ال)?(?:جدول|جداول|حساب) (?:ال)?كميات(?!\p{L})|(?<!\p{L})(?:boq|bill of quantities)(?!\p{L})/u.test(f)) return 'quantity_surveyor';
+  if (/(?<!\p{L})(?:راجع|دقق|مراجعه|تدقيق)(?!\p{L}).*(?:فنيا|هندسيا|(?<!\p{L})(?:ال)?(?:فنيه|هندسيه)(?!\p{L}))/u.test(f)) return 'engineering_reviewer';
+  if (!ENGINEERING.test(f)) return null;
+  return DISCIPLINES.map((d) => ({ name: d.name, at: f.search(d.re) })).filter((d) => d.at >= 0).sort((a, b) => a.at - b.at)[0]?.name || null;
+}
 /** Office work, looked at after the specialists. These roles are switched by their registry titles. */
 const OFFICE = [
   { name: 'document_controller', asks: /(?<!\p{L})(?:اخر|احدث|كل) (?:ال)?(?:نسخه|نسخ|مراجعه|عرض|عقد|ملف)|(?<!\p{L})نسخ (?:ال)?(?:عرض|عقد|ملف|وثيق)|latest (?:version|revision|offer|quotation)/u },
@@ -39,7 +53,7 @@ const OFFICE = [
   { name: 'project_manager', asks: /(?<!\p{L})(?:حاله|وضع|موقف|تقدم) (?:ال)?(?:مشروع|مشاريع)|(?<!\p{L})(?:ال)?مشاريع (?:ال)?(?:متاخره|متوقفه|واقفه|مفتوحه|منتهيه)|project status/u },
   { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
 ];
-export const roleFor = (text) => { const f = fold(text); return [...ROLES, ...OFFICE].find((r) => r.asks.test(f))?.name || null; };
+export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || engineerFor(f) || OFFICE.find((r) => r.asks.test(f))?.name || null; };
 
 /** Why a request could not be thought through, in the words the person reads. */
 export const REASONS = {

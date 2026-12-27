@@ -21,6 +21,7 @@ import { provenance, versionStates, stateLine, statesNote, kindName } from './of
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
+import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
 
@@ -594,6 +595,7 @@ async function think(ctx, text, deps, files) {
       out.reply += '\n(مسودة فقط، ما انرسلت لأحد)';
       if (/(?<!\p{L})(?:ب|ال|بال)?مرفق|attach/iu.test(norm(r.reply)) && !r.files.length) out.reply += '\n(النص يذكر مرفق وماكو ملف وياه، لازم يتحدد قبل الإرسال)';
     }
+    if (!ctx.list && role?.department === 'engineering' && ['company', 'general'].includes(r.basis) && !ctx.limits?.infoOnly && !ctx.limits?.preliminary) out.reply += `\n${DRAFT_NOTE}`;
     if (cc) out.reply += `\n(CC مأخوذ من ${ccLabel(cc)})`;
     if (ctx.states && asksLatest(text)) out.reply += `\n${statesNote(ctx.states)}`;
     const past = provenance([...new Set([...r.sources, ...r.files])], r.reply);
@@ -604,6 +606,8 @@ async function think(ctx, text, deps, files) {
     if ([...r.sources, ...r.files].some((i) => i.partial)) out.reply += '\n' + PARTIAL_NOTE;
     if (r.basis === 'unknown') await recordGap(db, user, { question: text });
   }
+  // a finished list is shown even when the words around it failed
+  if (ctx.list) { out.reply += `\n\n${ctx.list.text}\n${DRAFT_NOTE}`; out.sources = [...new Set([...(out.sources || []), ...ctx.list.sources])]; }
   out.level = plan.level;
 
   if (ctx.waiting.length) {

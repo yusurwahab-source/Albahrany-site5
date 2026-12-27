@@ -18,6 +18,7 @@ import { refuseSum, versionStates } from './offers.js';
 import { recordGap, contradiction } from './gaps.js';
 import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
 import { projectList } from './projects.js';
+import { similarProjects, equipmentList } from './engineering.js';
 import { linkItems, linksOf } from './depend.js';
 import { workReview, reviewItems, coordinationCheck, coordinationItems } from './office.js';
 import { KINDS } from '../documents/classify.js';
@@ -235,6 +236,21 @@ export const TOOLS = {
       return { data: { results: items.map((i) => ({ id: i.id, title: i.title, page: i.page, kind: i.docKind, project: i.projectName, version: i.versionLabel, date: i.docDate, text: i.text, ...(i.ocrConfidence != null ? { ocr_unverified: true, ocr_confidence: i.ocrConfidence } : {}), ...(i.partial ? { incomplete_text: true } : {}) })) }, items };
     },
   },
+  similar_projects: {
+    documents: 'searchDocuments', description: 'Earlier company projects whose files speak of the same things. Give 2 to 8 short keywords, one thing each (system, equipment, building type), in the language the files use: most technical files are in English, so give the English word too. "except" leaves out the project being described. A match means the words are in its files, not that the projects are alike: compare the passages. Files that could not be read are not searched, so a project can be missing.', args: '{"keywords": [string], "except"?: project name}',
+    async run(ctx, a) {
+      const find = async (word) => (await Promise.all((await ctx.documents.searchDocuments(ctx.db, ctx.user, word, { limit: 50 }) || []).map((r) => documentItem(ctx, r)))).filter(Boolean);
+      const except = a.except ? ctx.projects.find((p) => p.id === a.except || norm(p.name) === norm(a.except))?.name || a.except : null;
+      const r = await similarProjects(a.keywords, find, { except });
+      const brief = (i) => ({ id: i.id, file: i.fileName, kind: i.docKind, date: i.docDate, page: i.page, text: i.text.slice(0, 500), ...(i.ocrConfidence != null ? { ocr_unverified: true } : {}) });
+      return { data: { projects: r.projects.map(({ items, ...p }) => ({ ...p, passages: items.map(brief) })), ...(r.more ? { more_projects: r.more } : {}), found_nowhere: r.found_nowhere, ...(r.withoutProject.length ? { files_without_project: r.withoutProject.map(brief) } : {}) },
+        items: [...r.projects.flatMap((p) => p.items), ...r.withoutProject] };
+    },
+  },
+  equipment_list: {
+    description: 'Write a preliminary equipment list. It is shown to the user under your reply, so do not repeat it there. Each line needs source (the id of something read in this turn that names this equipment) or assumption (what is assumed, in Arabic). Quantities and ratings come from that source, from the user or from calculate; leave out what is not known. A quantity of an earlier project is that project\'s, not this one\'s: use it only when the user wants the same. No prices. to_confirm: what has to be known before design.', args: '{"title": string, "lines": [{"item": string, "spec"?: string, "quantity"?: number, "unit"?: string, "source"?: id, "assumption"?: string}], "to_confirm"?: [string]}',
+    async run(ctx, a) { const r = equipmentList(ctx, a); ctx.list = r; return { data: { shown_under_your_reply: true, lines: a.lines.length }, done: 'جهزت قائمة معدات أولية' }; },
+  },
   read_document: {
     documents: 'readDocument', description: 'Read one file from its beginning, by its id. Use it when the user asks about a file they sent, or to summarise or analyse a file. A long file comes in parts: call again with from = next_from until it is null, or say that you read only a part. ocr_unverified and incomplete_text mean the same as in search_documents.', args: '{"id": document id, "from"?: number}',
     async run(ctx, a) {
@@ -276,7 +292,9 @@ export const TOOLS = {
       const no = refuseSum(ctx, a.expression);
       if (no) throw bad(no);
       if (/\d\s*\)?\s*-/.test(norm(a.expression))) ctx.subtracted = true;
-      return { data: { expression: a.expression, result: calculate(a.expression) } };
+      const result = calculate(a.expression);
+      (ctx.worked ||= new Set()).add(String(result));
+      return { data: { expression: a.expression, result } };
     },
   },
   record_gap: {
@@ -365,7 +383,7 @@ export async function shareFiles(ctx, attachments) {
   return { items, failed };
 }
 
-const READS = new Set(['search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'search_documents', 'read_document', 'current_document']);
+const READS = new Set(['search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'search_documents', 'read_document', 'current_document']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
   return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));

@@ -17,7 +17,7 @@ message = {
 }
 result = {
   conversationId, messageId, reply,
-  sources: [{ kind, id, title }],               // kind: memory_record | document | task
+  sources: [{ kind, id, title }],               // kind: memory_record | document | task | project
   files:   [{ versionId, name }],
   pending: [{ kind, id, title, options? }],     // kind: confirmation | question; options: [string]
   cost:    { usd },                             // null when the user may not see costs
@@ -73,7 +73,7 @@ Confirmation ("نعم / لا") is required for: budgets, any setting the model p
 
 "Try again" (rule, `asksRetry`): a request that failed for the budget, the provider, too many steps, a refused answer or an internal error is kept in `meta.retry` of the reply for 48 hours. The words "try again" and nothing else run it again. Commands, voice notes and small talk in between do not lose it; a later request the model answered does. In the group each person repeats only their own.
 
-What is stored (rule, `parseHoldings`): how many projects or files there are, which projects, the files of one project. Counted in the database within what the person may see (shared only in the group), no model. The words for project are recognised when cut short or with one wrong letter. Anything more specific ("the late projects") goes on to the model, which has no tool for listing projects.
+What is stored (rule, `parseHoldings`): how many projects or files there are, which projects, the files of one project. Counted in the database within what the person may see (shared only in the group), no model. The words for project are recognised when cut short or with one wrong letter. Anything more specific ("the late projects") goes on to the model, which has `list_projects` (`projects.js`): files by kind, open tasks and last activity per project, or only the projects without a kind of file. Counts cover what the person may see, are left out without the right to them, and are shared-only in the group. `entities.status` holds only `registered` until T-024 defines more, so the tool says that open, late or finished is not recorded.
 
 One question in two messages: when the person's previous message is under two minutes old and was not understood (or is still being worked on), a following message of up to three words is read together with it. Its own rules are tried first; thanks, yes, no and the like are never joined.
 
@@ -84,7 +84,7 @@ Instructions: the part that is the same for every message comes first; `cacheCha
 ## Working rules (D-048)
 Held by code, whatever the model writes:
 - "Register only": the words or the file are stored and the turn ends; no model, search, job or message.
-- "The information only": only the five reading tools exist in that request.
+- "The information only": only the six reading tools exist in that request.
 - "Preliminary": the answer starts with a line that says so.
 - A letter or e-mail is a draft and says so. There is no sending tool. One added later must carry `sends: true`: it then waits for the person every time, and is not offered when a draft was asked for. An address that appears nowhere in the conversation is refused. A text that mentions an attachment without a file is pointed out.
 - "The same CC": taken from the quoted message, or from the only CC line in the last 50 messages of the conversation, and the source is named. None or several: the brain asks, then continues the original request.
@@ -102,6 +102,7 @@ Wired in `index.js` by the planning thread (3524bc1).
 Extra tools (web search, T-022): pass `deps.tools = { name: { description, args, needs: 'internet', run(ctx, args) -> { data, items? } } }`. A tool is offered only when the plan allows it.
 
 ## Known limits
+- Project names have no visibility: everyone with `memory.read` sees them, also when registered in a private chat (kept so on purpose, D-038).
 - Figures written as words ("خمسمية") are not checked; only digits are.
 - Contradictions are found for figures with the same unit about the same words, not for differences in meaning.
 - A person who may not approve cannot replace an approved record: the new statement is saved as a draft with a row in `approvals` (`subject_kind = 'memory_record'`). The core approvals endpoint calls `approveMemory`.
@@ -114,19 +115,6 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - Uploads under `inbox/` that are never sent are not cleaned up.
 
 No dependency added.
-
-## Proposal: projects as a source (Designed, not built; for T-024)
-
-Problem: a company statement needs a source read in that turn, and a project is not one. So the model can neither list projects nor answer "which projects have no quotation yet". Only the fixed rule (`parseHoldings`) lists them.
-
-- **Contract**: `sources[].kind` gets one more value, `project`: `{ kind: 'project', id: <entities.id>, title: <entities.name> }`. An addition only. The Workspace page (`_worker/workspace/hq-brain.js`) and the Telegram bridge print the title of any source whatever its kind, so both show it without a change; a link to a project page can follow.
-- **Tool** `list_projects`, reading only, also offered for "information only": `{ "project"?: name, "without"?: document kind }`. Per project: `id`, `name`, `status`, `registered` (date), `files` (count by document kind), `open_tasks` (count), `last_activity` (date). At most 50, newest activity first, with the total. No content, prices or parties: those stay with `search_documents` and `current_document`.
-- **Who sees what**: names need `memory.read`, as today. File counts need `document.read`, task counts `task.read`; without the right the field is left out, not shown as 0. Counts cover only what the person may see. In the group only `shared` rows count, and the answer says so when it depends on a count.
-- **Status**: `entities.status` holds only `registered` today. Until T-024 defines who sets other values, the tool must not call a project open, late or finished.
-- **To decide**: `entities` has no visibility, so the name of a project registered in a private chat is seen by everyone with `memory.read`. Keep it so (simplest, proposed), or add a visibility column.
-- **Acceptance**: "which projects have no quotation" answered with project sources; a person without `document.read` gets no file counts; private files change nobody else's counts; "the late projects" is answered with "no recorded state", not a guess.
-
-No migration is needed unless a visibility column is chosen.
 
 ## Resume point
 A budget exists on staging (D-052). Run the acceptance tests against a real economy and balanced model and tune the prompt.

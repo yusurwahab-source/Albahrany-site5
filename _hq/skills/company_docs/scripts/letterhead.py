@@ -200,6 +200,7 @@ def signatures(doc, parties):
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     for cell, party in zip(t.rows[0].cells, parties):
         cell.paragraphs[0].add_run(party).bold = True
+        cell.paragraphs[0].paragraph_format.space_before = Pt(18)
         for word in (words["name"], words["sign"], words["date"]):
             p = cell.add_paragraph(f"{word}: ........................")
             p.paragraph_format.space_before = Pt(10)

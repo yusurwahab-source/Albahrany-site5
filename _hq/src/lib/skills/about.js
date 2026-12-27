@@ -2,6 +2,8 @@
 // Keep it honest: `tested` says only what was really checked, `notTested` what a person should not
 // assume. Whether a skill has ever worked in the real sandbox is counted from the jobs, not written here.
 import { requirePermission } from '../permissions.js';
+import { PACKAGES } from './packages.js';
+import { CHECKED } from './checked.js';
 
 const OFFICE = 'فتح الملفات ببرامج مايكروسوفت نفسها. الفحص صار ببرنامج LibreOffice.';
 export const ABOUT = {
@@ -35,11 +37,17 @@ export const ABOUT = {
   },
 };
 
+/** When this package last built its sample in a development session with every check passed, and what was checked. Null when that was another package. */
+export function lastCheck(name, checked = CHECKED) {
+  const c = checked[name];
+  return c && c.sha256 === PACKAGES[name]?.sha256 ? { at: c.at, checks: c.checks } : null;
+}
+
 /** For the skills library page. realRuns counts finished jobs in a real sandbox; the scripted one for tests is left out. */
 export async function skillsLibrary(env, user) {
   await requirePermission(env.HQ_DB, user, 'job.read');
   const rows = (await env.HQ_DB.prepare(`SELECT s.name, s.status, s.current_version version,
       (SELECT COUNT(*) FROM exec_jobs j WHERE j.status = 'done' AND j.runtime != 'mock' AND EXISTS (SELECT 1 FROM json_each(j.skills) x WHERE json_extract(x.value, '$.name') = s.name)) realRuns
       FROM skills s WHERE s.environment = 'heavy' AND s.status != 'retired' ORDER BY s.rowid`).all()).results || [];
-  return rows.map((r) => ({ ...r, ...(ABOUT[r.name] || { title: r.name, does: null, tested: null, notTested: null }) }));
+  return rows.map((r) => ({ ...r, lastCheck: lastCheck(r.name), ...(ABOUT[r.name] || { title: r.name, does: null, tested: null, notTested: null }) }));
 }

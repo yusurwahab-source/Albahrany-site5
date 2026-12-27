@@ -3,6 +3,7 @@
 import { readDocx, readXlsx } from './office.js';
 
 const MAX_TEXT = 3_000_000;       // characters indexed per file
+const MOSTLY_BROKEN = 0.3;        // above this share of unreadable characters only sound fonts are kept
 export const MIN_PAGE = 15;              // fewer visible characters than this means the page is a picture
 
 const MIME = {
@@ -104,6 +105,13 @@ export function restoreCodes(pages) {
   }
   return shifted.size ? pages.map((items) => items.map((it) => (shifted.has(it.fontName) ? { ...it, str: shift(it.str) } : it))) : pages;
 }
+/** Items of the fonts whose letters can all be read. In a font of codes even what looks like a figure is a letter. */
+export function soundFonts(pages) {
+  const fonts = new Map();
+  for (const it of pages.flat()) fonts.set(it.fontName, (fonts.get(it.fontName) || '') + it.str);
+  const sound = new Set([...fonts].filter(([, text]) => visible(text) >= 20 && unreadable(text) === 0).map(([font]) => font));
+  return pages.map((items) => items.filter((it) => sound.has(it.fontName)));
+}
 const shift = (s) => [...s].map((c) => String.fromCharCode(c.charCodeAt(0) + 29)).join('');
 
 async function readPdf(bytes) {
@@ -116,8 +124,12 @@ async function readPdf(bytes) {
       pages.push((await page.getTextContent()).items.filter((i) => i.str));
       page.cleanup();
     }
-    const units = restoreCodes(pages).map((items, i) => ({ page: i + 1, text: linesFromItems(items) }));
-    return { pages: pdf.numPages, units, paged: true };
+    const lines = (list) => list.map((items, i) => ({ page: i + 1, text: linesFromItems(items) }));
+    const restored = restoreCodes(pages);
+    const units = lines(restored);
+    if (unreadable(units.map((u) => u.text).join('')) <= MOSTLY_BROKEN) return { pages: pdf.numPages, units, paged: true };
+    const kept = lines(soundFonts(restored));
+    return kept.some((u) => visible(u.text) >= MIN_PAGE) ? { pages: pdf.numPages, units: kept, partial: true } : { pages: pdf.numPages, units, paged: true };
   } finally { await pdf.destroy?.(); }
 }
 
@@ -157,7 +169,7 @@ export async function extractText(bytes, fileName) {
   for (const u of r.units) u.text = u.text.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const all = r.units.map((u) => u.text).join('');
   const broken = unreadable(all);
-  if (broken > 0.3) return { ...none('needs_ocr', 'the fonts in the file do not map to letters'), pages: r.pages };
+  if (broken > MOSTLY_BROKEN) return { ...none('needs_ocr', 'the fonts in the file do not map to letters'), pages: r.pages };
   const empty = r.paged ? r.units.filter((u) => visible(u.text) < MIN_PAGE).map((u) => u.page) : [];
   if (r.paged ? empty.length === r.units.length : !visible(all)) {
     return { ...none(r.paged || r.hasImages ? 'needs_ocr' : 'extracted', r.paged || r.hasImages ? 'scan' : 'the file is empty'), pages: r.pages };
@@ -172,6 +184,7 @@ export async function extractText(bytes, fileName) {
     left -= u.text.length;
   }
   if (left < 0) notes.push('very long file: only the first ' + MAX_TEXT + ' characters are indexed');
-  if (broken > 0.01) notes.unshift(PARTLY_UNREADABLE);
-  return { status: broken > 0.01 ? 'needs_ocr' : 'extracted', pages: r.pages, units, note: notes.join('; ') || null };
+  const partly = r.partial || broken > 0.01;
+  if (partly) notes.unshift(PARTLY_UNREADABLE);
+  return { status: partly ? 'needs_ocr' : 'extracted', pages: r.pages, units, note: notes.join('; ') || null };
 }

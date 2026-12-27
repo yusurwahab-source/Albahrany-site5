@@ -19,6 +19,8 @@ import { handleMessage } from './lib/brain/index.js';
 import { runCoordination } from './lib/brain/coordination.js';
 import { checkResearch } from './lib/research/index.js';
 import { routes as workspaceRoutes } from './api/workspace-ui.js';
+// Website requests come in through a service binding to this entrypoint, never through the public address (T-034).
+export { websiteIntake } from './api/website.js';
 // What the channels need from the other streams: the brain answers, the documents hand out files.
 export const channels = { getFile, handleMessage };
 streamRoutes.push(...channelRoutes(channels), ...executionRoutes(), ...documentRoutes(), ...chatRoutes, ...workspaceRoutes);

@@ -15,7 +15,7 @@ import { heavyWork } from './profiles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, fold, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, parseTeach, parseTakeBack, parseCorrection, asksSelfReview, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles, FILES_AND_WEB } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -24,6 +24,8 @@ import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
 import { findAlerts, alertsText } from './alerts.js';
 import { LIMITS, securityCheck, securityText, repeatedWork, repeatedText, skillsReview, skillsText, projectRisks, risksText } from './checks.js';
+import { parseWebsite, websiteRequests, requestItem, listText, oneText, VISITOR_NOTE } from './website.js';
+import * as learn from './learn.js';
 import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
@@ -208,6 +210,16 @@ async function fileAttachments(ctx, attachments) {
 // --- rules: records, registration, commands ---------------------------------------------------
 async function rules(ctx, text, deps) {
   const { db } = ctx;
+  const lesson = await learning(ctx, text);
+  if (lesson) return lesson;
+  const site = parseWebsite(text);
+  if (site) return onDuty(ctx, 'sales_agent', async () => {
+    if (ctx.group) return { basis: 'chat', reply: 'طلبات الموقع بيها معلومات تواصل، فأعرضها بالمحادثة الخاصة، مو بالمجموعة.' };
+    const rows = await websiteRequests(db, ctx.user, site.ref);
+    if (site.ref && !rows.length) return { basis: 'unknown', reply: `ما لكيت طلب بالرقم ${site.ref}.` };
+    if (rows.length) ctx.tainted = true;                       // the visitor's words are in this conversation now
+    return { basis: 'company', reply: site.ref ? oneText(rows[0]) : listText(rows), sources: rows.slice(0, 10).map(requestItem) };
+  });
   const record = parseRecord(text);
   if (record) return onDuty(ctx, 'knowledge_manager', () => statement(ctx, record));
 
@@ -271,6 +283,47 @@ async function rules(ctx, text, deps) {
   if (!parsed.rest.length) return out;
   const more = await think(ctx, [...parsed.rest, ...parsed.modifiers].join('. '), deps, { items: [] });
   return { ...more, reply: `${out.reply}\n\n${more.reply}`, pending: more.pending?.length ? more.pending : out.pending, sources: [...sources, ...(more.sources || [])] };
+}
+
+/** Teaching, taking back, corrections and the review of the brain's own work. */
+async function learning(ctx, text) {
+  if (asksSelfReview(text)) return ctx.group ? { basis: 'chat', reply: 'هذا أعرضه بالمحادثة الخاصة، مو بالمجموعة.' } : onDuty(ctx, 'skills_developer', async () => { const r = await learn.selfReview(ctx); ctx.visibility = 'restricted'; return { basis: 'company', reply: learn.selfReviewText(r) }; });
+  const wrong = parseCorrection(text);
+  if (wrong) {
+    const before = (await store.recentMessages(ctx.db, ctx.conv, ctx.messageId, 1))[0];
+    // the words alone say that something is wrong; with more, the model answers again
+    return before?.direction === 'out' && await learn.noteCorrection(ctx, text, before) && wrong === 'bare' ? { basis: 'chat', reply: 'سجلتها. شنو الصحيح؟' } : null;
+  }
+  const roles = (await listRoles(ctx.db, ctx.user)).map((r) => ({ name: r.name, title: r.definition.title_ar }));
+  const teach = parseTeach(text, roles), back = !teach && parseTakeBack(text, roles);
+  if (!teach && !back) return null;
+  if (teach?.loose && !(await scopeFor(ctx.db, ctx.user, 'roles.write'))) return null;     // an ordinary sentence from everybody else
+  if (ctx.group) return { basis: 'chat', reply: 'التعليم يصير بالمحادثة الخاصة، مو بالمجموعة.' };
+  if ((teach || back).unknown) return { basis: 'chat', reply: 'ما عندي موظف بهذا الاسم. اكتب اسمه مثل ما مكتوب بصفحة الفريق، أو اكتب «تعلم: ...» لكل الشغل.' };
+  const role = (teach || back).role || ctx.asRole || learn.EVERYONE, who = role === learn.EVERYONE ? 'كل الشغل' : roles.find((r) => r.name === role).title;
+  if (back) return onDuty(ctx, 'skills_developer', async () => {
+    const r = await learn.takeBack(ctx, role);
+    if (!r) return { basis: 'chat', reply: `ماكو تعليمات مضافة إلى ${who}.` };
+    return { basis: 'action', reply: `رجعت النسخة السابقة إلى ${who}. انشالت: ${r.dropped.join('، ')}.${r.left.length ? `\nالباقي:\n${r.left.map((l) => `- ${l}`).join('\n')}` : ''}` };
+  });
+  if (!teach.line) return { basis: 'chat', reply: 'شنو التعليمة؟ اكتبها بعد النقطتين.' };
+  return onDuty(ctx, 'skills_developer', async () => {
+    const r = await learn.propose(ctx, role, teach.line);
+    if (r.problem) return { basis: 'chat', reply: r.problem };
+    const title = `أجرب «${teach.line}» على ${who}؟`;
+    return { basis: 'chat', reply: `${title} (نعم / لا)\nأجاوب على طلبين سابقين مرة بدونها ومرة وياها، وتشوف الفرق قبل ما تعتمدها. التجربة تصرف شوية من ميزانية الذكاء وما تغير شي.`,
+      pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'confirmation', title, options: ['نعم', 'لا'], payload: { type: 'learn', step: 'trial', role, who, version: r.version } })] };
+  });
+}
+async function learnStep(ctx, p) {
+  if (p.step === 'apply') {
+    const done = await learn.apply(ctx, p.role, p.version);
+    return done ? { basis: 'action', reply: `تم. من هسه أشتغل بيها إلى ${p.who}. إذا ما عجبتك اكتب «رجع تعليمات${p.role === learn.EVERYONE ? '' : ` ${p.who}`}».` } : { basis: 'chat', reply: 'تغيرت التعليمات من بعد التجربة، فما طبقتها. اكتبها مرة ثانية حتى أجربها على الجديد.' };
+  }
+  const r = await learn.trial(ctx, p.role, p.version, ctx.deps.registry);
+  if (r.problem) return { basis: 'chat', reply: r.problem };
+  const title = `أعتمد التعليمة إلى ${p.who}؟`;
+  return { basis: 'chat', reply: `${r.shown}\n\n${title} (نعم / لا)`, pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'confirmation', title, options: ['نعم', 'لا'], payload: { ...p, step: 'apply' } })] };
 }
 
 /** The checks of the security, automation and skills roles, answered from the records with what they cannot do. */
@@ -501,7 +554,8 @@ async function answerOpen(ctx, open, text) {
   if (!(await store.closeQuestion(ctx.db, open.id, 'answered'))) return { basis: 'chat', reply: 'هذا السؤال انجاوب من قبل.' };
 
   if (open.kind === 'confirmation') {
-    if (i === 1) return { basis: 'chat', reply: 'تمام، ما سويت شي.' };
+    if (i === 1) { if (p.type === 'learn') await learn.refuse(ctx, p.role, p.version); return { basis: 'chat', reply: 'تمام، ما سويت شي.' }; }
+    if (p.type === 'learn') return onDuty(ctx, 'skills_developer', () => learnStep(ctx, p));
     if (p.type === 'state') return recordStated(ctx, p, p.choices[0]);
     if (p.type === 'setting') { await setSetting(ctx.db, ctx.user, p.key, p.value, p.scope); return { basis: 'action', reply: `تم: ${open.title.replace(/؟$/, '')}.` }; }
     ctx.support(JSON.stringify(p.actions.map((a) => a.args)));   // the person saw and accepted these words
@@ -653,6 +707,7 @@ async function think(ctx, text, deps, files) {
   if (ctx.limits?.infoOnly) plan = { ...plan, tools: { internet: false, deepResearch: false, sandbox: false } };
   try { await ctx.duty.begin(worker); await ctx.duty.credit(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
   ctx.internet = plan.tools.internet;
+  ctx.learned = await learn.instructionsFor(db, role?.name);
   const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });
   await ctx.duty.end(r.failed ? 'stopped' : 'done', worker);
 
@@ -672,6 +727,7 @@ async function think(ctx, text, deps, files) {
     if (ctx.states && asksLatest(text)) out.reply += `\n${statesNote(ctx.states)}`;
     const past = provenance([...new Set([...r.sources, ...r.files])], r.reply);
     if (past) out.reply += `\n${past}`;
+    if (ctx.visitor) out.reply += `\n${VISITOR_NOTE}`;
     if (r.basis === 'general') out.reply += '\n(معلومة عامة، مو من سجلات الشركة)';
     if ([...r.sources, ...r.files].some((i) => i.unsure)) out.reply += '\n(الملفات نفسها ما تتفق على الأحدث، فتأكد منها قبل الاعتماد عليها)';
     if ([...r.sources, ...r.files].some((i) => i.ocrConfidence != null)) out.reply += '\n' + OCR_NOTE;

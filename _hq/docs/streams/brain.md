@@ -208,6 +208,34 @@ What remains:
 - Whether a real model resists an instruction in a file is not measured. The barrier is that the code asks before anything is changed; what the reply says can still be coloured by the file.
 - Text quoted from another chat (`external_reply`) is not passed to the brain at all, so the person gets an answer without it.
 
+## Learning how to work (T-032, `learn.js`, migration 0207)
+- **Teach:** the owner writes «علم مهندس التكييف: ...», «تعلم: ...» for all work, or «من هسه دايماً ...». Nothing is spent or changed before a yes.
+- **Trial:** up to two requests (the owner's own last ones for that employee, then the role's sample) are answered twice, side by side: with the version in use and with the new one. Tools that write or send are not offered, and there is no internet or heavy work. The model calls count against the budgets like any other.
+- **Decision:** a version that loses an answer the old one had, that gave no answer at all, or whose trial was stopped (budget, provider) is not offered. Otherwise the owner sees both answers and says yes or no. A yes is refused when another version was approved since the trial.
+- **Take back:** «رجع تعليمات مهندس التكييف» returns to the version before, at once. Every version stays in `role_instructions` with its result.
+- An instruction is text for the model, placed under the rules. Permissions, approvals and the checks on an answer are code, so it cannot change them. It applies to everybody who asks that employee. Only `roles.write` (the owner) teaches.
+- **Corrections:** «جوابك غلط» after an answer is kept in `lessons` with the answer and the employee; the words are shown only to the person who said them.
+- **Review:** «راجع أداءك» or «شنو تعلمت» counts the last 30 days by rule: answered, not found, not finished and why, corrected, and the instructions in force. An employee corrected three times or more is named, with how to teach it. The brain writes no instruction by itself.
+- **Not covered:** the packaged heavy skills (`_hq/skills/`) ship with the code. Their versions change by a tested release and go back with it, not from the chat. The trial compares outcomes by rule; whether an answer is better is the owner's judgement.
+
+## Website requests (HQ side of T-034, `website.js`, migration 0208)
+**Contract for the website Worker (stream E, staging first).** The way in is a named entrypoint, not a route: only a Worker of this account that binds it can call it, and the public address of HQ never reaches it. So there is no shared secret to set or leak.
+```jsonc
+"services": [ { "binding": "HQ_INTAKE", "service": "albahrany-hq-staging", "entrypoint": "websiteIntake" } ]
+```
+`env.HQ_INTAKE.fetch('https://hq.internal/requests', { method: 'POST', body: JSON.stringify({ id, services, name, contact, text }) })`
+- `id`: the reference, `AB-2026-0001`. `services`: list of keys from `_build/services.json`; an unknown key becomes `other`. `name` up to 120, `contact` up to 250 (telephone and e-mail in one line), `text` up to 5000 characters; longer is cut. No attachments. All five are required.
+- `201 { ref, created: true }`, or `200 { ref, created: false }` when the reference is already there: sending again is safe, and the first content stays. `400` = against the contract, do not repeat. `5xx` or a thrown error = try again later.
+- Call it after the request is saved, with `ctx.waitUntil`. A failure here must never change what the visitor is told. HQ must be deployed with the entrypoint before the website binds it.
+
+**What happens.** One opportunity and one shared task, "follow up request AB-…", requested by the owner, with nobody assigned and a follow-up after 24 hours. No model call, search, message or project. The task is the state: when it is closed, the request leaves the list.
+
+**A visitor's words are never ours.** The task holds only the reference and the service. The text is stored in `opportunities`, shown line by line as a quotation with a note that it is a visitor's and unconfirmed, and reading it marks the conversation as outside text: anything that writes then waits for a yes, in the next message too. Contact details are not shown in the group.
+
+**In the chat, by rule:** «شنو طلبات الموقع» and «طلب AB-2026-0001»; the model has `website_requests`, and the sales role works with it. In `sources` the kind is `opportunity`, with the reference as id.
+
+Checked in local workerd with two Workers: the binding answers 201, 200 and 400, the public address 404. Not deployed.
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

@@ -63,7 +63,7 @@ const alike = (a, b) => { const n = [...a].filter((w) => b.has(w)).length; retur
 /** Work done again and again: tasks with the same words, and what this person asked for in the same words. */
 export async function repeatedWork(ctx, { nowMs = Date.now() } = {}) {
   const since = new Date(nowMs - WINDOW.repeats * DAY).toISOString(), scope = await requirePermission(ctx.db, ctx.user, 'task.read'), v = visibilityWhere(scope, ctx.user);
-  const tasks = (await rows(ctx.db, `SELECT id, title AS text, visibility, created_at FROM tasks WHERE created_at >= ? AND status != 'cancelled' AND COALESCE(source_ref, '') NOT LIKE 'review:%' AND ${v.sql.replace('owner_id', 'requester_id')} ORDER BY created_at`, since, ...v.args)).filter((t) => !ctx.group || t.visibility === 'shared');
+  const tasks = (await rows(ctx.db, `SELECT id, title AS text, visibility, created_at FROM tasks WHERE created_at >= ? AND status != 'cancelled' AND COALESCE(source_ref, '') NOT LIKE 'review:%' AND COALESCE(source_ref, '') NOT LIKE 'website:%' AND ${v.sql.replace('owner_id', 'requester_id')} ORDER BY created_at`, since, ...v.args)).filter((t) => !ctx.group || t.visibility === 'shared');
   const asked = ctx.group ? [] : await rows(ctx.db, "SELECT id, text, created_at FROM messages WHERE direction = 'in' AND trust = 'internal' AND sender_id = ? AND created_at >= ? AND id != ? AND length(text) < 200 ORDER BY created_at", ctx.user.id, since, ctx.messageId || '');
   const groups = (list) => {
     const out = [];

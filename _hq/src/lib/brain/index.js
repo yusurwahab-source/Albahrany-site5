@@ -21,6 +21,7 @@ import { provenance, versionStates, stateLine, statesNote, kindName } from './of
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
+import { findAlerts, alertsText } from './alerts.js';
 import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
@@ -183,6 +184,7 @@ async function fileAttachments(ctx, attachments) {
 
 // --- rules: records, registration, commands ---------------------------------------------------
 async function rules(ctx, text, deps) {
+  const { db } = ctx;
   const record = parseRecord(text);
   if (record) return onDuty(ctx, 'knowledge_manager', () => statement(ctx, record));
 
@@ -208,6 +210,12 @@ async function rules(ctx, text, deps) {
   if (asksOpenQuestions(text)) return onDuty(ctx, 'knowledge_manager', () => openQuestions(ctx));
   const office = parseOffice(text);
   if (office === 'review') return onDuty(ctx, 'operations_manager', async () => { const r = await workReview(ctx); return { basis: 'company', reply: reviewText(r), sources: reviewItems(r).slice(0, 10) }; });
+  if (office === 'attention') return onDuty(ctx, 'operations_manager', async () => {
+    if (ctx.group) return { basis: 'chat', reply: 'هذا أعرضه بالمحادثة الخاصة، مو بالمجموعة.' };
+    const all = (await db.prepare('SELECT id, name, role FROM users WHERE active = 1').all()).results || [];
+    ctx.visibility = 'restricted';
+    return { basis: 'company', reply: alertsText(await findAlerts(db, ctx.user, all)) || 'ماكو شي منسي أو ينتظر قرارك بالسجلات.' };
+  });
   if (office) return onDuty(ctx, 'coordination_officer', async () => { const r = await coordinationCheck(ctx); return { basis: 'company', reply: coordinationText(r, PROJECT_STATES), sources: coordinationItems(r).slice(0, 10) }; });
   if (requestLimits(text).registerOnly) {
     const body = registerBody(text);

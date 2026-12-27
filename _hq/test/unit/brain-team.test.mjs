@@ -160,3 +160,9 @@ test('one scope in two wordings is not called different, and a price takes the c
   assert.deepEqual(ok, { differences: [{ id: 'b', value: 400, currency: 'EUR' }], notes: [] });
   for (const [same, theirs] of [[false, 'يشمل النقل، 2 شاحنة'], [undefined, 'يشمل النقل، 2 شاحنة'], [true, 'يشمل النقل، 3 شاحنة'], [true, 'النقل غير مشمول، 2 شاحنة']]) assert.deepEqual(checkTable(rows(same, theirs), docs).notes.map((n) => n.code), ['scope_differs'], theirs);
 });
+
+test('the model may name a project the way people do', async () => {
+  const s = await setup({ theirs: null }); let seen = '';
+  await s.say('شنو عدنا عروض؟', scripted({ tool: 'list_documents', args: { project: 'النخيل' } }, (q) => { seen = JSON.stringify(q.messages.at(-1)); return { reply: 'عرض واحد.', basis: 'chat' }; }));
+  assert.match(seen, /our\.docx/);
+});

@@ -33,7 +33,7 @@ import { linkItems, linksOf } from './depend.js';
 import { workReview, reviewItems, coordinationCheck, coordinationItems } from './office.js';
 import { websiteRequests, requestItem } from './website.js';
 import { KINDS } from '../documents/classify.js';
-import { QUALITY, FEATURES, PROJECT_STATES } from './control.js';
+import { QUALITY, FEATURES, PROJECT_STATES, findProject, hintedProject } from './control.js';
 import { USES_IDENTITY } from '../skills/identities.js';
 
 const WEB = ['research', 'study'];   // skills that work on the open web
@@ -75,7 +75,8 @@ function when(v, field) {
 }
 async function projectNamed(ctx, name) {
   if (!name) return ctx.conv.project_id || null;
-  const p = (await listProjects(ctx.db, ctx.user)).find((x) => x.id === name || norm(x.name) === norm(name));
+  const all = await listProjects(ctx.db, ctx.user), said = norm(name);
+  const p = all.find((x) => x.id === name || norm(x.name) === said) || findProject(said, all, null).project || hintedProject(`مشروع ${said}`, all);
   if (!p) throw bad(`no registered project named "${name}"`);
   return p.id;
 }

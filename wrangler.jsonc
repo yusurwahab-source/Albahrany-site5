@@ -35,6 +35,13 @@
   "triggers": { "crons": ["0 3 * * *", "*/5 * * * *"] },
   // Workers AI: speech to text for starred voice messages only (lib/transcribe.js)
   "ai": { "binding": "AI" },
+  // the company brain (_hq/, a separate Worker with its own data). HQ serves the workspace's brain section to the
+  // people the brain knows; HQ_INTAKE hands it each saved website request (lib/hq-intake.js), through an entrance no
+  // public address has. Without them the section is hidden and requests stay in the dashboard only
+  "services": [
+    { "binding": "HQ", "service": "albahrany-hq" },
+    { "binding": "HQ_INTAKE", "service": "albahrany-hq", "entrypoint": "websiteIntake" }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "albahrany-db", "database_id": "0a1ecfa1-7185-4d64-96c1-aa56edd04c80", "migrations_dir": "_worker/migrations" }
   ],
@@ -57,9 +64,7 @@
       // agenda reminders run, to test phone notifications
       "triggers": { "crons": ["*/5 * * * *"] },
       "ai": { "binding": "AI" },
-      // the company brain (_hq/, a separate Worker). Staging only: production gets its own binding when the
-      // owner approves it; without one the workspace hides everything about the brain
-      // HQ_INTAKE hands it each saved website request (lib/hq-intake.js), through an entrance no public address has
+      // the brain's staging Worker: never the production one
       "services": [
         { "binding": "HQ", "service": "albahrany-hq-staging" },
         { "binding": "HQ_INTAKE", "service": "albahrany-hq-staging", "entrypoint": "websiteIntake" }

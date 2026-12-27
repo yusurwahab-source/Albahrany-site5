@@ -7,10 +7,14 @@ Maturity: **Implemented**. Each script was run on synthetic files on a developme
 - `listSkills(env, { projectId, taskId })` -> `[{ name, description, status }]`: all that a planner's context needs.
 - `startJob(..., { skills: ['docx'] })` (also `POST /api/jobs`): loads only the named skills, at most 3 per job. The runtime gets the package as a file and a short instruction to set it up and read its SKILL.md. The job records name and version; each use logs `skill.used`.
 - Refused: unknown or retired skills, a skill switched off with `feature.skill_<name>` = false (whole system, project or task), and in production every skill whose status is not `approved`.
-- To change a skill: edit it, raise its version in `skills/build.mjs`, run the build, add a `skill_versions` row in a migration.
+- To change a skill: edit it, raise its version in `skills/build.mjs`, run the build and `node skills/check.mjs`, add a `skill_versions` row in a migration.
 
 ## The skills library page
 `GET /api/skills` gives for each skill, in plain Arabic: what it does, what was tested, what was not, its status and version, and `realRuns`. The texts are in `src/lib/skills/about.js`, the one place to change them; a test fails when a skill has none. `realRuns` is counted from finished jobs in a real sandbox, so the page cannot claim a use that never happened. **It is 0 for all of them on 2026-12-27.**
+
+`lastCheck` says when this very package last built its whole sample with every check passed, and what was checked: `{ at, checks: [Arabic sentence] }`, or null. The samples are in `skills/samples/`. The unit tests build all seven on every run (where Python and LibreOffice are present), and `node skills/check.mjs` records the result in `src/lib/skills/checked.js`, tied to the package's hash, so a changed skill loses its check until it is run again. **It is a check in a development session with invented content, not a run in the sandbox by an agent**; the page should say so.
+
+To look at the company documents with a real letterhead: `node skills/check.mjs --only company_docs --identity <file.json> --out <folder>`. They hold places to fill in and nothing else. Letterhead files stay out of the repository.
 
 Samples from an invented study (Word, Excel, PowerPoint) are in the project files under `ai-hq/skill-samples/`. They were made in a development session, not by an agent in the sandbox.
 

@@ -1,0 +1,419 @@
+{
+ "question": "مثال بأرقام مخترعة: جدوى ورشة تجميع وحدات تهوية",
+ "language": "ar",
+ "as_of": "2026-12-27",
+ "answer": "هذا مثال لشكل الدراسة فقط، وكل الشركات والأرقام والمصادر فيه مخترعة. بالحالة الأساسية المشروع يسترد كلفته، وبالحالة المتحفظة لا يستردها خلال مدة الدراسة. أكثر رقم يغير النتيجة هو عدد الوحدات المباعة.",
+ "sources": [
+  {
+   "id": "S1",
+   "title": "Invented market note",
+   "publisher": "مؤسسة مخترعة أ",
+   "url": "https://market.example.com/note",
+   "published": "2026-05",
+   "accessed": "2026-12-27"
+  },
+  {
+   "id": "S2",
+   "title": "Invented unit data sheet",
+   "publisher": "مصنع مخترع أ",
+   "url": "https://maker-a.example.com/sheet",
+   "published": "2025-11",
+   "accessed": "2026-12-27"
+  },
+  {
+   "id": "S3",
+   "title": "Invented unit catalogue",
+   "publisher": "مصنع مخترع ب",
+   "url": "https://maker-b.example.com/catalogue",
+   "published": null,
+   "accessed": "2026-12-27"
+  },
+  {
+   "id": "S4",
+   "title": "Invented fan price list",
+   "publisher": "مورد مخترع ج",
+   "url": "https://supplier-c.example.com/list",
+   "published": "2026-08-14",
+   "accessed": "2026-12-27"
+  },
+  {
+   "id": "S5",
+   "title": "Invented panel offer page",
+   "publisher": "مورد مخترع د",
+   "url": "https://supplier-d.example.com/panels",
+   "published": "2026-09",
+   "accessed": "2026-12-27"
+  }
+ ],
+ "statements": [
+  {
+   "id": "F1",
+   "section": "السوق والطلب",
+   "kind": "fact",
+   "text": "الطلب السنوي المعلن 900 وحدة",
+   "evidence": [
+    {
+     "source": "S1",
+     "quote": "the yearly demand is about 900 units in the region"
+    }
+   ]
+  },
+  {
+   "id": "F2",
+   "section": "السوق والطلب",
+   "kind": "fact",
+   "text": "الطلب نما 8% بالسنة الأخيرة",
+   "evidence": [
+    {
+     "source": "S1",
+     "quote": "demand grew by 8% over the last year"
+    }
+   ]
+  },
+  {
+   "id": "I1",
+   "section": "السوق والطلب",
+   "kind": "inference",
+   "text": "حصة 120 وحدة بالسنة الأولى تساوي حوالي 13% من الطلب",
+   "from": [
+    "F1"
+   ],
+   "basis": "قسمة 120 على 900"
+  },
+  {
+   "id": "F3",
+   "section": "المنافسون",
+   "kind": "fact",
+   "text": "مدة تجهيز المصنع أ 14 أسبوع",
+   "evidence": [
+    {
+     "source": "S2",
+     "quote": "standard delivery time is 14 weeks from order"
+    }
+   ]
+  },
+  {
+   "id": "F4",
+   "section": "المنافسون",
+   "kind": "fact",
+   "text": "سمك لوح المصنع أ 50 ملم",
+   "evidence": [
+    {
+     "source": "S2",
+     "quote": "double skin panel with 50 mm insulation"
+    }
+   ]
+  },
+  {
+   "id": "F5",
+   "section": "المنافسون",
+   "kind": "fact",
+   "text": "مدة تجهيز المصنع ب 10 أسابيع",
+   "evidence": [
+    {
+     "source": "S3",
+     "quote": "units are delivered within 10 weeks after approval"
+    }
+   ]
+  },
+  {
+   "id": "F6",
+   "section": "المنافسون",
+   "kind": "fact",
+   "text": "سمك لوح المصنع ب 25 ملم",
+   "evidence": [
+    {
+     "source": "S3",
+     "quote": "casing panels of 25 mm with mineral wool"
+    }
+   ]
+  },
+  {
+   "id": "F7",
+   "section": "الموردون",
+   "kind": "fact",
+   "text": "سعر مروحة المورد ج 640 دولار",
+   "evidence": [
+    {
+     "source": "S4",
+     "quote": "plug fan size 500, unit price USD 640 ex works"
+    }
+   ]
+  },
+  {
+   "id": "F8",
+   "section": "الموردون",
+   "kind": "fact",
+   "text": "ضمان المورد ج 24 شهر",
+   "evidence": [
+    {
+     "source": "S4",
+     "quote": "all fans carry a warranty of 24 months"
+    }
+   ]
+  },
+  {
+   "id": "F9",
+   "section": "الموردون",
+   "kind": "fact",
+   "text": "سعر متر اللوح عند المورد د 38 دولار",
+   "evidence": [
+    {
+     "source": "S5",
+     "quote": "sandwich panel 50, price USD 38 per square metre"
+    }
+   ]
+  },
+  {
+   "id": "A1",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "الاستثمار الأولي 520000 أو 450000 أو 400000 دولار",
+   "basis": "أرقام مخترعة للمثال. بالدراسة الحقيقية تجي من عروض أسعار"
+  },
+  {
+   "id": "A2",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "وحدات السنة الأولى 80 أو 120 أو 150، والطاقة القصوى 160 أو 240 أو 300",
+   "basis": "أرقام مخترعة للمثال"
+  },
+  {
+   "id": "A3",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "نمو المبيعات 5% أو 15% أو 20% بالسنة",
+   "basis": "أرقام مخترعة للمثال"
+  },
+  {
+   "id": "A4",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "سعر بيع الوحدة 5200 أو 5500 أو 5800 دولار، وكلفتها المتغيرة 4100 أو 3900 أو 3800 دولار",
+   "basis": "أرقام مخترعة للمثال"
+  },
+  {
+   "id": "A5",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "الكلف الثابتة 85000 أو 80000 أو 75000 دولار بالسنة",
+   "basis": "أرقام مخترعة للمثال"
+  },
+  {
+   "id": "A6",
+   "section": "فرضيات النموذج المالي",
+   "kind": "assumption",
+   "text": "رأس المال العامل 25% أو 20% أو 15% من المبيعات، والضريبة 15%، والخصم 14% أو 12% أو 10%",
+   "basis": "أرقام مخترعة للمثال"
+  }
+ ],
+ "comparisons": [
+  {
+   "title": "مقارنة المنافسين",
+   "columns": [
+    "سمك اللوح",
+    "مدة التجهيز",
+    "السعر"
+   ],
+   "rows": [
+    {
+     "name": "مصنع مخترع أ",
+     "cells": [
+      {
+       "text": "50 ملم",
+       "from": [
+        "F4"
+       ]
+      },
+      {
+       "text": "14 أسبوع",
+       "from": [
+        "F3"
+       ]
+      },
+      null
+     ]
+    },
+    {
+     "name": "مصنع مخترع ب",
+     "cells": [
+      {
+       "text": "25 ملم",
+       "from": [
+        "F6"
+       ]
+      },
+      {
+       "text": "10 أسابيع",
+       "from": [
+        "F5"
+       ]
+      },
+      null
+     ]
+    }
+   ]
+  },
+  {
+   "title": "مقارنة الموردين",
+   "columns": [
+    "المادة",
+    "السعر",
+    "الضمان"
+   ],
+   "rows": [
+    {
+     "name": "مورد مخترع ج",
+     "cells": [
+      {
+       "text": "مروحة",
+       "from": [
+        "F7"
+       ]
+      },
+      {
+       "text": "640 دولار",
+       "from": [
+        "F7"
+       ]
+      },
+      {
+       "text": "24 شهر",
+       "from": [
+        "F8"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "مورد مخترع د",
+     "cells": [
+      {
+       "text": "ألواح",
+       "from": [
+        "F9"
+       ]
+      },
+      {
+       "text": "38 دولار للمتر المربع",
+       "from": [
+        "F9"
+       ]
+      },
+      null
+     ]
+    }
+   ]
+  }
+ ],
+ "model": {
+  "currency": "USD",
+  "years": 7,
+  "inputs": {
+   "capex": {
+    "values": [
+     520000,
+     450000,
+     400000
+    ],
+    "from": [
+     "A1"
+    ]
+   },
+   "units_first": {
+    "values": [
+     80,
+     120,
+     150
+    ],
+    "from": [
+     "A2"
+    ]
+   },
+   "units_max": {
+    "values": [
+     160,
+     240,
+     300
+    ],
+    "from": [
+     "A2"
+    ]
+   },
+   "units_growth": {
+    "values": [
+     0.05,
+     0.15,
+     0.2
+    ],
+    "from": [
+     "A3"
+    ]
+   },
+   "price": {
+    "values": [
+     5200,
+     5500,
+     5800
+    ],
+    "from": [
+     "A4"
+    ]
+   },
+   "unit_cost": {
+    "values": [
+     4100,
+     3900,
+     3800
+    ],
+    "from": [
+     "A4"
+    ]
+   },
+   "fixed_cost": {
+    "values": [
+     85000,
+     80000,
+     75000
+    ],
+    "from": [
+     "A5"
+    ]
+   },
+   "working_capital": {
+    "values": [
+     0.25,
+     0.2,
+     0.15
+    ],
+    "from": [
+     "A6"
+    ]
+   },
+   "tax_rate": {
+    "values": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "from": [
+     "A6"
+    ]
+   },
+   "discount_rate": {
+    "values": [
+     0.14,
+     0.12,
+     0.1
+    ],
+    "from": [
+     "A6"
+    ]
+   }
+  }
+ },
+ "gaps": [
+  "أسعار المنافسين غير منشورة",
+  "ضمان الألواح غير مذكور عند المورد د"
+ ]
+}

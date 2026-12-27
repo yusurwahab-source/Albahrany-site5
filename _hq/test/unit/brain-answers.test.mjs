@@ -288,3 +288,16 @@ test('a figure joined to an Arabic particle is read whole', () => {
   f.source('عرضنا 12,500 دولار. عرض المورد 10,000 دولار.');
   assert.deepEqual(checkClaims(f, 'عرضنا أعلى بـ9,999 دولار.', 'company').map((b) => b.value), ['9999'], 'and a wrong one is still caught');
 });
+
+test('a price written the European way is one amount', () => {
+  const read = (t) => numbers(t).map((n) => n.value);
+  assert.deepEqual(read('TOTAL | 254.310,50'), ['254310.5']);
+  assert.deepEqual(read('18,470.00 and 1.500 mm'), ['18470', '1.5'], 'the other notation is unchanged');
+  const f = { ...figureBook(), evidence: new Map(), now: '2026-01-02T10:00' };
+  const text = 'UNIT CURRENCY | EURO\nTOTAL | 254.310,00';
+  f.source(text);
+  f.evidence.set('e', { kind: 'document', id: 'e', fileName: 'e.pdf', docKind: 'supplier_offer', visibility: 'shared', text });
+  assert.deepEqual(checkClaims(f, 'عرض المورد 254,310 يورو.', 'company'), []);
+  assert.deepEqual(checkClaims(f, 'عرض المورد 254.31 يورو.', 'company').map((b) => b.value), ['254.31'], 'never a thousandth of it');
+  assert.equal(checkClaims(f, 'عرض المورد 254,310 دولار.', 'company').length, 1, 'nor in another currency');
+});

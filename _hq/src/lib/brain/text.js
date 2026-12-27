@@ -29,11 +29,16 @@ export const contentWords = (s) => words(s).filter((w) => w.length > 2 && !STOP.
 /** The words of a question worth searching for, in their original spelling. */
 export const searchTerms = (s) => clean(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(fold(w))).join(' ');
 
+// 166.745,00 as European suppliers write it. Only this full form is certain: 20.670 alone may be a decimal.
+const EURO = /^\d{1,3}(?:\.\d{3})+,\d{2}$/;
+const AMOUNT = String.raw`(?:\d{1,3}(?:\.\d{3})+,\d{2}(?![\d,.]\d|\d)|\d+(?:,\d{3})*(?:\.\d+)?)`;
+// A number stands alone or directly after a joined particle: بـ2,500 is 2500.
+const NUMBER = new RegExp(String.raw`(?<![\p{L}\p{N}_.])${AMOUNT}|(?<=(?<![\p{L}\p{N}])(?:[وف]?[بلك]|و)ـ*)${AMOUNT}`, 'gu');
 /** Numbers in a text as canonical strings with their positions. Digits inside ids are not numbers. */
 export function numbers(s) {
   const t = norm(s).replace(/٬/g, ',').replace(/٫/g, '.');
   const out = [];
-  for (const m of t.matchAll(/(?<![\p{L}\p{N}_.])\d+(?:,\d{3})*(?:\.\d+)?|(?<=(?<![\p{L}\p{N}])(?:[وف]?[بلك]|و)ـ*)\d+(?:,\d{3})*(?:\.\d+)?/gu)) out.push({ value: String(Number(m[0].replace(/,/g, ''))), start: m.index, end: m.index + m[0].length, text: t });
+  for (const m of t.matchAll(NUMBER)) out.push({ value: String(Number(m[0].replace(EURO, (x) => x.replace(/\./g, '').replace(',', '.')).replace(/,/g, ''))), start: m.index, end: m.index + m[0].length, text: t });
   return out;
 }
 

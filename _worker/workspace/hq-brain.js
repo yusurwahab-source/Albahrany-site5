@@ -212,7 +212,7 @@ window.ABHQ = function (kit) {
     var mine = m.direction === 'in';
     var parts = [];
     if (mine) { if (m.text) parts.push(h('p', { class: 'text', dir: 'auto' }, m.text)); } else parts.push(kit.aiText(m.text));
-    if (m.attachments && m.attachments.length) parts.push(h('ul', { class: 'hq-files' }, m.attachments.map(function (f) { return h('li', null, icon(kit.fileIcon(f.name)), h('bdi', null, f.name)); })));
+    if (m.attachments && m.attachments.length) parts.push(h('ul', { class: 'hq-files' }, m.attachments.map(function (f) { return h('li', null, icon(kit.fileIcon(f.name)), h('bdi', null, plain(f.name))); })));
     if (m.files && m.files.length) parts.push(h('ul', { class: 'hq-files' }, m.files.map(function (f) { return h('li', null, fileLink(f)); })));
     if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title)); }))));
     // only the newest question can still be answered; the answer is an ordinary message
@@ -227,8 +227,10 @@ window.ABHQ = function (kit) {
     else if (m.created_at) parts.push(h('span', { class: 'when' }, kit.clock(m.created_at)));
     return h('div', { class: 'msg ' + (mine ? 'mine' : 'hq-msg') }, h('div', { class: 'bubble' }, parts));
   }
+  /** A file name as it is: direction marks, which can make "x.exe" read as "x.pdf", are shown as "_". */
+  function plain(name) { return String(name || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_'); }
   function fileLink(f) {
-    return h('a', { href: kit.API + 'hq/files/' + f.versionId.split('/').map(encodeURIComponent).join('/'), download: f.name }, icon('download'), h('bdi', null, f.name));
+    return h('a', { href: kit.API + 'hq/files/' + f.versionId.split('/').map(encodeURIComponent).join('/'), download: plain(f.name) }, icon('download'), h('bdi', null, plain(f.name)));
   }
 
   // ---- sending
@@ -304,7 +306,7 @@ window.ABHQ = function (kit) {
     clear(ui.tray);
     ui.tray.hidden = !conv.files.length;
     conv.files.forEach(function (f) {
-      add(ui.tray, h('li', { class: f.state === 'err' ? 'err' : null }, icon(kit.fileIcon(f.name)), h('bdi', null, f.name),
+      add(ui.tray, h('li', { class: f.state === 'err' ? 'err' : null }, icon(kit.fileIcon(f.name)), h('bdi', null, plain(f.name)),
         f.state === 'up' ? h('span', { class: 'st', role: 'status' }, 'جارٍ الرفع…') : null,
         f.state === 'err' ? h('button', { class: 'link', type: 'button', title: kit.errText(f.error), onclick: function () { upload(f); drawTray(); } }, 'فشل الرفع، أعد المحاولة') : null,
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'إزالة ' + f.name, onclick: function () { conv.files = conv.files.filter(function (x) { return x !== f; }); drawTray(); } }, icon('close'))));
@@ -368,7 +370,7 @@ window.ABHQ = function (kit) {
         var a = fileLink(f);
         a.className = 'main';
         clear(a);
-        add(a, [icon(kit.fileIcon(f.name), 'file-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, f.name)), h('span', { class: 'meta' }, kit.size(f.bytes) + ' · ' + kit.ago(f.created_at))), icon('download')]);
+        add(a, [icon(kit.fileIcon(f.name), 'file-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, plain(f.name))), h('span', { class: 'meta' }, kit.size(f.bytes) + ' · ' + kit.ago(f.created_at))), icon('download')]);
         return h('li', null, a);
       })) : h('p', { class: 'empty-inline' }, 'لا ملفات بعد.')]);
     window.scrollTo(0, y);
@@ -448,7 +450,7 @@ window.ABHQ = function (kit) {
     }));
   }
   function drawResearch(d) {
-    var c = d.counts, byId = {}, sections = [];
+    var c = d.counts, byId = Object.create(null), sections = [];
     d.sources.forEach(function (s) { byId[s.id] = s; });
     d.statements.forEach(function (s) {
       var g = sections.filter(function (x) { return x.name === s.section; })[0];
@@ -479,7 +481,11 @@ window.ABHQ = function (kit) {
   }
   function sourceLink(s) {
     // the address comes from a research record: only an ordinary web page may become a link
-    return /^https?:\/\//i.test(s.url) ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, h('bdi', null, s.title)) : h('bdi', null, s.title);
+    var to = null;
+    try { to = new URL(s.url); } catch (e) { /* not an address */ }
+    if (!to || !/^https?:$/.test(to.protocol)) return h('bdi', null, s.title);
+    // the title is the page's own claim; the site's name shows where the link really leads
+    return [h('a', { href: to.href, target: '_blank', rel: 'noopener noreferrer' }, h('bdi', null, s.title)), h('bdi', { class: 'ai-meta hq-site', dir: 'ltr' }, to.hostname)];
   }
   function statement(s, byId, state) {
     var tag = s.kind === 'inference' ? ['', 'استنتاج'] : s.kind === 'assumption' ? ['', 'افتراض'] : MARK[s.check] || ['', state === 'checking' ? 'قيد الفحص' : 'لم يُفحص'];
@@ -494,7 +500,7 @@ window.ABHQ = function (kit) {
   // ---------------------------------------------------------------- team: the digital employees, as the records show them
   var DEPTS = [['executive', 'الإدارة والتنسيق'], ['engineering', 'الهندسة'], ['commercial', 'التجارية والمالية'], ['research', 'البحث والتطوير'], ['creative', 'التسويق والتصميم'], ['governance', 'الجودة والرقابة']];
   var VIEW3D = 'ab-hq-3d';
-  var office = null, officeRoom = null, teamTimer, loadingOffice = null;
+  var office = null, officeRoom = null, teamTimer, loadingOffice = null, saidSlow = false;
   function showTeam(quiet) {
     if (!quiet) { office = null; officeRoom = null; kit.render([top('team'), kit.skeleton(4)]); }
     api('GET', 'hq/roles').then(kit.live(drawTeam), kit.live(function (e) { if (!quiet) failed('team', e); }));
@@ -553,7 +559,9 @@ window.ABHQ = function (kit) {
       var o = office = window.ABOffice({ h: h,
         onRoom: function (key) { officeRoom = key; under(o); },
         onPerson: function (r) { memberSheet(r, o.data.can_edit); },
-        onLost: kit.live(function () { flatView('توقف العرض ثلاثي الأبعاد على هذا الجهاز. عدنا إلى العرض العادي.'); }) });
+        onLost: kit.live(function () { flatView('توقف العرض ثلاثي الأبعاد على هذا الجهاز. عدنا إلى العرض العادي.'); }),
+        // said once: a person who opens the office again wants it as it is
+        onSlow: kit.live(function () { if (saidSlow) return; saidSlow = true; flatView('العرض ثلاثي الأبعاد بطيء على هذا الجهاز. عدنا إلى العرض العادي.'); }) });
       if (!o) return flatView('هذا الجهاز لا يدعم العرض ثلاثي الأبعاد.');
       o.status = h('p', { class: 'hq-now-line', role: 'status' });
       o.under = h('div');

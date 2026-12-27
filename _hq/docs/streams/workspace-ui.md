@@ -71,5 +71,38 @@ No dependency added.
 - «تحدث معه» on an employee's card starts a new conversation. While the strip above the message box names the employee, each message carries `role` (chat contract, stream B); «العودة إلى العقل» ends it. A retry keeps its employee. The choice is not kept after a reload, and then the strip is gone too.
 - «أجاب: …» under a reply is the `role` the brain returned, never the one the page asked for.
 
+## Security review (T-036, the workspace's part)
+Reviewed 2026-12-27 by reading `_worker/src/api/workspace-hq.js`, its sign-in check, `hq-brain.js`, `hq-office.js` and the helpers they use, and by tests over the brain's real code with hostile data put into the answers. The first two holes, the long names and the link without its site were seen failing before the fix.
+
+| Found | Weight | Now |
+|---|---|---|
+| The name of a file made in a sandbox, or sent by anybody, could carry direction marks, so that a program reads as a PDF in the list and in the downloaded name | Medium | The marks show as `_`, in the page and in the download name |
+| A request without a stated size passed the 25 MB check, and messages and settings had no limit; the brain reads a body whole into memory | Low (signed-in people only) | Refused without a size (411); 25 MB for a file, 1 MB for anything else (413) |
+| A research source showed only the title it claims, so a link could name one site and lead to another | Low | The site's real name stands beside each link |
+| A very long employee title ran out of the office picture | Low | Cut with an ellipsis; the card has it whole |
+
+Looked at and found in order:
+- A person the brain does not know gets `hq_no_access` on all 20 listed requests, files included, and `available: false` from `me`. Nothing is stored for them.
+- Only the listed methods and addresses pass; the address is rebuilt, so encoded paths and added parameters do not reach the brain. A change needs the page's own header and the same site.
+- The brain gets the person's token and content type only: no cookie, no other header. Redirects from it are not followed.
+- Files are always downloads, with `nosniff` and a sandboxed policy.
+- Answers, job texts, roles, notes and file names become text nodes; the page has no `innerHTML`. A link to `javascript:` is never made.
+- Office: names are HTML text over the picture, and colours come from the page's own department list. A department called `__proto__` lands in «أخرى».
+
+Not covered: a live attack on staging, the Cloudflare Access settings, the older parts of the workspace (projects, chat, Maha), and the brain itself (stream B's review).
+
+## Speed of the 3D office
+Measured 2026-12-27 with `node _worker/test/measure/office-speed.mjs` (Chromium 159, 390×844 at 2x, 35 employees, 4-core container **without a graphics card**). One run:
+
+| Processor slowed | Open | Turn the office, time per picture: median / p95 | Enter a room | JS memory: list / office / after 10 switches |
+|---|---|---|---|---|
+| 1x | 236 ms | 17 / 33 ms | 20 ms | 1.6 / 2.0 / 2.2 MB |
+| 4x | 592 ms | 33 / 33 ms | 58 ms | 1.6 / 2.0 / 2.2 MB |
+| 6x | 855 ms | 33 / 50 ms | 71 ms | 1.6 / 2.0 / 2.2 MB |
+
+- Budget at 4x: open under 1 s, p95 under 50 ms, a room under 150 ms, under 5 MB of JS memory and no steady growth over switches. At 6x: open under 1.5 s, p95 under 100 ms.
+- Fallback: when more than half of the last 10 turns take over 120 ms to show, the page says so and returns to the ordinary view. It says it once per visit: a person who opens the office again keeps it. The same return happens without WebGL or when the browser takes it away.
+- Not measured: a real phone, its graphics memory and its battery. Slowing the processor does not slow the graphics, so the owner's try on a phone still decides T-037.
+
 ## Resume point
 Try the office on a mid-range phone, then close T-037.

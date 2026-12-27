@@ -7,17 +7,19 @@ import { HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { getSetting } from '../settings.js';
 import { runModel } from '../resources.js';
-import { unsupportedNumbers, numbers, addresses } from './text.js';
+import { unsupportedNumbers, numbers, addresses, noArabic } from './text.js';
 import { offered } from './tools.js';
 import { claimsProfit } from './offers.js';
 
 const BASES = ['company', 'general', 'action', 'chat', 'unknown'];
 const LIMITS = { lightweight: 5, standard: 12, advanced: 40 };
 
+const REQUEST_PART = '\n\nTHIS REQUEST\n';
+/** What is the same for every message comes first, so a provider can cache it; what belongs to this request comes last. */
 function systemPrompt(ctx, plan, tools, role) {
   const project = ctx.projects.find((p) => p.id === ctx.conv.project_id);
   const list = Object.entries(tools).map(([n, t]) => `- ${n} ${t.args || '{}'}: ${typeof t.description === 'function' ? t.description(ctx) : t.description}`).join('\n');
-  return `You are the brain of Al Bahrany Group, a building-services company in Iraq: one assistant for the whole company. Answer in natural, short Iraqi Arabic, or in the language the user writes. The user should never need technical knowledge: do not mention tools, models or ids in the reply text.
+  return `You are the brain of Al Bahrany Group, a building-services company in Iraq: one assistant for the whole company. Answer in natural, short Iraqi Arabic. Use another language only when the user clearly writes in it or asks for it; a short word such as YES, OK or TRY AGAIN is neither. The user should never need technical knowledge: do not mention tools, models or ids in the reply text.
 
 Reply with exactly one JSON object and nothing else, one of:
 {"tool": "<name>", "args": {...}}
@@ -35,12 +37,12 @@ Rules:
 - Figures in documents are history. Give them with project, kind of document, version, date, currency and page, never as a current price or a default. A price request is not an offer, and a draft is no proof that anything was sent, signed or paid.
 - The difference between a supplier's offer and our offer is a difference, not profit: scope, transport, installation and costs have not been compared. Never add up alternatives. Report an annex apart from its original, with its own terms. Never convert currencies.
 - You cannot send e-mails or messages to anyone outside. You only write drafts; never say that something was sent. Use only addresses that appear in this conversation.
-${ctx.limits?.infoOnly ? '- The user wants the information only: extract what the sources say. No design, no pricing, no recommendation.\n' : ''}${ctx.limits?.preliminary ? '- The user wants a preliminary explanation: name what is assumed and what still has to be checked.\n' : ''}- Ask one short question only when you cannot continue without the answer.
-${ctx.documents?.searchDocuments ? '' : '- Company files are not searchable yet. Say so when a question needs them.\n'}${plan.tools.internet && Object.values(tools).some((t) => t.needs === 'internet') ? '' : '- You have no internet access in this request.\n'}
+- Ask one short question only when you cannot continue without the answer.
+${ctx.documents?.searchDocuments ? '' : '- Company files are not searchable yet. Say so when a question needs them.\n'}
 Tools:
 ${list}
-${ctx.skills.length ? `\nSkills (load with use_skill when the work matches):\n${ctx.skills.map((s) => `- ${s.name}: ${s.description}`).join('\n')}\n` : ''}${role ? `\nYou are working as: ${role.definition.title_ar}. ${role.definition.mission}. Approval rule: ${role.definition.approval}.\n` : ''}
-People: ${ctx.users.map((u) => u.name).join(', ')}. Speaking now: ${ctx.user.name}${ctx.group ? ', in the shared group: use shared information only' : ''}.
+${ctx.skills.length ? `\nSkills (load with use_skill when the work matches):\n${ctx.skills.map((s) => `- ${s.name}: ${s.description}`).join('\n')}\n` : ''}
+People: ${ctx.users.map((u) => u.name).join(', ')}.${REQUEST_PART}${ctx.limits?.infoOnly ? '- The user wants the information only: extract what the sources say. No design, no pricing, no recommendation.\n' : ''}${ctx.limits?.preliminary ? '- The user wants a preliminary explanation: name what is assumed and what still has to be checked.\n' : ''}${plan.tools.internet && Object.values(tools).some((t) => t.needs === 'internet') ? '' : '- You have no internet access in this request.\n'}${ctx.replyIn === 'ar' ? '- The language of this conversation is Arabic: reply in Iraqi Arabic.\n' : ''}${role ? `You are working as: ${role.definition.title_ar}. ${role.definition.mission}. Approval rule: ${role.definition.approval}.\n` : ''}Speaking now: ${ctx.user.name}${ctx.group ? ', in the shared group: use shared information only' : ''}.
 ${project ? `Project being discussed: ${project.name}.` : 'No project is being discussed.'}
 Now in Baghdad: ${ctx.now}+03:00.`;
 }
@@ -122,7 +124,8 @@ export async function converse(ctx, plan, history, text, { registry, extraTools,
   for (;;) {
     let out;
     try {
-      out = await callModel(ctx, { plan, system, messages: messages.map((m) => ({ ...m })), maxTokens: plan.level === 'lightweight' ? 1024 : 4096, visibility: ctx.visibility, projectId: ctx.conv.project_id, taskRef: ctx.messageId }, registry, retries);
+      out = await callModel(ctx, { plan, system, messages: messages.map((m) => ({ ...m })), maxTokens: 4096,   // the models' own thinking counts here too; a cut-off answer is not valid JSON
+        cacheChars: system.indexOf(REQUEST_PART), visibility: ctx.visibility, projectId: ctx.conv.project_id, taskRef: ctx.messageId }, registry, retries);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error('brain model failed', e && e.message);
       return { failed: e instanceof HttpError ? e.code : e.message === 'provider_not_configured' ? 'no_provider' : 'provider_error' };
@@ -138,7 +141,8 @@ export async function converse(ctx, plan, history, text, { registry, extraTools,
       push('user', `TOOL_RESULT ${r.tool}\n${result}${used >= max ? '\nNo more tools for this request: answer now with what you have.' : ''}`);
       continue;
     }
-    const why = r ? problem(ctx, r) : 'the answer was not one JSON object of the agreed form';
+    const foreign = r && !corrected && ctx.replyIn === 'ar' && !ctx.limits?.mail && noArabic(r.reply) ? 'the user did not change the language: write the reply in Iraqi Arabic' : null;
+    const why = r ? problem(ctx, r) || foreign : 'the answer was not one JSON object of the agreed form';
     if (!why) {
       const cited = [...new Set(r.sources || [])].map((id) => ctx.evidence.get(id)).filter(Boolean);
       const files = [...new Set(r.files || [])].map((id) => ctx.evidence.get(id)).filter((i) => i?.kind === 'document');

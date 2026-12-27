@@ -44,7 +44,7 @@ HTTP (`src/api/chat.js`, `export const routes`; caller already identified):
 
 ## State (2026-12-26)
 
-Tested = unit tests with scripted model answers; also run once in local `wrangler dev` with real D1 and R2 emulation. No real model has been called (budget 0, D-037), so how well a real model follows the protocol in Iraqi Arabic is **not verified**. Wired on the integration branch.
+Tested = unit tests with scripted model answers; also run once in local `wrangler dev` with real D1 and R2 emulation. A real model has been called on staging since 2026-12-27 (D-052); how well it follows the protocol in Iraqi Arabic is still **not measured**. Wired on the integration branch.
 
 | Part | State | Where |
 |---|---|---|
@@ -56,6 +56,8 @@ Tested = unit tests with scripted model answers; also run once in local `wrangle
 | Heavy jobs take a letterhead by name (`identity`) with the company_docs skill: approved ones and `neutral` only, an unknown name is asked back, the choice is shown before the yes; one made for a single party is not offered in the group | Tested with a stand-in for the job runner | `tools.js`, `index.js` |
 | Working rules of D-048 (T-040), see below | Tested with invented files and scripted answers | `control.js`, `offers.js`, `mail.js` |
 | Digital employees started and finished as real events, switched off by name | Tested | `index.js` |
+| "Try again" runs the person's last failed request again, with its files, quoted message and CC, and says what the first try already did | Tested | `index.js`, `store.js`, `control.js` |
+| A file is read whole, part by part, by its id (`read_document`); files sent earlier in the conversation are named to the model | Tested with stream A's real library | `documents.js`, `tools.js` |
 | Knowledge gaps and contradictions (T-018) | Tested | `gaps.js` |
 | Documents: files sent in chat are filed, searched, latest version with its reason, handed over | Tested with stream A's real library | `documents.js`, `tools.js` |
 
@@ -69,10 +71,16 @@ Acceptance through `handleMessage`: Tests 1 (invented files), 3, 4, 5, 8 and T15
 
 Confirmation ("نعم / لا") is required for: budgets, any setting the model proposes, every heavy job (its cost limit and skills are shown), and any change once a document, a forwarded message or an outside tool result has been read in that turn. The person's yes runs the stored action itself, not a new model answer.
 
+"Try again" (rule, `asksRetry`): a request that failed for the budget, the provider, too many steps, a refused answer or an internal error is kept in `meta.retry` of the reply for 48 hours. The words "try again" and nothing else run it again. Commands, voice notes and small talk in between do not lose it; a later request the model answered does. In the group each person repeats only their own.
+
+Language: Iraqi Arabic, unless the last thing the person wrote that is long enough to tell (four Latin words) is in another language, or the message names a language. A reply without Arabic letters is sent back to the model once.
+
+Instructions: the part that is the same for every message comes first; `cacheChars` tells `runModel` how long it is. Provider and `runModel` (shared core) must use it: until then nothing is cached.
+
 ## Working rules (D-048)
 Held by code, whatever the model writes:
 - "Register only": the words or the file are stored and the turn ends; no model, search, job or message.
-- "The information only": only the four reading tools exist in that request.
+- "The information only": only the five reading tools exist in that request.
 - "Preliminary": the answer starts with a line that says so.
 - A letter or e-mail is a draft and says so. There is no sending tool. One added later must carry `sends: true`: it then waits for the person every time, and is not offered when a draft was asked for. An address that appears nowhere in the conversation is refused. A text that mentions an attachment without a file is pointed out.
 - "The same CC": taken from the quoted message, or from the only CC line in the last 50 messages of the conversation, and the source is named. None or several: the brain asks, then continues the original request.
@@ -98,9 +106,10 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - "The same CC" looks in the conversation only, not in stored e-mail files.
 - Alternatives are recognised by the words option or alternative (خيار، بديل) before the figures.
 - Files filed as shared from private chats before this change keep their visibility.
+- A request that failed before `meta.retry` existed cannot be repeated by "try again"; it has to be sent again.
 - Uploads under `inbox/` that are never sent are not cleaned up.
 
 No dependency added.
 
 ## Resume point
-When a budget exists, run the acceptance tests against a real economy and balanced model and tune the prompt.
+A budget exists on staging (D-052). Run the acceptance tests against a real economy and balanced model and tune the prompt.

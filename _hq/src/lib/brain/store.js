@@ -57,6 +57,17 @@ export async function takeOver(db, messageId, afterMs, nowMs = Date.now()) {
   if (nowMs - Date.parse(since) < afterMs) return false;
   return (await db.prepare('UPDATE messages SET meta = ? WHERE id = ? AND meta = ?').bind(JSON.stringify({ claimed_at: nowIso(nowMs) }), messageId, m.meta).run()).meta.changes === 1;
 }
+/** This person's last request in the conversation that failed, unless a later one was answered. Small talk and commands do not count as answers. */
+export async function lastFailed(db, conv, beforeId, user, nowMs = Date.now()) {
+  const r = await db.prepare(`SELECT o.meta, o.created_at FROM messages o JOIN messages i ON i.id = o.reply_to AND i.sender_id = ?
+      WHERE o.conversation_id = ? AND o.direction = 'out' AND o.rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY o.rowid DESC LIMIT 20`).bind(user.id, conv.id, beforeId).all();
+  for (const o of r.results || []) {
+    const meta = JSON.parse(o.meta || '{}');
+    if (meta.retry) return nowMs - Date.parse(o.created_at) > 48 * 3600e3 ? null : meta.retry;
+    if (meta.level && meta.basis !== 'chat') return null;
+  }
+  return null;
+}
 /** The messages before this one, oldest first. */
 export async function recentMessages(db, conv, beforeId, limit = 10) {
   const r = await db.prepare(`SELECT m.*, u.name AS sender_name FROM messages m LEFT JOIN users u ON u.id = m.sender_id

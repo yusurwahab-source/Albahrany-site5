@@ -5,6 +5,7 @@ import { requirePermission, scopeFor, visibilityWhere } from '../lib/permissions
 import { getSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
+import { backupState } from '../lib/brain/backup.js';
 import { runtimes } from '../lib/exec/runtimes.js';
 
 const rows = async (stmt) => (await stmt.all()).results || [];
@@ -55,6 +56,7 @@ async function parts(env, user) {
     part('telegram', !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET ? 'no_key' : failedSends + failedReads ? 'failures' : null,
       { last_at: await last("SELECT MAX(sent_at) AS at FROM channel_outbox WHERE status = 'sent'"), failed: failedSends + failedReads }),
     part('background', paused ? 'paused' : !auto ? 'switched_off' : null),
+    { key: 'backup', ...await backupState(db) },
   ];
   const files = await scopeFor(db, user, 'document.read');
   if (files) {

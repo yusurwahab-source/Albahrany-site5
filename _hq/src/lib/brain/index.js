@@ -678,6 +678,7 @@ async function think(ctx, text, deps, files) {
     if ([...r.sources, ...r.files].some((i) => i.partial)) out.reply += '\n' + PARTIAL_NOTE;
     if (r.basis === 'unknown') await recordGap(db, user, { question: text, askUserId: asker(ctx) });
   }
+  if (ctx.shown) out.reply += `\n(${ctx.shown.join('\n')})`;
   // a finished list is shown even when the words around it failed
   if (ctx.list) { out.reply += `\n\n${ctx.list.text}\n${DRAFT_NOTE}`; out.sources = [...new Set([...(out.sources || []), ...ctx.list.sources])]; }
   out.level = plan.level;

@@ -185,7 +185,7 @@ const seen = (text, clear = 95) => ({ pages: [{ page: 0, kind: 'text', text, cle
 test('storing a picture costs nothing and does not claim it was read', async () => {
   const s = await setup(), m = scripted();
   const r = await s.send('', [['site.png', PNG]], m);
-  assert.equal(m.calls.length, 0); assert.match(r.reply, /ما انقرا محتواه/); assert.equal(r.cost.usd, 0);
+  assert.equal(m.calls.length, 0); assert.match(r.reply, /بعده ما انقرا/); assert.equal(r.cost.usd, 0);
 });
 
 test('asked what a picture says, it is read by two readings, kept with its confidence, and marked', async () => {
@@ -267,4 +267,13 @@ test('native tool calling: same checks, thinking blocks returned untouched, ever
   assert.deepEqual(m.filter((x) => x.role === 'assistant').map((x) => x.content[0]), [think, think]);
   assert.ok(m.at(-1).content[0].is_error && m.at(-1).content[0].tool_use_id === 't2');
   assert.ok(calls[0].tools.some((t) => t.name === 'answer'));
+});
+
+test('a file the person sent earlier is not handed back as a result, unless they ask for the file', async () => {
+  const s = await setup(), answer = (q) => { const id = JSON.stringify(q.messages).match(/ver_\w+/)[0]; return { reply: 'عدد المضخات 3.', basis: 'company', sources: [id], files: [id] }; };
+  const first = await s.send('شكد عدد المضخات؟', [['memo.docx', docx(['عدد المضخات 3'])]], scripted(readIt, answer));
+  assert.deepEqual([first.files.length, first.stored.length], [0, 1]);
+  const again = (q) => ({ tool: 'read_document', args: { id: JSON.stringify(q.messages).match(/ver_\w+/)[0] } });
+  assert.equal((await s.send('؟', [], scripted(again, answer))).files.length, 0);
+  assert.equal((await s.send('دزلي الملف الي بيه عدد المضخات', [], scripted(again, answer))).files.length, 1);
 });

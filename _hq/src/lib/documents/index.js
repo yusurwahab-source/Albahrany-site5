@@ -179,6 +179,8 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   if (kind) checkKind(kind);
   const terms = searchTerms(query).slice(0, 16);
   if (!terms.length) return [];
+  const arabic = terms.filter((t) => /[\u0600-\u06ff]/.test(t)), latin = terms.filter((t) => /[a-z]/.test(t));
+  const inLanguages = arabic.length > 1 && latin.length > 1 ? [arabic, latin] : [];
   const v = visibilityWhere(scope, user, 'd');
   const conds = [v.sql];
   const args = [terms.map((t) => `"${t}"`).join(' OR '), ...v.args];
@@ -193,7 +195,8 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   const scored = [];
   for (const r of rows) {
     const words = new Set(searchTerms([r.passage, r.file_name, r.project_name, r.project_aliases].filter(Boolean).join(' ')));
-    const coverage = terms.filter((t) => words.has(t)).length / terms.length;
+    // the same thing asked for in Arabic and in English is two ways to find it: a file in one language is not marked down for the other
+    const coverage = Math.max(...[terms, ...inLanguages].map((g) => g.filter((t) => words.has(t)).length / g.length));
     if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, partial: r.text_status === 'needs_ocr' || unreadPages(r.text_note).length > 0, coverage, rank: r.rank });
   }
   const withText = new Set(scored.filter((s) => s.chunkId).map((s) => s.versionId));

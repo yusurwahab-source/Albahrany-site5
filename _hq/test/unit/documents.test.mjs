@@ -253,3 +253,10 @@ test('stored documents are judged again by better rules; what a person confirmed
   assert.equal((await events(db, 'document.reclassified')).length, 1);
   assert.equal((await (await call(env, u.owner, 'POST', '/api/documents/reclassify', '{}')).json()).changed.length, 0);
 });
+
+test('a search in Arabic and English together finds the file of each language', async () => {
+  const ctx = await setup(), add = (bytes, fileName) => ingestFile(ctx.env, ctx.u.owner, { bytes, fileName });
+  await add(docx(['المطلوب وحدات مناولة الهواء عدد 4']), 'arabic.docx'); await add(docx(['AHU air handling unit, 2 units']), 'english.docx'); await add(docx(['وحدات سكنية']), 'other.docx');
+  const found = (await searchDocuments(ctx.db, ctx.u.owner, 'وحدات مناولة الهواء AHU air handling unit')).map((r) => r.fileName).sort();
+  assert.deepEqual(found, ['arabic.docx', 'english.docx']);
+});

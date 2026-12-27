@@ -41,6 +41,8 @@ const PARTIAL_NOTE = '(هذا الملف ما انقرا كله، فممكن ب�
 const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
 /** The reply already says that figures read from a picture must be compared with the original: said once is enough. */
 const SAYS_CHECK = /(?:طابق|مطابق|قارن)[^\n]{0,60}(?:الاصل|original)/;
+/** Asks for a file itself, not for what it says. */
+const SEND_FILE = /(?<!\p{L})(?:دز\p{L}*|ارسل\p{L}*|رجع\p{L}*|رابط|نزل\p{L}*|(?:انطيني|اريد|جيب\p{L}*|افتح\p{L}*) (?:ال)?(?:ملف|نسخه|صوره|مرفق)|send|download|open)(?!\p{L})/u;
 const RESUME_AFTER_MS = 90e3;
 /** A message that only asks "well?": it goes on with what came before. */
 const NUDGE = /^[\s؟?!.…]*[؟?][\s؟?!.…]*$/;
@@ -228,7 +230,7 @@ async function fileAttachments(ctx, attachments) {
   const later = unread.filter((n) => PICTURE.has(extOf(n)) || extOf(n) === 'pdf'), never = unread.filter((n) => !later.includes(n));
   let told = problems.length ? `\nوصل بس ما انحفظ بفهرس المستندات: ${problems.join('، ')}.` : '';
   if (own && items.some((i) => i.visibility === 'private')) told += '\nمحفوظ إلك وحدك. إذا تريده للشركة اكتب: شارك الملف ويا الشركة.';
-  const note = (known.length ? `\nموجود عندي من قبل: ${known.join('، ')}.` : '') + (later.length ? `\nمحفوظ وبعده ما انقرا محتواه: ${later.join('، ')}. إذا تريد أقراه اسألني عنه.` : '')
+  const note = (known.length ? `\nموجود عندي من قبل: ${known.join('، ')}.` : '') + (later.length ? `\n${later.length === items.length ? 'محتواه بعده ما انقرا' : `بعده ما انقرا محتواه: ${later.join('، ')}`}. إذا تريد أقراه اسألني عنه.` : '')
     + (never.length ? `\nمحفوظ بس ما أكدر أقرا محتواه هسه: ${never.join('، ')}.` : '') + told;
   return { items, note, told: told.trim(), reply: ((items.length ? `حفظت ${items.length === 1 ? 'الملف' : items.length + ' ملفات'}${project ? ` ضمن ${project.name}` : ''}: ${items.map((i) => i.fileName).join('، ')}.` : '') + note).trim() };
 }
@@ -716,7 +718,7 @@ async function think(ctx, text, deps, files) {
     ctx.identities = (await listIdentities(ctx.env, user)).filter((i) => i.status === 'approved' && !(ctx.group && i.onlyFor));
   }
 
-  const history = [], sentFiles = new Map(), said = [text];
+  const history = [], sentFiles = new Map(), theirs = new Set(), said = [text];
   const recent = await store.recentMessages(db, conv, ctx.messageId), newest = recent.findLast((m) => m.direction === 'out');
   for (const m of recent) {
     const meta = JSON.parse(m.meta || '{}');
@@ -728,6 +730,7 @@ async function think(ctx, text, deps, files) {
       // what was shown with its source can be repeated; the rest is only something that was said
       if (['company', 'action'].includes(meta.basis)) ctx.before(content); else if (meta.basis !== 'general') ctx.support(content);
       for (const f of [...(meta.files || []), ...(meta.stored || [])]) sentFiles.set(f.versionId, f.name);
+      for (const f of meta.stored || []) theirs.add(f.versionId);
       for (const f of (meta.sources || []).filter((x) => x.kind === 'document')) if (!sentFiles.has(f.id)) sentFiles.set(f.id, f.title);
       if (m !== newest && content.length > OLD_REPLY) content = `${content.slice(0, OLD_REPLY)}… (shortened; read the file again for the rest)`;
       content = JSON.stringify({ reply: content });
@@ -790,6 +793,8 @@ async function think(ctx, text, deps, files) {
     if (LIMITS[role?.name] && ['company', 'general'].includes(r.basis)) out.reply += `\n\n${LIMITS[role.name]}`;
     if (role?.department === 'creative' && ['company', 'general'].includes(r.basis)) out.reply += '\nمسودة محتوى: ما تنشر قبل موافقة المالكة.';
     if (!ctx.list && role?.department === 'engineering' && ['company', 'general'].includes(r.basis) && !ctx.limits?.infoOnly && !ctx.limits?.preliminary) out.reply += `\n${DRAFT_NOTE}`;
+    // the file the person sent earlier in this conversation is given back only when they ask for the file
+    if (theirs.size && !SEND_FILE.test(norm(text))) out.files = out.files.filter((i) => !theirs.has(i.id));
     if (cc) out.reply += `\n(CC مأخوذ من ${ccLabel(cc)})`;
     if (ctx.states && asksLatest(text)) out.reply += `\n${statesNote(ctx.states)}`;
     const past = provenance([...new Set([...r.sources, ...r.files])], r.reply);

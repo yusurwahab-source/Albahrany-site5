@@ -472,31 +472,91 @@ window.ABHQ = function (kit) {
   // ---------------------------------------------------------------- team: the digital employees, as the records show them
   var DEPTS = [['executive', 'الإدارة والتنسيق'], ['engineering', 'الهندسة'], ['commercial', 'التجارية والمالية'], ['research', 'البحث والتطوير'], ['creative', 'التسويق والتصميم'], ['governance', 'الجودة والرقابة']];
   var SKILL = { pdf: 'ملفات PDF', xlsx: 'جداول Excel', docx: 'مستندات Word', pptx: 'العروض التقديمية', company_docs: 'مستندات الشركة' };
+  var VIEW3D = 'ab-hq-3d';
+  var office = null, officeRoom = null, teamTimer, loadingOffice = null;
   function showTeam(quiet) {
-    if (!quiet) kit.render([top('team'), kit.skeleton(4)]);
+    if (!quiet) { office = null; officeRoom = null; kit.render([top('team'), kit.skeleton(4)]); }
     api('GET', 'hq/roles').then(kit.live(drawTeam), kit.live(function (e) { if (!quiet) failed('team', e); }));
+    // the page keeps itself current, unless a dialog is open or it is in the background
+    clearTimeout(teamTimer);
+    teamTimer = setTimeout(kit.live(function tick() {
+      if (document.hidden || kit.dlg.open) { teamTimer = setTimeout(kit.live(tick), 20000); return; }
+      showTeam(true);
+    }), 20000);
+  }
+  /** The departments that have employees, in the company's order. */
+  function departments(d) {
+    var known = DEPTS.map(function (x) { return x[0]; });
+    return DEPTS.concat([['other', 'أخرى']]).map(function (x) {
+      return { key: x[0], label: x[1], roles: d.roles.filter(function (r) { return x[0] === 'other' ? known.indexOf(r.department) < 0 : r.department === x[0]; }) };
+    }).filter(function (x) { return x.roles.length; });
   }
   function drawTeam(d) {
+    if (stored(VIEW3D)) return drawOffice(d);
     var y = window.scrollY;
     var busy = d.roles.filter(function (r) { return r.working; });
     // sections the person opened stay open when the page is drawn again
     var open = {};
     document.querySelectorAll('.hq-team[data-dept]').forEach(function (s) { open[s.dataset.dept] = s.open; });
     function row(r) { return member(r, d.can_edit); }
-    var known = DEPTS.map(function (x) { return x[0]; });
-    var depts = DEPTS.concat([['other', 'أخرى']]).map(function (x) {
-      return { key: x[0], label: x[1], roles: d.roles.filter(function (r) { return x[0] === 'other' ? known.indexOf(r.department) < 0 : r.department === x[0]; }) };
-    }).filter(function (x) { return x.roles.length; });
-    kit.render([top('team'),
+    kit.render([top('team'), viewSwitch(false),
       h('p', { class: 'chat-note' }, 'يختار العقل الموظف المناسب لكل طلب. لا تحتاج إلى إدارتهم.'),
       kit.sectionTitle('يعملون الآن', busy.length || null),
       busy.length ? h('ul', { class: 'list' }, busy.map(row)) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'),
-      depts.map(function (x) {
+      departments(d).map(function (x) {
         var used = x.key === 'executive' || x.roles.some(function (r) { return r.last_at || !r.enabled; });
         return h('details', { class: 'done-list hq-team', 'data-dept': x.key, open: x.key in open ? open[x.key] : used },
           h('summary', null, x.label + ' (' + NUM.format(x.roles.length) + ')'), h('ul', { class: 'list' }, x.roles.map(row)));
       })]);
     window.scrollTo(0, y);
+  }
+  function viewSwitch(in3d) {
+    function part(on, label) {
+      return h('button', { type: 'button', 'aria-pressed': String(on === in3d), onclick: function () { if (on === in3d) return; store(VIEW3D, on ? '1' : ''); showTeam(); } }, label);
+    }
+    return h('div', { class: 'hq-view', role: 'group', 'aria-label': 'طريقة العرض' }, part(false, 'عرض عادي'), part(true, 'عرض ثلاثي الأبعاد'));
+  }
+
+  // ---- the office: the same employees and states, as rooms and desks (hq-office.js, loaded on first use)
+  function loadOffice() {
+    if (window.ABOffice) return Promise.resolve();
+    if (!loadingOffice) loadingOffice = new Promise(function (ok, no) {
+      document.head.appendChild(h('script', { src: '/workspace/hq-office.js', onload: ok, onerror: function () { loadingOffice = null; no(new Error('office')); } }));
+    });
+    return loadingOffice;
+  }
+  function flatView(message) { store(VIEW3D, ''); kit.toast(message, true); showTeam(); }
+  function drawOffice(d) {
+    if (office && office.el.isConnected) return fillOffice(d);
+    loadOffice().then(kit.live(function () {
+      var o = office = window.ABOffice({ h: h,
+        onRoom: function (key) { officeRoom = key; under(o); },
+        onPerson: function (r) { memberSheet(r, o.data.can_edit); },
+        onLost: kit.live(function () { flatView('توقف العرض ثلاثي الأبعاد على هذا الجهاز. عدنا إلى العرض العادي.'); }) });
+      if (!o) return flatView('هذا الجهاز لا يدعم العرض ثلاثي الأبعاد.');
+      o.status = h('p', { class: 'hq-now-line', role: 'status' });
+      o.under = h('div');
+      kit.render([top('team'), viewSwitch(true), o.status, o.el, o.under]);
+      fillOffice(d);
+    }), kit.live(function () { flatView('تعذر تحميل العرض ثلاثي الأبعاد.'); }));
+  }
+  function fillOffice(d) {
+    var o = office, busy = d.roles.filter(function (r) { return r.working; });
+    o.data = d;
+    var line = busy.length ? 'يعمل الآن: ' + busy.map(function (r) { return r.title; }).join('، ') : 'لا أحد يعمل الآن.';
+    if (o.status.textContent !== line) o.status.textContent = line; // said aloud only when it changes
+    o.update(departments(d).map(function (x) { return { key: x.key, label: x.label, count: NUM.format(x.roles.length), roles: x.roles }; }));
+    under(o);
+  }
+  /** Below the picture: what the colours mean, or the people of the open room. */
+  function under(o) {
+    var room = departments(o.data).filter(function (x) { return x.key === officeRoom; })[0];
+    function key(cls, text) { return h('li', null, h('span', { class: 'hq-lamp ' + cls, 'aria-hidden': 'true' }), text); }
+    add(clear(o.under), room
+      ? [h('div', { class: 'hq-room-head' }, h('h2', null, room.label), h('button', { class: 'btn light small', type: 'button', onclick: function () { o.back(); } }, 'كل الأقسام')),
+        h('ul', { class: 'list' }, room.roles.map(function (r) { return member(r, o.data.can_edit); }))]
+      : [h('ul', { class: 'hq-key' }, key('on', 'يعمل الآن'), key('', 'متاح'), key('off', 'موقوف')),
+        h('p', { class: 'ai-meta' }, 'اضغط على قسم لدخوله، واسحب يمينًا أو يسارًا لتدوير المكتب. الحالات من السجل الفعلي.')]);
   }
   function memberState(r) {
     if (!r.enabled) return 'موقوف';

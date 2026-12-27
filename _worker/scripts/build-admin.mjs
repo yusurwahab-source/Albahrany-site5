@@ -28,6 +28,8 @@ const wsFiles = {
   // the company brain (ALBAHRANY AI HQ): conversation, work, settings
   'hq-brain.css': { type: 'text/css; charset=utf-8', body: readFileSync(join(wsDir, 'hq-brain.css'), 'utf8') },
   'hq-brain.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'hq-brain.js'), 'utf8') },
+  // its office in 3D, asked for only when the person opens that view
+  'hq-office.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'hq-office.js'), 'utf8') },
   // phone notifications (V2 Phase 3): the service worker and the install manifest
   'sw.js': { type: 'text/javascript; charset=utf-8', body: readFileSync(join(wsDir, 'sw.js'), 'utf8') },
   'manifest.webmanifest': { type: 'application/manifest+json; charset=utf-8', body: readFileSync(join(wsDir, 'manifest.webmanifest'), 'utf8') },

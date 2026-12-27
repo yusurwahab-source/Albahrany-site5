@@ -6,7 +6,8 @@ import { docx, fakeR2, pdf } from './documents.fixtures.mjs';
 import { handleMessage } from '../../src/lib/brain/index.js';
 import { figureBook, whole } from '../../src/lib/brain/loop.js';
 import { checkClaims, withoutClaims, citedItems } from '../../src/lib/brain/claims.js';
-import { numbers } from '../../src/lib/brain/text.js';
+import { norm, numbers } from '../../src/lib/brain/text.js';
+import { findProject, hintedProject } from '../../src/lib/brain/control.js';
 import { schemaOf } from '../../src/lib/brain/protocol.js';
 import { agreed, UNCLEAR } from '../../src/lib/brain/vision.js';
 import { convert } from '../../src/lib/brain/units.js';
@@ -317,4 +318,14 @@ test('the thinking level is the model\'s own unless it is set', async () => {
   await setSetting(s.db, s.u.owner, 'model.effort', 'high'); await s.send('شنو رأيك بترتيب العمل اليوم؟', [], scripted(keep));
   await setSetting(s.db, s.u.owner, 'model.effort', 'enormous'); await s.send('شنو رأيك بترتيب العمل باچر؟', [], scripted(keep));
   assert.deepEqual(seen, [null, 'high', null]);
+});
+
+test('a project is known by what people call it, never by a word two projects share', () => {
+  const projects = ['غرف تبريد النهر (River cold rooms)', 'مدينة السدير، مبنى المبيعات (Sadeer city)', 'مدرسة الضفاف', 'مكتبة الضفاف'].map((name, i) => ({ id: `p${i}`, name }));
+  const id = (t) => (findProject(norm(t), projects).project || hintedProject(norm(t), projects))?.id ?? null;
+  assert.equal(id('قارن العروض لغرف تبريد النهر'), 'p0');
+  assert.equal(id('آخر سعر لمشروع النهر'), 'p0');
+  assert.equal(id('شنو وضع مبنى المبيعات؟'), 'p1');
+  assert.equal(id('قارن العرضين لمشروع الضفاف'), null, 'two projects have the word');
+  assert.equal(id('تقرير للمبيعات'), null, 'a kind of place is not a name');
 });

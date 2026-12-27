@@ -16,7 +16,7 @@ import * as execution from '../exec/index.js';
 import { jobTitle } from '../util.js';
 import * as documentStream from './documents.js';
 import { clean, fold, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, parseTeach, parseTakeBack, parseCorrection, asksSelfReview, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
+import { hintedProject, parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, parseTeach, parseTakeBack, parseCorrection, asksSelfReview, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles, FILES_AND_WEB } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -681,7 +681,7 @@ async function think(ctx, text, deps, files) {
   const replyTo = deps.envelope?.replyTo;
   // kept with the reply when this fails, so that "try again" can run it
   ctx.retry = { text, role: ctx.asRole, files: files.items.map((i) => ({ id: i.id, name: i.fileName })), cc, quoted: replyTo?.text ? { text: String(replyTo.text).slice(0, 4000), fromBrain: !!replyTo.fromBrain } : null, done: deps.again?.done || [] };
-  const named = findProject(norm(text), ctx.projects, conv.project_id).project;
+  const named = findProject(norm(text), ctx.projects, conv.project_id).project || hintedProject(norm(text), ctx.projects);
   if (named) await store.focusProject(db, conv, named.id);
   const scope = { projectId: conv.project_id, taskId: conv.id };
 

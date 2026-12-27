@@ -127,16 +127,35 @@ const roleCommands = (roles) => [...ROLES, ...roles.map((r) => ({ name: r.name, 
   { re: W(`${ON} ${WHO}(?:${r.re})`), make: () => ({ do: 'role', name: r.name, value: true }) },
 ]);
 
-/** The project a text names: a registered name, or "this project" for the one being discussed. */
+const JOINED = '(?:(?:ل|ب|و)?(?:ال)?مشروع |ل|ب|و)?', exact = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** What people call a project: "برج النخيل، بغداد (Palm Tower)" is also «برج النخيل» and «Palm Tower». A part of one word counts only between brackets. */
+function namesOf(name) {
+  const full = fold(name), [, before = full, inside = ''] = full.match(/^(.*?)\s*\(([^)]*)\)\s*$/) || [];
+  return [...new Set([full, before, inside, ...before.split(/\s*[،,]\s*/).filter((x) => x.includes(' '))].map((x) => x.trim()))].filter((x) => x.length >= 3);
+}
+/** The project a text names: a registered name or a part people call it by, or "this project" for the one being discussed. */
 export function findProject(foldedText, projects, focusId) {
-  for (const p of projects) {
-    const n = fold(p.name);
-    if (n.length < 3) continue;
-    const m = foldedText.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:ل|ب|و)?(?:ال)?مشروع |ل|ب|و)?${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'));
+  const known = projects.flatMap((p) => namesOf(p.name).map((n) => ({ p, n })));
+  for (const { p, n } of known.sort((a, b) => b.n.length - a.n.length)) {
+    if (known.some((k) => k.p !== p && k.n === n)) continue;      // two projects are called that: nobody guesses which
+    const m = foldedText.match(new RegExp(`(?<![\\p{L}\\p{N}])${JOINED}${exact(n)}(?![\\p{L}\\p{N}])`, 'u'));
     if (m) return { project: p, rest: foldedText.replace(m[0], ' ') };
   }
   const t = foldedText.match(THIS_PROJECT);
   return t ? { project: projects.find((p) => p.id === focusId) || null, missing: !focusId, rest: foldedText.replace(t[0], ' ') } : { project: null, rest: foldedText };
+}
+
+// Words that say what kind of place it is. They tell no project from another.
+const PLACES = new Set(['مشروع', 'مبني', 'بنايه', 'مدينه', 'مستشفي', 'جامعه', 'كليه', 'مدرسه', 'فندق', 'مول', 'سوق', 'مصنع', 'معمل', 'مجمع', 'مكتبه', 'مطار', 'برج', 'غرف', 'غرفه', 'تجميد', 'تبريد', 'تكييف', 'مبيعات', 'مخزن', 'مخازن', 'جامع', 'حسينيه', 'project', 'building', 'hospital', 'hotel', 'rooms', 'room', 'city', 'tower', 'offer', 'cooling']);
+/** The project meant by one telling word of its name after "project", "for" or "in": «مشروع زاخو», «بزاخو». Only when a single project has that word. */
+export function hintedProject(foldedText, projects) {
+  const bare = (w) => w.replace(/^ال(?=\p{L}{3})/u, ''), hits = new Set();
+  const own = projects.map((p) => ({ p, words: new Set(fold(p.name).split(/[^\p{L}\p{N}]+/u).map(bare).filter((w) => w.length >= 3 && !PLACES.has(w))) }));
+  for (const m of foldedText.matchAll(/(?<!\p{L})(?:(?:ل|ب|و)?(?:ال)?مشروع |project |ل|ب)([\p{L}\p{N}]+)/gu)) {
+    const w = bare(m[1].replace(/^ل(?=\p{L}{4})/u, (x) => (m[0].startsWith('لل') ? '' : x))), of = own.filter((o) => o.words.has(w));
+    if (of.length === 1) hits.add(of[0].p);
+  }
+  return hits.size === 1 ? [...hits][0] : null;
 }
 
 function one(clause, ctx) {

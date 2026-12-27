@@ -7,7 +7,7 @@
   "observability": { "enabled": true },
   // follow-ups, reminders, job limits, Telegram retries and briefs
   "triggers": { "crons": ["* * * * *"] },
-  "vars": { "ENVIRONMENT": "production" },
+  "vars": { "ENVIRONMENT": "production", "HQ_PUBLIC_URL": "https://albahrany-hq.yusur-wahab.workers.dev" },
   "d1_databases": [
     { "binding": "HQ_DB", "database_name": "albahrany-hq", "database_id": "880629d5-c103-4b97-9da4-e472db9cb8e6", "migrations_dir": "migrations" }
   ],

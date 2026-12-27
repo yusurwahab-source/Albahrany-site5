@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { makeDb, seedUsers } from '../helpers.mjs';
 import { pdf, fakeR2 } from './documents.fixtures.mjs';
-import { unreadable, restoreCodes } from '../../src/lib/documents/extract.js';
+import { unreadable, restoreCodes, soundFonts } from '../../src/lib/documents/extract.js';
 import { ingestFile, searchDocuments, storeOcr, rereadVersion, correctDocument } from '../../src/lib/documents/index.js';
 import { routes } from '../../src/api/documents.js';
 import { read, send, twice } from '../../scripts/ocr-folder.mjs';
@@ -42,6 +42,13 @@ test('PDF fonts: a normal font, or codes that follow another order, are left alo
 test('letters of scripts we never use are font codes, not text', () => {
   assert.ok(unreadable('ᓜᓑ՟ᒨ 12 ᓜᓑ՟ᒨ') > 0.5); assert.ok(unreadable('ƗƛƖƖ v ɏ') > 0.5);
   for (const s of ['عرض سعر رقم 55', 'EXAMPLE ASANSÖR SANAYİ LİMİTED ŞİRKETİ ğı', 'Φ28.6 ΔT 5°C µm', '冷却塔 250 RT', 'نرخی کۆتایی ڕێژە', 'Привет']) assert.equal(unreadable(s), 0, s);
+});
+
+test('a file with mostly broken fonts keeps the text of its sound fonts only', () => {
+  const it = (fontName, str) => ({ fontName, str });
+  const pages = [[it('good', 'Lift 1600 kg, 3 stops, 2500 mm'), it('codes', '$VDQV|U \u0013\u0014\u0015 3'), it('tiny', '3')], [it('good', 'Pit 1500'), it('codes', '\u0011\u0012\u0013\u0014')]];
+  // "3" in a font of codes is a letter, not a figure; a font with too little text proves nothing
+  assert.deepEqual(soundFonts(pages).map((p) => p.map((x) => x.str)), [['Lift 1600 kg, 3 stops, 2500 mm'], ['Pit 1500']]);
 });
 
 test('OCR text: found by search, marked as OCR with its confidence, never as the text of the file', async () => {

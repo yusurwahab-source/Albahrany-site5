@@ -127,6 +127,14 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - **Needed in `src/index.js`** (planning thread), before the `channels` part: `await part('coordination', () => runCoordination(env));` with `import { runCoordination } from './lib/brain/coordination.js';`. Until then nothing runs by itself.
 - `start_heavy_job` passes the working digital employee as `role` (T-021).
 
+## Engineering roles (T-027)
+- `roleFor` sends a request to the HVAC, fire, elevator or BMS engineer when it has an engineering word (equipment, load, select, design, specifications, similar) and names a discipline; the first discipline named wins. Quantity tables go to the quantity surveyor, a technical review to the engineering reviewer. Quotations stay with the quotation specialist.
+- Each engineering role has a working guide (`definition.guide`, migration 0203), given to the model with the role. General practice only: no company data and no code figures.
+- `similar_projects` (`engineering.js`): searches the files for each keyword apart, groups by project, most matches first, with what was missing and what was found nowhere. Files that could not be read are not searched.
+- `equipment_list`: code writes the list under the reply. A line needs a source read in this turn or a named assumption; its figures must be in that source, in the user's words or worked out by `calculate`; prices are refused; an unknown quantity is written as unknown.
+- Every engineering answer and list ends with the note that the responsible engineer has to review it. "The information only" gets neither a list nor the note.
+- Who the responsible engineer is, is not recorded: approval of a list has no button yet; a file made from it is approved like any document.
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

@@ -9,6 +9,7 @@ import { checkBudget } from '../resources.js';
 import { loadSkills, logSkillUse } from '../skills/index.js';
 import { identityFiles } from '../skills/identities.js';
 import { runtimes as builtIn } from './runtimes.js';
+import { roleIsOff, nextAttempt, handover, storedFiles, afterwards } from './resume.js';
 import { normalizeNetwork, safeName, mostPrivate, sha256, MAX_FILES, MAX_FILE_BYTES, VISIBILITY_ORDER } from './limits.js';
 
 const ACTIVE = "('queued','running','stopping')";
@@ -28,7 +29,8 @@ const short = (e) => String(e && e.message || e).slice(0, 300);
 
 /**
  * Start a heavy job. input: { goal, files: [{ versionId } | { name, bytes, mime }], budgetUsd, maxMinutes,
- * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], identity, projectId, taskRef, visibility }.
+ * network: 'none' | 'open' | { hosts }, tier, skills: ['docx'], identity, projectId, taskRef, visibility,
+ * role: the digital employee whose work this is }.
  * Only the files listed here reach the sandbox, and with the company_docs skill the company identity
  * (identity: its name, 'neutral', or left out for the usual one).
  */
@@ -42,6 +44,10 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const scope = { projectId, taskId: taskRef };
   if (projectId && !(await db.prepare('SELECT id FROM entities WHERE id = ?').bind(projectId).first())) throw bad('unknown project');
   if (await switchedOff(db, scope)) throw new HttpError(409, 'heavy_tasks_off', 'heavy tasks are switched off');
+
+  const role = input.role || null;
+  if (role && !(await db.prepare('SELECT 1 x FROM roles_registry WHERE name = ?').bind(String(role)).first())) throw bad('unknown role');
+  if (role && await roleIsOff(db, role, scope)) throw new HttpError(409, 'role_disabled', 'this role is switched off');
 
   const maxAllowed = await getSetting(db, 'limit.max_minutes', scope, 30);
   const maxMinutes = input.maxMinutes ?? maxAllowed;
@@ -69,10 +75,10 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const id = newId('job');
   const at = nowIso(now);
   await db.batch([
-    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at, skills)
-        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?,?)`)
-      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at, JSON.stringify(skills.map(({ name, version }) => ({ name, version })))),
-    ...files.map((f, i) => db.prepare('INSERT INTO exec_job_files (job_id, seq, name, version_id, bytes, sha256) VALUES (?,?,?,?,?,?)').bind(id, i, f.name, f.versionId, f.bytes, f.sha256)),
+    db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, project_id, task_ref, network, budget_usd, deadline_at, created_at, role, skills)
+        VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id, user.id, goal, row.name, model.id, visibility, projectId, taskRef, JSON.stringify(network), budgetUsd, nowIso(now + maxMinutes * 60000), at, role, JSON.stringify(skills.map(({ name, version }) => ({ name, version })))),
+    ...files.map((f, i) => db.prepare('INSERT INTO exec_job_files (job_id, seq, name, version_id, bytes, sha256, r2_key, mime) VALUES (?,?,?,?,?,?,?,?)').bind(id, i, f.name, f.versionId, f.bytes, f.sha256, f.versionId ? null : f.r2Key || inputKey(id, i), f.mime)),
   ]);
   const refusal = await reservationRefusal(db, { budgetUsd, taskLimit, projectId, taskRef, scope });
   if (refusal) {
@@ -85,6 +91,8 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
   const ctx = contextFor(env, row.name, runtime);
   let ref;
   try {
+    // what is not already in our storage is kept there while the job runs, so that a later attempt gets the same files
+    for (const [i, f] of files.entries()) if (!f.versionId && !f.r2Key) await env.HQ_FILES.put(inputKey(id, i), await f.read());
     ref = await runtime.start({
       id, goal, budgetUsd, maxMinutes, network, model: model.id,
       files: files.map(({ name, mime, bytes, read }) => ({ name, mime, bytes, read })),
@@ -92,6 +100,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
     }, ctx);
   } catch (e) {
     await db.prepare("UPDATE exec_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?").bind(short(e), nowIso(now), id).run();
+    await afterwards(env, id);
     await logEvent(db, { actor: userActor(user), type: 'job.failed', subjectKind: 'job', subjectId: id, data: { stage: 'start', runtime: row.name } });
     throw new HttpError(502, 'start_failed', 'the job could not start: ' + short(e));
   }
@@ -101,7 +110,7 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
     await runtime.close(ref, ctx).catch(() => {});
     throw new HttpError(504, 'start_failed', 'the job could not start in time');
   }
-  await logEvent(db, { actor: userActor(user), type: 'job.started', subjectKind: 'job', subjectId: id, data: { runtime: row.name, model: model.id, budgetUsd, maxMinutes, network: network.mode, files: files.length } });
+  await logEvent(db, { actor: userActor(user), type: 'job.started', subjectKind: 'job', subjectId: id, data: { runtime: row.name, model: model.id, budgetUsd, maxMinutes, network: network.mode, files: files.length, ...(role ? { role } : {}) } });
   await logSkillUse(db, userActor(user), id, skills);
   return view(db, id);
 }
@@ -109,6 +118,8 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
 async function switchedOff(db, scope) {
   return !(await getSetting(db, 'feature.heavy_tasks', scope, true)) || await getSetting(db, 'work.background_paused', scope, false);
 }
+
+const inputKey = (id, i) => `jobs/${id}/in-${i}`;
 
 /** Files by document version (checked against what the user may read) or bytes the caller already holds. */
 async function resolveFiles(env, user, inputs) {
@@ -207,8 +218,8 @@ export async function jobStatus(env, user, id, opts = {}) {
 export async function listJobs(env, user, { activeOnly = false } = {}) {
   const scope = await requirePermission(env.HQ_DB, user, 'job.read');
   const v = visibilityWhere(scope, user);
-  const res = await env.HQ_DB.prepare(`SELECT * FROM exec_jobs WHERE ${v.sql} ${activeOnly ? `AND status IN ${ACTIVE}` : ''} ORDER BY created_at DESC LIMIT 100`).bind(...v.args).all();
-  return (res.results || []).map(summaryView);
+  const res = await env.HQ_DB.prepare(`SELECT *, (SELECT text FROM exec_progress WHERE job_id = exec_jobs.id ORDER BY id DESC LIMIT 1) last_progress FROM exec_jobs WHERE ${v.sql} ${activeOnly ? `AND status IN ${ACTIVE}` : ''} ORDER BY created_at DESC LIMIT 100`).bind(...v.args).all();
+  return (res.results || []).map((j) => ({ ...summaryView(j), lastProgress: j.last_progress }));
 }
 
 /** Stop a job and keep what it produced. For the person who started it, or the owner. */
@@ -237,12 +248,13 @@ export async function getArtifact(env, user, artifactId) {
 const summaryView = (j) => ({
   id: j.id, goal: j.goal, status: j.status, stopReason: j.stop_reason, error: j.error, summary: j.summary, runtime: j.runtime, model: j.model,
   visibility: j.visibility, projectId: j.project_id, taskRef: j.task_ref, network: JSON.parse(j.network), skills: JSON.parse(j.skills), budgetUsd: j.budget_usd, usd: j.usd, costKnown: !!j.cost_known,
-  startedBy: j.owner_id, createdAt: j.created_at, deadlineAt: j.deadline_at, finishedAt: j.finished_at,
+  role: j.role, attempt: j.attempt, startedBy: j.owner_id, createdAt: j.created_at, deadlineAt: j.deadline_at, finishedAt: j.finished_at,
 });
 async function view(db, id) {
   const job = await db.prepare('SELECT * FROM exec_jobs WHERE id = ?').bind(id).first();
   const progress = (await db.prepare('SELECT at, text FROM (SELECT * FROM exec_progress WHERE job_id = ? ORDER BY id DESC LIMIT 100) ORDER BY id').bind(id).all()).results;
-  const artifacts = (await db.prepare('SELECT id, name, mime, bytes, partial FROM exec_artifacts WHERE job_id = ? ORDER BY rowid').bind(id).all()).results;
+  const artifacts = (await db.prepare(`SELECT id, name, mime, bytes, partial FROM exec_artifacts a WHERE job_id = ?
+      AND attempt = (SELECT MAX(attempt) FROM exec_artifacts WHERE job_id = a.job_id AND name = a.name) ORDER BY rowid`).bind(id).all()).results;
   return { ...summaryView(job), progress, artifacts: artifacts.map((a) => ({ ...a, partial: !!a.partial })) };
 }
 
@@ -251,8 +263,21 @@ async function view(db, id) {
 /** For the scheduler (every minute): enforces the limits of every active job and finishes pending clean-ups. */
 export async function advanceJobs(env, opts = {}) {
   const res = await env.HQ_DB.prepare(`SELECT id FROM exec_jobs WHERE status IN ${ACTIVE} OR cleanup = 'pending' ORDER BY COALESCE(polled_at, '') LIMIT 20`).all();
+  await closeEarlier(env, opts);
   for (const { id } of res.results || []) {
     try { await advance(env, id, opts); } catch (e) { console.error('job', id, short(e)); }   // one bad job must not hold up the others' limits
+  }
+}
+
+/** Clean-ups of earlier attempts that did not work the first time. */
+async function closeEarlier(env, { registry = builtIn } = {}) {
+  const db = env.HQ_DB;
+  const res = await db.prepare("SELECT a.job_id, a.n, a.ref, j.runtime FROM exec_attempts a JOIN exec_jobs j ON j.id = a.job_id WHERE a.cleanup = 'pending' LIMIT 20").all();
+  for (const a of res.results || []) {
+    const runtime = registry[a.runtime];
+    if (!runtime) continue;
+    try { await runtime.close(JSON.parse(a.ref), contextFor(env, a.runtime, runtime)); } catch (e) { console.error('close', a.job_id, short(e)); continue; }
+    await db.prepare("UPDATE exec_attempts SET cleanup = 'done' WHERE job_id = ? AND n = ?").bind(a.job_id, a.n).run();
   }
 }
 
@@ -269,6 +294,7 @@ async function advance(env, id, { registry = builtIn, now = Date.now(), force = 
     if (!runtime) throw new Error('runtime is not available: ' + job.runtime);
     const run = { env, db, job, runtime, token, now, at, ref: job.ref && JSON.parse(job.ref), ctx: contextFor(env, job.runtime, runtime) };
     if (FINAL.includes(job.status)) { if (job.cleanup === 'pending') await cleanUp(run); }
+    else if (!run.ref && job.resume_after) await resume(run);
     else if (!run.ref) { if (now - Date.parse(job.created_at) >= START_LOST_MS) await finish(run, { status: 'failed', error: 'the job never started' }); }
     else await step(run);
   } finally {
@@ -295,8 +321,66 @@ async function step(run) {
   const status = stopped ? 'stopped' : s.state === 'failed' ? 'failed' : 'done';
   const problem = await collect(run, status !== 'done');
   if (problem === 'retry') return;
-  await finish(run, { status, stopReason: stopped ? job.stop_reason || 'budget' : null, error: [s && s.error, problem].filter(Boolean).join('; ') || null, summary: s && s.summary, keepRemote: !!problem });
+  const error = [s && s.error, problem].filter(Boolean).join('; ') || null;
+  if (status === 'failed') {
+    const next = await nextAttempt(run, { error, usd: job.usd, cleanup: problem ? 'kept' : 'pending' });
+    if (next) { if (!problem) await closeEarlier(run.env, { registry: { [job.runtime]: run.runtime } }); return; }
+  }
+  await finish(run, { status, stopReason: stopped ? job.stop_reason || 'budget' : null, error, summary: s && s.summary, keepRemote: !!problem });
 }
+/** The next attempt of a job whose last one failed: the same files, plus what that one left. */
+async function resume(run) {
+  const { env, db, job, runtime, now, at, token, ctx } = run;
+  const why = await stopReason(run);
+  if (why && !job.starting_at) return finish(run, { status: 'stopped', stopReason: why });
+  if (job.starting_at) {
+    // it was asked to start and nobody knows what came of it: it may be running and spending, so do not start a second one
+    if (now - Date.parse(job.starting_at) < START_LOST_MS) return;
+    job.cost_known = 0;
+    return finish(run, { status: 'failed', error: 'the next attempt never reported back' });
+  }
+  if (now < Date.parse(job.resume_after)) return;
+  let next;
+  try {
+    const owner = await db.prepare('SELECT * FROM users WHERE id = ?').bind(job.owner_id).first();
+    await requirePermission(db, owner, 'job.run');
+    await stillAllowed(env, job);
+    const rows = (await db.prepare('SELECT * FROM exec_job_files WHERE job_id = ? AND attempt = 1 ORDER BY seq').bind(job.id).all()).results;
+    const own = [];
+    for (const r of rows) own.push(...(r.version_id ? (await resolveFiles(env, owner, [{ versionId: r.version_id }])).files : storedFiles(env, [r])));
+    const skills = await loadSkills(env, JSON.parse(job.skills).map((s) => s.name), { projectId: job.project_id, taskId: job.task_ref });
+    next = { skills, ...(await handover(run, own)) };
+  } catch (e) { return finish(run, { status: 'failed', error: 'the job could not continue: ' + short(e) }); }
+
+  const marked = await db.prepare('UPDATE exec_jobs SET starting_at = ? WHERE id = ? AND lease = ?').bind(at, job.id, token).run();
+  if (!marked.meta.changes) return;
+  let ref;
+  try {
+    ref = await runtime.start({
+      id: job.id, goal: next.goal, budgetUsd: job.budget_usd - job.usd, maxMinutes: Math.floor((Date.parse(job.deadline_at) - now) / 60000),
+      network: JSON.parse(job.network), model: job.model, files: next.files.map(({ name, mime, bytes, read }) => ({ name, mime, bytes, read })), skills: next.skills,
+    }, ctx);
+  } catch (e) {
+    const error = 'the next attempt could not start: ' + short(e);
+    if (!await nextAttempt(run, { error, usd: job.usd, cleanup: 'none' })) await finish(run, { status: 'failed', error });
+    return;
+  }
+  const kept = await db.prepare('UPDATE exec_jobs SET ref = ?, resume_after = NULL, starting_at = NULL WHERE id = ? AND lease = ?').bind(JSON.stringify(ref), job.id, token).run();
+  if (!kept.meta.changes) {
+    await runtime.stop(ref, ctx).catch(() => {});
+    await runtime.close(ref, ctx).catch(() => {});
+    return;
+  }
+  await logEvent(db, { type: 'job.resumed', subjectKind: 'job', subjectId: job.id, data: { attempt: job.attempt, ...(job.role ? { role: job.role } : {}) } });
+}
+
+/** The runtime and the model were allowed when the job began; the owner may have changed that since. */
+async function stillAllowed(env, job) {
+  const row = await env.HQ_DB.prepare(`SELECT p.data_policy FROM exec_runtimes r JOIN models m ON m.id = ? JOIN providers p ON p.name = m.provider
+      WHERE r.name = ? AND r.enabled = 1 AND m.enabled = 1 AND p.enabled = 1`).bind(job.model, job.runtime).first();
+  if (!row || row.data_policy === 'none' || (job.visibility !== 'shared' && row.data_policy !== 'all')) throw new Error('the runtime or its model is no longer allowed');
+}
+
 const isOver = (s) => !!s && s.state !== 'running';
 
 async function stopReason({ db, job, now }) {
@@ -304,7 +388,8 @@ async function stopReason({ db, job, now }) {
   if (fresh.cancel_requested) return 'cancelled';
   if (job.usd >= job.budget_usd) return 'budget';
   if (now >= Date.parse(job.deadline_at)) return 'time';
-  if (await switchedOff(db, { projectId: job.project_id, taskId: job.task_ref })) return 'switched_off';
+  const scope = { projectId: job.project_id, taskId: job.task_ref };
+  if (await switchedOff(db, scope) || (job.role && await roleIsOff(db, job.role, scope))) return 'switched_off';
   return null;
 }
 
@@ -315,7 +400,7 @@ async function pollAndBook(run) {
   try { s = await runtime.poll(run.ref, job.cursor && JSON.parse(job.cursor), run.ctx); }
   catch (e) { console.error('poll', job.id, short(e)); return null; }
   const known = typeof s.usd === 'number';
-  const total = known ? Math.max(job.usd, s.usd) : job.usd;
+  const total = known ? Math.max(job.usd, job.base_usd + s.usd) : job.usd;
   const cursor = JSON.stringify(s.cursor ?? null);
   const lines = (s.progress || []).map((t) => String(t).trim().slice(0, 1000)).filter(Boolean);
   await db.batch([
@@ -336,6 +421,8 @@ function bookCost({ db, job, token, at }, total) {
       SELECT ?, ?, 'sandbox', runtime, model, ?, owner_id, task_ref, project_id FROM exec_jobs WHERE id = ? AND lease = ?`).bind(newId('cst'), at, delta, job.id, token)];
 }
 
+const remoteId = (job, a) => (job.attempt > 1 ? job.attempt + ':' : '') + a.remoteId;   // unique for the whole job
+
 /** Copies the job's files to our storage. Returns null, 'retry', or a sentence saying what is missing. */
 async function collect({ env, db, job, runtime, ref, ctx, at }, partial) {
   let skipped = 0;
@@ -343,14 +430,14 @@ async function collect({ env, db, job, runtime, ref, ctx, at }, partial) {
     const list = await runtime.artifacts(ref, ctx);
     skipped = Math.max(0, list.length - MAX_ARTIFACTS);
     for (const a of list.slice(0, MAX_ARTIFACTS)) {
-      if (await db.prepare('SELECT id FROM exec_artifacts WHERE job_id = ? AND remote_id = ?').bind(job.id, a.remoteId).first()) continue;
+      if (await db.prepare('SELECT id FROM exec_artifacts WHERE job_id = ? AND attempt = ? AND remote_id = ?').bind(job.id, job.attempt, remoteId(job, a)).first()) continue;
       if (a.bytes > MAX_FILE_BYTES) { skipped++; continue; }
       const bytes = await a.read();
       const id = newId('art');
       const key = `jobs/${job.id}/${id}`;
       await env.HQ_FILES.put(key, bytes);
-      await db.prepare('INSERT OR IGNORE INTO exec_artifacts (id, job_id, remote_id, name, mime, r2_key, bytes, sha256, partial, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-        .bind(id, job.id, a.remoteId, safeName(a.name), a.mime || null, key, bytes.length, await sha256(bytes), partial ? 1 : 0, at).run();
+      await db.prepare('INSERT OR IGNORE INTO exec_artifacts (id, job_id, remote_id, name, mime, r2_key, bytes, sha256, partial, created_at, attempt) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, job.id, remoteId(job, a), safeName(a.name), a.mime || null, key, bytes.length, await sha256(bytes), partial ? 1 : 0, at, job.attempt).run();
     }
   } catch (e) {
     const tries = job.collect_tries + 1;
@@ -363,15 +450,16 @@ async function collect({ env, db, job, runtime, ref, ctx, at }, partial) {
 async function finish(run, { status, stopReason: why = null, error = null, summary = null, keepRemote = false }) {
   const { db, job, token, at } = run;
   // No cost figure at the end: book the whole budget, so the monthly limit can only err on the safe side.
-  const total = job.cost_known || !run.ref ? job.usd : Math.max(job.usd, job.budget_usd);
+  const total = job.cost_known ? job.usd : Math.max(job.usd, job.budget_usd);
   const out = await db.batch([
     ...bookCost(run, total),
-    db.prepare(`UPDATE exec_jobs SET status = ?, stop_reason = ?, error = ?, summary = ?, usd = ?, finished_at = ?, cleanup = ? WHERE id = ? AND lease = ?`)
-      .bind(status, why, error, summary ? String(summary).slice(0, 20000) : null, total, at, !run.ref ? 'none' : keepRemote ? 'kept' : 'pending', job.id, token),
+    db.prepare(`UPDATE exec_jobs SET status = ?, stop_reason = ?, error = ?, summary = ?, usd = ?, cost_known = ?, resume_after = NULL, starting_at = NULL, finished_at = ?, cleanup = ? WHERE id = ? AND lease = ?`)
+      .bind(status, why, error, summary ? String(summary).slice(0, 20000) : null, total, job.cost_known, at, !run.ref ? 'none' : keepRemote ? 'kept' : 'pending', job.id, token),
   ]);
   if (!out[out.length - 1].meta.changes) return;
-  await logEvent(db, { type: 'job.finished', subjectKind: 'job', subjectId: job.id, data: { status, reason: why, usd: total, costKnown: !!job.cost_known } });
+  await logEvent(db, { type: 'job.finished', subjectKind: 'job', subjectId: job.id, data: { status, reason: why, usd: total, costKnown: !!job.cost_known, attempts: job.attempt, ...(job.role ? { role: job.role } : {}) } });
   await logEvent(db, { type: 'notice.pending', subjectKind: 'user', subjectId: job.owner_id, data: { userId: job.owner_id, kind: 'job_finished', jobId: job.id, status, reason: why } });
+  await afterwards(run.env, job.id);
   if (run.ref && !keepRemote) await cleanUp(run);
 }
 

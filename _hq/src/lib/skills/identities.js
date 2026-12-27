@@ -119,7 +119,7 @@ export async function identityFiles(env, skillNames, name) {
   return [
     { name: row.name + '.json', mime: 'application/json', bytes: json.length, sha256: await sha256(json), versionId: null, read: async () => json },
     ...JSON.parse(row.pictures).map((p) => ({
-      name: p.name, mime: p.mime, bytes: p.bytes, sha256: p.sha256, versionId: null,
+      name: p.name, mime: p.mime, bytes: p.bytes, sha256: p.sha256, versionId: null, r2Key: p.r2_key,
       async read() {
         const o = await env.HQ_FILES.get(p.r2_key);
         const bytes = o && new Uint8Array(await o.arrayBuffer());

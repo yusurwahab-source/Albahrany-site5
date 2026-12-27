@@ -1,9 +1,9 @@
-# Stream D: Execution (T-019; skills: see skills.md)
+# Stream D: Execution (T-019, T-021; skills: see skills.md)
 
 Maturity: **Tested** with the mock runtime (unit tests, and one run on Cloudflare's local D1/R2). Not integrated, not deployed. The Claude Managed Agents runtime is **Implemented** and tested against a fake API only; **no real call has ever been made**.
 
 ## Interface (`src/lib/exec/index.js`)
-- `startJob(env, user, { goal, files, budgetUsd, maxMinutes, network, tier, skills, identity, projectId, taskRef, visibility })` -> job. `identity`: see skills.md.
+- `startJob(env, user, { goal, files, budgetUsd, maxMinutes, network, tier, skills, identity, role, projectId, taskRef, visibility })` -> job. `identity`: see skills.md.
   - `files`: `{ versionId }` (a stored document version, checked against what the user may read) or `{ name, bytes, mime }`. A storage key is refused on purpose. Up to 50 files, 50 MB each.
   - `network`: `'none'` (default), `{ hosts: ['example.com', '*.example.org'] }`, or `'open'`.
   - `tier`: `plan.tier` from `planWork`; default `balanced`. Defaults: `budgetUsd` = `budget.task_usd`, `maxMinutes` = `limit.max_minutes`.
@@ -19,6 +19,21 @@ Maturity: **Tested** with the mock runtime (unit tests, and one run on Cloudflar
 - Network: refused when `feature.internet_research` is off, when a job with restricted or private content asks for an open network, or when the runtime cannot enforce the rule.
 - Data: the runtime gets the goal, the listed files and only the secrets it declares; never the database, the bucket or other secrets. A job is as private as its most private file. `exec_job_files` records what was sent (name, version, hash).
 - Runtimes start disabled in `exec_runtimes`; `mock` is refused in production.
+
+- Roles: with `role` (a name from `roles_registry`) a job is refused with `role_disabled` when that role is off, in the registry or by `feature.<role>` for the system, project or task, and a running job stops with `switched_off`. `job.started`, `job.resumed` and `job.finished` name the role.
+
+## Surviving a failure (T-021)
+Maturity: **Tested** with the mock runtime only. Migration 0404; code in `src/lib/exec/resume.js`.
+- The state of a job is only in D1 and R2. The scheduler moves it on once a minute, so a restarted or redeployed Worker loses nothing.
+- When a sandbox fails, its files, notes and cost are saved first. After 1 minute (5 before the third attempt) a new sandbox gets the same input files and skills, the files the earlier one left (`earlier-<name>`), its last progress notes and the instruction to continue. The agent, not our code, decides where to go on, so "resumes from the last step" means: from the last files and notes that were saved.
+- Limits cover all attempts together: one budget, one deadline, 3 attempts (`limit.job_attempts`). No new attempt with less than 10% of the budget or 2 minutes left, or when the cost of the failed one is unknown.
+- Before each new attempt the person's rights to the files, the runtime, the model and the skills are checked again.
+- A next attempt that was asked to start and never reported back is not repeated, because it may be running: the job ends as failed and its whole budget is booked. A first start that is lost ends as failed, as before.
+- Visible: `attempt` and `progress` in `jobStatus`, `lastProgress` and `attempt` in `listJobs`, event `job.resumed`. The person gets one notice, at the end.
+- Files are saved when an attempt ends, not while it runs. If the sandbox disappears together with its files, only the notes survive.
+- Cloudflare Workflows and Queues are not used: the job row, its lease and the existing cron already do this, without another service. The plan named them; the planning thread may object.
+
+Needed from others: stream B passes `role: <the working role>` in `start_heavy_job`; stream E shows `lastProgress` in the list of long tasks.
 
 ## Accuracy of the limits
 Limits are checked at each pass (every minute with the scheduler), so a job can run up to about a minute past its time, and spend a little past its budget. Managed Agents also gets the budget as its own hard cap (checked before each model request, so at most one request over).

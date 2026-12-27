@@ -17,6 +17,7 @@ function makeBucket() {
   return {
     m,
     async put(k, v) { m.set(k, new Uint8Array(v)); },
+    async delete(k) { m.delete(k); },
     async get(k) { const v = m.get(k); return v ? { async arrayBuffer() { return v.slice().buffer; } } : null; },
   };
 }
@@ -327,7 +328,7 @@ test('HTTP routes: start, read, cancel and download as an attachment; raw bytes 
   await assert.rejects(() => call(s.u.owner, 'POST', '/api/jobs', { goal: 'g', budgetUsd: 1, files: [{ name: 'x', bytes: [1] }] }), /versionId/);
   await assert.rejects(() => call(s.u.staff, 'POST', '/api/jobs', { goal: 'g' }), /not allowed/);
   await s.env.HQ_FILES.put('k', enc('<script>'));
-  s.db.raw.prepare("INSERT INTO exec_artifacts VALUES ('art_1',?,'r','تقرير \"1\".html','text/html','k',8,'x',0,'2026')").run(id);
+  s.db.raw.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, mime, r2_key, bytes, sha256, partial, created_at) VALUES ('art_1',?,'r','تقرير \"1\".html','text/html','k',8,'x',0,'2026')").run(id);
   const f = await call(s.u.owner, 'GET', '/api/jobs/files/art_1');
   assert.equal(f.headers.get('Content-Type'), 'application/octet-stream');
   assert.equal(f.headers.get('X-Content-Type-Options'), 'nosniff');

@@ -65,6 +65,11 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
 
   const network = normalizeNetwork(input.network);
   if (network.mode !== 'none' && !(await getSetting(db, 'feature.internet_research', scope, true))) throw new HttpError(409, 'internet_off', 'internet use is switched off');
+  if (skills.some((s) => s.name === 'research')) {
+    if (network.mode === 'none') throw bad('the research skill needs the internet: set network');
+    // off until someone who may change settings switches it on, for everything or for this project or task
+    if (!(await getSetting(db, 'feature.deep_research', scope, false))) throw new HttpError(409, 'research_off', 'research is switched off');
+  }
   if (network.mode === 'open' && visibility !== 'shared') throw new HttpError(409, 'network_refused', 'an open network is not allowed for a job with confidential content; name the hosts');
 
   const { row, runtime } = await pickRuntime(env, registry);
@@ -220,6 +225,15 @@ export async function listJobs(env, user, { activeOnly = false } = {}) {
   const v = visibilityWhere(scope, user);
   const res = await env.HQ_DB.prepare(`SELECT *, (SELECT text FROM exec_progress WHERE job_id = exec_jobs.id ORDER BY id DESC LIMIT 1) last_progress FROM exec_jobs WHERE ${v.sql} ${activeOnly ? `AND status IN ${ACTIVE}` : ''} ORDER BY created_at DESC LIMIT 100`).bind(...v.args).all();
   return (res.results || []).map((j) => ({ ...summaryView(j), lastProgress: j.last_progress }));
+}
+
+/** What finished jobs with exactly these skills have cost, to show before a costly one is confirmed. No runs, no figure. */
+export async function estimateJob(env, user, { skills = [] } = {}) {
+  await requirePermission(env.HQ_DB, user, 'job.read');
+  const key = (names) => [...new Set(names)].sort().join();
+  const res = await env.HQ_DB.prepare("SELECT skills, usd FROM exec_jobs WHERE status = 'done' AND cost_known = 1 ORDER BY finished_at DESC LIMIT 200").all();
+  const usd = (res.results || []).filter((j) => key(JSON.parse(j.skills).map((s) => s.name)) === key(skills)).slice(0, 20).map((j) => j.usd);
+  return { runs: usd.length, lowUsd: usd.length ? Math.min(...usd) : null, highUsd: usd.length ? Math.max(...usd) : null };
 }
 
 /** Stop a job and keep what it produced. For the person who started it, or the owner. */

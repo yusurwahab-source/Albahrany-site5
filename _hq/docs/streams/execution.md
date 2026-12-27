@@ -55,7 +55,7 @@ Limits are checked at each pass (every minute with the scheduler), so a job can 
 4. Brain (stream B): pass `plan.tier`, and `network: 'none'` when `plan.tools.internet` is false.
 
 ## Blocked on the owner
-First real run: `ANTHROPIC_API_KEY` in Cloudflare secrets, a monthly budget above 0, approval to send files to Managed Agents, then `UPDATE exec_runtimes SET enabled = 1 WHERE name = 'claude_managed_agents'`. The three users see the same company jobs (D-038). Partners may start jobs and staff may not, because jobs cost money; the owner has not been asked about this yet (KG-01).
+First real run: her yes on a card (the key and the 30 USD monthly cap are in place, D-052), then `UPDATE exec_runtimes SET enabled = 1 WHERE name = 'claude_managed_agents'`. The three users see the same company jobs (D-038). Partners may start jobs and staff may not, because jobs cost money; the owner has not been asked about this yet (KG-01).
 
 ## Dependencies
 None added. Uses `@anthropic-ai/sdk` (MIT), already in `package.json`. The wire-format test runs only when the SDK is installed (`npm ci`) and is skipped otherwise.

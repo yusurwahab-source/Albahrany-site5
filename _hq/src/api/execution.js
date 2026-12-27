@@ -1,7 +1,8 @@
 // HTTP routes of the heavy lane. Thin: every rule is in lib/exec/. Wired by the planning thread as
 // streamRoutes.push(...routes()).
 import { json, HttpError } from '../lib/util.js';
-import { startJob, jobStatus, listJobs, cancelJob, getArtifact } from '../lib/exec/index.js';
+import { startJob, jobStatus, listJobs, cancelJob, getArtifact, estimateJob } from '../lib/exec/index.js';
+import { listResearch, getResearch } from '../lib/research/index.js';
 import { saveIdentity, approveIdentity, listIdentities } from '../lib/skills/identities.js';
 
 function fromBase64(text) {
@@ -30,8 +31,14 @@ export const routes = (registry) => {
         'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
       } });
     } },
+    // ?skills=research,docx -> { runs, lowUsd, highUsd }
+    { method: 'GET', pattern: /^\/api\/jobs\/estimate$/, async handler(request, env, user) {
+      return json(await estimateJob(env, user, { skills: (new URL(request.url).searchParams.get('skills') || '').split(',').filter(Boolean) }));
+    } },
     { method: 'GET', pattern: /^\/api\/jobs\/(\w+)$/, handler: async (request, env, user, m) => json(await jobStatus(env, user, m[1], opts)) },
     { method: 'POST', pattern: /^\/api\/jobs\/(\w+)\/cancel$/, handler: async (request, env, user, m) => json(await cancelJob(env, user, m[1], opts)) },
+    { method: 'GET', pattern: /^\/api\/research$/, handler: async (request, env, user) => json({ results: await listResearch(env, user) }) },
+    { method: 'GET', pattern: /^\/api\/research\/(\w+)$/, handler: async (request, env, user, m) => json(await getResearch(env, user, m[1])) },
     // the company's letterheads: { identity: {...}, pictures: [{ name, base64 }] }
     { method: 'GET', pattern: /^\/api\/identities$/, handler: async (request, env, user) => json({ results: await listIdentities(env, user) }) },
     { method: 'POST', pattern: /^\/api\/identities$/, async handler(request, env, user) {

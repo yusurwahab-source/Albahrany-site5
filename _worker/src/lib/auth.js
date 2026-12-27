@@ -38,6 +38,11 @@ function readCookie(request, name) {
   return m ? m[1] : '';
 }
 
+/** The caller's Access token as sent (header, or the sign-in cookie). Not verified here. */
+export function accessToken(request) {
+  return request.headers.get('Cf-Access-Jwt-Assertion') || readCookie(request, 'CF_Authorization');
+}
+
 /** Checks the Access token for one Access application (its AUD tag); returns the e-mail, or null. */
 async function verifyToken(request, env, audTag, why = {}) {
   // why.reason says which check refused the token (logged by the caller; never the token itself)

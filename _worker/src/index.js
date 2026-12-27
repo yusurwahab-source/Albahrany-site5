@@ -67,7 +67,7 @@ async function route(request, env, ctx) {
   // ---------------- API
   if (path === '/api/requests') {
     if (request.method !== 'POST') return json({ ok: false, error: 'method' }, 405, { Allow: 'POST' });
-    return createRequest(request, env);
+    return createRequest(request, env, ctx);
   }
   if (path.startsWith('/api/admin/')) {
     const user = await verifyAccess(request, env);

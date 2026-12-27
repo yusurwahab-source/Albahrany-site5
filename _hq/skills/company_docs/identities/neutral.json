@@ -1,0 +1,9 @@
+{
+  "name": "neutral",
+  "status": "approved",
+  "header": null,
+  "footer": null,
+  "margins_mm": { "top": 20, "bottom": 18, "left": 20, "right": 20 },
+  "colours": { "heading": "1F2937", "table_head": "E5E7EB", "table_head_text": "111827", "line": "9CA3AF" },
+  "font": "Arial"
+}

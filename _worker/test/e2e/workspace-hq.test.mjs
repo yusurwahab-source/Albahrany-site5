@@ -35,7 +35,7 @@ before(async () => {
   hq = await startHq({ owner: ADMIN, staff: STAFF });
   stt = createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ text: 'شنو المهام المفتوحة', transcription_info: { language: 'ar', language_probability: 0.95 } })); }); });
   await new Promise((r) => stt.listen(0, '127.0.0.1', r));
-  w = await startWorker({ extraEnv: ['HQ_TEST_URL=' + hq.url, 'STT_TEST_URL=http://127.0.0.1:' + stt.address().port] });
+  w = await startWorker({ extraEnv: ['HQ_TEST_URL=' + hq.url, 'STT_TEST_URL=http://127.0.0.1:' + stt.address().port, 'HQ_DICTATION=1'] });
   browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 });
 after(async () => { if (browser) await browser.close(); if (w) w.stop(); if (hq) hq.close(); if (stt) stt.close(); });
@@ -106,6 +106,20 @@ test('leaving while it works: the answer is there on return', async () => {
   hq.state.delay = 0;
   await page.getByRole('link', { name: 'المحادثة' }).click();
   await page.getByText('فهمت طلبك: سؤال طويل').waitFor();
+});
+
+test('phone: no microphone while dictation is switched off, and sending still works', async () => {
+  const page = await open(PHONE);
+  await page.route('**/api/workspace/hq/me', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), dictation: false } }); });
+  await go(page, '/brain');
+  const send = page.getByRole('button', { name: 'إرسال', exact: true });
+  await send.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'تسجيل رسالة صوتية' }).count(), 0);
+  assert.equal(await page.getByText('سجّله بصوتك').count(), 0);
+  await shot(page, 'phone-no-voice');
+  await say(page, 'بدون صوت');
+  await page.getByText('فهمت طلبك: بدون صوت').waitFor();
+  assert.deepEqual(page.errors, []);
 });
 
 test('phone: a recording becomes text to check, and is not sent by itself', async () => {

@@ -125,6 +125,13 @@ test('what an inline bot wrote is not the sender\'s own word', async () => {
   assert.equal(s.brain[0].envelope.trust, 'external');
 });
 
+test('the quoted words of a message from another chat reach the brain, but not that chat\'s message id', async () => {
+  const s = await setup();
+  await s.post(msg({ text: 'شنو رأيك؟', external_reply: { origin: { type: 'user' }, message_id: 7 }, quote: { text: 'كلام من محادثة ثانية', position: 0 } }));
+  assert.equal(s.brain[0].text, 'شنو رأيك؟'); assert.equal(s.brain[0].replyTo, undefined);
+  assert.equal(s.brain[0].envelope.replyTo.text, 'كلام من محادثة ثانية'); assert.equal(s.brain[0].envelope.replyTo.fromBrain, false);
+});
+
 test('a group is silent until an administrator connects it, then answers only when addressed', async () => {
   const s = await setup();
   const ask = (from, text = '@HQ_test_bot شنو الجديد؟') => s.post(groupMsg({ text }, from));

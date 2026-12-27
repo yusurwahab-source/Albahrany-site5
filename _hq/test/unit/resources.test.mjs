@@ -103,3 +103,17 @@ test('money reserved by a running heavy job cannot be used by a chat call', asyn
   await db.prepare("UPDATE exec_jobs SET status = 'done' WHERE id = 'job_t'").run();
   assert.equal((await checkBudget(db, 1.5)).ok, true);
 });
+
+test('the fixed start of the instructions reaches the provider for caching, and cache writes and reads are priced', async () => {
+  const db = makeDb(); const u = await seedUsers(db);
+  await setSetting(db, u.owner, 'budget.monthly_usd', 50);
+  const plan = await planWork(db, 'جهزلي عرض سعر');
+  let seen = null;
+  const reg = { anthropic: { async complete(req) { seen = req; return { text: 'ok', inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000, cacheWriteTokens: 2000 }; } } };
+  const r = await runModel({ HQ_DB: db }, u.owner, { plan, system: 'fixed part|request part', cacheChars: 11, messages: msg('x') }, reg);
+  assert.equal(seen.cacheChars, 11);
+  // Sonnet 5.6: 2 USD in, 10 USD out per million tokens
+  assert.ok(Math.abs(r.usd - ((100 + 2000 * 1.25) * 2 + 10 * 10 + 1000 * 2 * 0.1) / 1e6) < 1e-12);
+  const row = await db.prepare('SELECT input_tokens, cache_read_tokens FROM costs').first();
+  assert.equal(row.input_tokens, 2100); assert.equal(row.cache_read_tokens, 1000);
+});

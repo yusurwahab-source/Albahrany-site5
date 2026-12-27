@@ -91,10 +91,11 @@ export async function checkBudget(db, estimateUsd, scope = {}) {
   return { ok: true, alert: s.month + estimateUsd >= monthly * ratio };
 }
 
-const usd = (m, inTok, outTok, cacheTok = 0) => (inTok * m.input_usd_mtok + outTok * m.output_usd_mtok + cacheTok * m.input_usd_mtok * 0.1) / 1e6;
+// A cache write costs 1.25 times the input price. Reads are counted at 0.1 of it, which is at or above every model's real rate, so the budget errs on the careful side.
+const usd = (m, inTok, outTok, cacheTok = 0, cacheWriteTok = 0) => ((inTok + cacheWriteTok * 1.25) * m.input_usd_mtok + outTok * m.output_usd_mtok + cacheTok * m.input_usd_mtok * 0.1) / 1e6;
 
 /** One model call under the plan, the data policy and the budgets. Records the real cost. */
-export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, visibility = 'shared', projectId = null, taskRef = null, skill = null, background = false }, registry = builtIn) {
+export async function runModel(env, user, { plan, system = '', messages, maxTokens = 1024, cacheChars = 0, visibility = 'shared', projectId = null, taskRef = null, skill = null, background = false }, registry = builtIn) {
   const db = env.HQ_DB;
   if (!plan.needsAi) throw new HttpError(400, 'bad_request', 'this request does not need a model');
   // the pause stops scheduled and background work only; a person talking to the brain is still answered
@@ -113,10 +114,10 @@ export async function runModel(env, user, { plan, system = '', messages, maxToke
   }
   const adapter = registry[model.provider];
   if (!adapter) throw new HttpError(500, 'provider_missing', model.provider);
-  const out = await adapter.complete({ model: model.id, system, messages, maxTokens }, env);
-  const cost = usd(model, out.inputTokens, out.outputTokens, out.cacheReadTokens);
+  const out = await adapter.complete({ model: model.id, system, messages, maxTokens, cacheChars }, env);
+  const cost = usd(model, out.inputTokens, out.outputTokens, out.cacheReadTokens, out.cacheWriteTokens || 0);
   await db.prepare(`INSERT INTO costs (id, at, kind, provider, model, input_tokens, output_tokens, cache_read_tokens, usd, user_id, task_ref, skill, project_id)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(newId('cst'), nowIso(), 'model', model.provider, model.id, out.inputTokens, out.outputTokens, out.cacheReadTokens, cost, user.id, taskRef, skill, projectId).run();
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(newId('cst'), nowIso(), 'model', model.provider, model.id, out.inputTokens + (out.cacheWriteTokens || 0), out.outputTokens, out.cacheReadTokens, cost, user.id, taskRef, skill, projectId).run();
   if (budget.alert) await logEvent(db, { type: 'budget.alert', data: await spend(db).then((x) => ({ month: x.month, spent: x.spent, reserved: x.reserved })) });
   return { text: out.text, model: model.id, provider: model.provider, usd: cost };
 }

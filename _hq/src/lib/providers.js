@@ -1,5 +1,6 @@
 // Model providers behind one interface: complete({ model, system, messages, maxTokens }) returns
-// { text, inputTokens, outputTokens, cacheReadTokens }. Company data, memory and skills never live
+// { text, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens? }. cacheChars is the length of the
+// fixed start of `system`, which a provider may cache. Company data, memory and skills never live
 // with a provider, so swapping one changes nothing else.
 
 export const providers = {
@@ -12,16 +13,20 @@ export const providers = {
     },
   },
   anthropic: {
-    async complete({ model, system, messages, maxTokens }, env) {
+    async complete({ model, system, messages, maxTokens, cacheChars = 0 }, env) {
       if (!env.ANTHROPIC_API_KEY) throw new Error('provider_not_configured');
       const { default: Anthropic } = await import('@anthropic-ai/sdk');
       // AI_GATEWAY_URL, when set, routes the same request through Cloudflare AI Gateway.
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.AI_GATEWAY_URL || undefined, maxRetries: 1 });
-      const res = await client.messages.create({ model, max_tokens: maxTokens, system, messages });
+      // The fixed start of the instructions is cached; a prefix under the model's minimum is simply not cached.
+      const parts = cacheChars > 0 && cacheChars < system.length
+        ? [{ type: 'text', text: system.slice(0, cacheChars), cache_control: { type: 'ephemeral' } }, { type: 'text', text: system.slice(cacheChars) }]
+        : system;
+      const res = await client.messages.create({ model, max_tokens: maxTokens, system: parts, messages });
       if (res.stop_reason === 'refusal') throw new Error('provider_refused');
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       const u = res.usage || {};
-      return { text, inputTokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), outputTokens: u.output_tokens || 0, cacheReadTokens: u.cache_read_input_tokens || 0 };
+      return { text, inputTokens: u.input_tokens || 0, outputTokens: u.output_tokens || 0, cacheReadTokens: u.cache_read_input_tokens || 0, cacheWriteTokens: u.cache_creation_input_tokens || 0 };
     },
   },
 };

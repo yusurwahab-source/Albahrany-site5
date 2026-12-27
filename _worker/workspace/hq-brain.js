@@ -1,7 +1,8 @@
 /* The company brain (ALBAHRANY AI HQ) inside the workspace: one conversation, one page for its work, one for its
    digital employees and one small settings panel. Loaded before ws.js, which passes its helpers in (ABHQ(kit)); the server
    side is _worker/src/api/workspace-hq.js. Everything received is put on the page as text, never as HTML.
-   Screens: #/brain (the last conversation), #/brain/c/<id>, #/brain/work, #/brain/team, #/brain/settings.
+   Screens: #/brain (the last conversation), #/brain/c/<id>, #/brain/work, #/brain/team, #/brain/settings,
+   #/brain/r/<job id> (one piece of research).
    People the brain does not know, and sites where it is not connected, see none of this. */
 window.ABHQ = function (kit) {
   'use strict';
@@ -82,6 +83,7 @@ window.ABHQ = function (kit) {
       if (!on()) return kit.render([kit.pageHead(NAME), h('p', { class: 'banner' }, ERR.hq_no_access)]);
       if (sub === 'work') return showWork();
       if (sub === 'team') return showTeam();
+      if (sub.slice(0, 2) === 'r/') return showResearch(sub.slice(2));
       if (sub === 'settings') return showSettings();
       var id = sub.slice(0, 2) === 'c/' ? sub.slice(2) : null;
       if (id && id !== conv.id) conv = fresh(id);
@@ -323,7 +325,9 @@ window.ABHQ = function (kit) {
   var workTimer;
   function showWork(quiet) {
     if (!quiet) kit.render([top('work'), kit.skeleton(3)]);
-    api('GET', 'hq/summary').then(kit.live(drawWork), kit.live(function (e) { if (!quiet) failed('work', e); }));
+    // research has its own list; if that one fails, the rest of the page still shows
+    var research = api('GET', 'hq/research').then(function (d) { return d.results; }, function () { return []; });
+    api('GET', 'hq/summary').then(function (d) { return research.then(function (list) { d.research = list; return d; }); }).then(kit.live(drawWork), kit.live(function (e) { if (!quiet) failed('work', e); }));
   }
   function drawWork(d) {
     var y = window.scrollY;
@@ -333,6 +337,8 @@ window.ABHQ = function (kit) {
       d.approvals.length ? d.approvals.map(approval) : h('p', { class: 'empty-inline' }, 'لا شيء ينتظر موافقتك.'),
       kit.sectionTitle('الأعمال الطويلة', d.jobs.length || null),
       d.jobs.length ? h('ul', { class: 'list' }, d.jobs.map(job)) : h('p', { class: 'empty-inline' }, 'لا توجد أعمال طويلة الآن.'),
+      d.research.length ? [kit.sectionTitle('الأبحاث', d.research.length), researchList(d.research.slice(0, 5)),
+        d.research.length > 5 ? h('details', { class: 'done-list' }, h('summary', null, 'الأقدم (' + NUM.format(d.research.length - 5) + ')'), researchList(d.research.slice(5))) : null] : null,
       kit.sectionTitle('المهام المفتوحة', d.tasks.length),
       d.tasks.length ? h('ul', { class: 'list' }, d.tasks.map(task)) : h('p', { class: 'empty-inline' }, 'لا مهام مفتوحة.'),
       kit.sectionTitle('أحدث الملفات'),
@@ -399,6 +405,68 @@ window.ABHQ = function (kit) {
     } });
     return h('li', null, h('label', { class: 'tick' }, tick), h('div', { class: 'main hq-row' }, h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, t.title)),
       t.due_at ? h('span', { class: 'meta' + (late ? ' hq-late' : '') }, (late ? 'فات موعدها: ' : 'الموعد: ') + kit.date(t.due_at)) : null)));
+  }
+
+  // ---------------------------------------------------------------- research: what was found, and what our check of the sources says
+  var STATE = { checking: 'يجري فحص المصادر', checked: 'فُحصت المصادر', unchecked: 'لم تُفحص المصادر', invalid: 'لم يُقبل' };
+  var MARK = { quote_found: ['ok', 'الاقتباس موجود في المصدر'], not_confirmed: ['warn', 'الاقتباس غير موجود في المصدر'], unchecked: ['', 'لم نتمكن من فحصه'] };
+  var OPENED = { opened: 'فُتحت الصفحة', unreadable: 'لا يمكن قراءتها آليًا', not_opened: 'لم تُفتح' };
+  function researchList(list) {
+    return h('ul', { class: 'list' }, list.map(function (r) {
+      var warn = r.counts.notConfirmed;
+      return h('li', null, h('a', { class: 'main', href: '#/brain/r/' + encodeURIComponent(r.jobId) }, icon('search', 'proj-ic'),
+        h('span', { class: 'txt' }, h('span', { class: 'name' }, h('bdi', null, r.question || 'بحث')), h('span', { class: 'meta' }, (STATE[r.state] || r.state) + (r.finishedAt ? ' · ' + kit.ago(r.finishedAt) : '')),
+          warn ? h('span', { class: 'meta hq-late' }, 'يحتاج مراجعة: ' + NUM.format(warn) + ' غير مؤكد') : null), icon('chev')));
+    }));
+  }
+  function showResearch(id) {
+    kit.render([top('work'), kit.skeleton(3)]);
+    api('GET', 'hq/research/' + encodeURIComponent(id)).then(kit.live(drawResearch), kit.live(function (e) {
+      kit.render([top('work'), h('p', { class: 'banner', role: 'alert' }, e.code === 'not_found' ? 'هذا البحث غير موجود أو لا يمكنك رؤيته.' : kit.errText(e)), h('a', { class: 'btn light', href: '#/brain/work' }, 'رجوع إلى الأعمال')]);
+    }));
+  }
+  function drawResearch(d) {
+    var c = d.counts, byId = {}, sections = [];
+    d.sources.forEach(function (s) { byId[s.id] = s; });
+    d.statements.forEach(function (s) {
+      var g = sections.filter(function (x) { return x.name === s.section; })[0];
+      if (!g) sections.push(g = { name: s.section, items: [] });
+      g.items.push(s);
+    });
+    var title = h('h2', { class: 'hq-question', dir: 'auto' }, d.question || 'بحث');
+    var files = h('button', { class: 'btn light', type: 'button', onclick: function () { jobSheet({ id: d.jobId, goal: d.question || 'بحث' }, STATE[d.state] || ''); } }, 'ملفات البحث وخطواته');
+    if (d.state === 'invalid') {
+      return kit.render([top('work'), title, h('p', { class: 'banner' }, 'لم يُقبل هذا البحث لأن سجله لا يستوفي شروط التوثيق، لذلك لا تعتمد على نتائجه.'),
+        d.problems.length ? h('details', { class: 'hq-sources' }, h('summary', null, 'التفاصيل التقنية'), h('ul', { dir: 'ltr' }, d.problems.map(function (p) { return h('li', null, p); }))) : null, files]);
+    }
+    kit.render([top('work'), title,
+      h('p', { class: 'ai-meta' }, 'المعلومات حتى ' + kit.date(d.asOf)),
+      d.state === 'checking' ? h('p', { class: 'chat-note' }, 'ما زلنا نفتح المصادر ونفحصها. افتح الصفحة بعد دقائق لترى النتيجة.') : null,
+      d.state === 'unchecked' ? h('p', { class: 'banner' }, 'لم تُفحص المصادر لأن البحث في الإنترنت متوقف من الإعدادات.') : null,
+      c.notConfirmed ? h('p', { class: 'banner', role: 'note' }, 'انتبه: عدد الحقائق التي لم نجد اقتباسها في مصدرها: ' + NUM.format(c.notConfirmed) + '. راجعها قبل الاعتماد عليها.') : null,
+      h('section', { class: 'card', 'aria-label': 'الخلاصة' }, h('b', null, 'الخلاصة'), kit.aiText(d.answer || ''),
+        h('p', { class: 'ai-meta' }, 'حقائق وُجد اقتباسها في المصدر: ' + NUM.format(c.quoteFound) + ' من ' + NUM.format(c.facts) + ' · استنتاجات: ' + NUM.format(c.inferences) + ' · افتراضات: ' + NUM.format(c.assumptions))),
+      sections.map(function (g) { return [kit.sectionTitle(g.name), h('ul', { class: 'hq-facts' }, g.items.map(function (s) { return statement(s, byId, d.state); }))]; }),
+      d.gaps.length ? [kit.sectionTitle('ما لم نجده'), h('ul', { class: 'card hq-gaps' }, d.gaps.map(function (g) { return h('li', { dir: 'auto' }, g); }))] : null,
+      kit.sectionTitle('المصادر', d.sources.length),
+      h('ul', { class: 'hq-facts' }, d.sources.map(function (s) {
+        return h('li', null, sourceLink(s), h('p', { class: 'ai-meta' }, h('bdi', null, s.publisher), ' · ' + (s.published ? 'نُشر: ' : 'بلا تاريخ نشر'), s.published ? h('bdi', { dir: 'ltr' }, s.published) : null, s.check ? ' · ' + OPENED[s.check] : null));
+      })),
+      h('p', { class: 'ai-meta hq-foot' }, 'الفحص يثبت أن الكلمات موجودة في الصفحة، ولا يثبت أن المصدر نفسه صحيح أو أن فهمها دقيق.'), files]);
+    window.scrollTo(0, 0);
+  }
+  function sourceLink(s) {
+    // the address comes from a research record: only an ordinary web page may become a link
+    return /^https?:\/\//i.test(s.url) ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, h('bdi', null, s.title)) : h('bdi', null, s.title);
+  }
+  function statement(s, byId, state) {
+    var tag = s.kind === 'inference' ? ['', 'استنتاج'] : s.kind === 'assumption' ? ['', 'افتراض'] : MARK[s.check] || ['', state === 'checking' ? 'قيد الفحص' : 'لم يُفحص'];
+    return h('li', null, h('p', { dir: 'auto' }, s.text), h('span', { class: 'tag hq-mark ' + tag[0] }, tag[1]),
+      s.basis ? h('p', { class: 'ai-meta' }, (s.kind === 'inference' ? 'كيف استُنتج: ' : 'سبب الافتراض: ') + s.basis) : null,
+      s.kind === 'fact' ? h('details', { class: 'hq-sources' }, h('summary', null, 'الاقتباس والمصدر'), s.evidence.map(function (e) {
+        var src = byId[e.source];
+        return h('div', null, h('blockquote', { dir: 'auto' }, e.quote), src ? sourceLink(src) : null);
+      })) : null);
   }
 
   // ---------------------------------------------------------------- team: the digital employees, as the records show them
@@ -511,7 +579,7 @@ window.ABHQ = function (kit) {
         toggle('feature.heavy_tasks', 'الأعمال الثقيلة', 'الدراسات الطويلة وإنشاء الملفات'),
         toggle('feature.automations', 'الأتمتة', 'الأعمال المجدولة والمتكررة')),
       h('details', { class: 'done-list' }, h('summary', null, 'إعدادات متقدمة'), h('div', { class: 'card' },
-        toggle('feature.internet_research', 'البحث في الإنترنت'), toggle('feature.auto_followups', 'متابعة المهام تلقائيًا'), toggle('feature.notifications', 'التنبيهات'),
+        toggle('feature.internet_research', 'البحث في الإنترنت'), toggle('feature.deep_research', 'البحث المعمق', 'دراسات من مصادر متعددة، كلفتها أعلى'), toggle('feature.auto_followups', 'متابعة المهام تلقائيًا'), toggle('feature.notifications', 'التنبيهات'),
         h('p', { class: 'ai-meta' }, 'يختار العقل النموذج المناسب لكل طلب تلقائيًا. النماذج المتاحة: ', d.models.length ? h('bdi', { dir: 'ltr' }, d.models.map(function (m) { return m.id; }).join(', ')) : 'لا يوجد')))]);
   }
 

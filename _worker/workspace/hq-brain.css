@@ -67,3 +67,16 @@
 .hq-mission { margin: 0; color: var(--ink); }
 dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 @media (min-width: 1024px) { .hq-team .list { display: grid; grid-template-columns: 1fr 1fr; } }
+.hq-question { margin: 0 0 4px; font-size: 1.2rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.hq-question ~ .card { margin-block-start: 12px; }
+.hq-facts { list-style: none; margin: 0 0 12px; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.hq-facts > li { padding: 12px var(--pad); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.hq-facts > li:last-child { border-block-end: 0; }
+.hq-facts p { margin: 0 0 6px; color: var(--ink); }
+.hq-facts .ai-meta { margin: 6px 0 0; color: var(--muted); }
+.hq-facts a { display: inline-block; padding-block: 8px; color: var(--navy-800); font-weight: 600; }
+.hq-facts blockquote { margin: 4px 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--line-2); color: var(--ink); }
+.hq-mark { margin-inline-start: 0; }
+.hq-mark.ok { background: none; border: 1px solid var(--ok); color: var(--ok); }
+.hq-gaps { padding-inline-start: 36px; }
+.hq-foot { margin-block-end: 12px; }

@@ -93,6 +93,13 @@ test('approvals and settings follow the brain\'s permissions', async () => {
   assert.equal((await read('settings', { method: 'POST', body: { key: 'quality.mode', value: 'economy' } })).body.values['quality.mode'], 'economy');
 });
 
+test('research: the list and one record with the result of our check', async () => {
+  const [r] = (await read('research', { email: STAFF })).body.results;
+  assert.deepEqual([r.jobId, r.state, r.counts.quoteFound, r.counts.notConfirmed], ['job_r', 'checked', 1, 1]);
+  assert.deepEqual((await read('research/job_r')).body.statements.map((s) => s.check || s.kind), ['quote_found', 'not_confirmed', 'inference', 'assumption']);
+  assert.equal((await read('research/job_none')).status, 404);
+});
+
 test('the team: seen by everyone, switched by the owner only', async () => {
   const t = (await read('roles', { email: STAFF })).body;
   assert.equal(t.can_edit, false);

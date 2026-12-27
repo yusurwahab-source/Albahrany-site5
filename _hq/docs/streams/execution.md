@@ -64,7 +64,14 @@ Limits are checked at each pass (every minute with the scheduler), so a job can 
 - Price: model tokens at list price, USD 0.08 per session-hour, USD 10 per 1,000 web searches.
 - Data: not eligible for zero data retention; transcripts stay until deleted (we delete them), and Claude Opus 5.6 requires 30-day retention.
 
-**Cloudflare Containers** (`containers.js`): stub. To build it: a container image with the same tools, an agent loop using the model layer, an egress proxy that enforces the host list, and a Durable Object or Workflow to hold the job. It needs the five functions described in `runtimes.js`, nothing else changes.
+**Cloudflare Containers** (`containers.js`): the fallback of D-028. Stub, not built, nothing created. Official documentation read 2026-12-27; nothing below was tried.
+- When to take it: the first run shows that a closed network does not hold, Arabic files do not come out right, the cost is far above the estimate, or Managed Agents is withdrawn (it is a beta).
+- To build: a container image with Python, the same libraries, LibreOffice, Poppler and an Arabic font; an agent loop in the Worker using our model layer, which sends commands to the container; a Durable Object that holds the job. `runtimes.js` describes the five functions; nothing else changes. The model key stays in the Worker and never enters the container.
+- Network: started with `enableInternet: false`, only requests that a handler in our Worker intercepts can leave, other traffic is denied and DNS lookups never reach a public resolver. So `none` is no handler, `hosts` is one handler per allowed host, and `open` should be refused at first. ([outbound traffic](https://developers.cloudflare.com/containers/configuration/outbound-traffic/))
+- Size: `standard-2` (1 vCPU, 6 GiB, 12 GB disk) is the likely start. The image may be as large as the disk. ([limits](https://developers.cloudflare.com/containers/platform/limits/))
+- Price: needs the Workers Paid plan (5 USD a month, with some use included; whether the account has it was not checked). Beyond that at most about 0.13 USD for an hour of `standard-2`: memory 0.054, CPU 0.072 at full load, disk 0.003. Model tokens come on top, as with Managed Agents. ([pricing](https://developers.cloudflare.com/containers/platform/pricing/))
+- Against it: the agent loop, its limits and the image become ours to maintain. For it: files stay on Cloudflare, apart from what is sent to the model.
+- Creating it is a new paid resource, so it needs the owner's yes (D-034).
 
 **Mock** (`mock.js`): scripted steps, for tests.
 
@@ -75,10 +82,10 @@ Limits are checked at each pass (every minute with the scheduler), so a job can 
 4. Brain (stream B): pass `plan.tier`, and `network: 'none'` when `plan.tools.internet` is false.
 
 ## Blocked on the owner
-First real run: her yes on a card (the key and the 30 USD monthly cap are in place, D-052), then `UPDATE exec_runtimes SET enabled = 1 WHERE name = 'claude_managed_agents'`. The three users see the same company jobs (D-038). Partners may start jobs and staff may not, because jobs cost money; the owner has not been asked about this yet (KG-01).
+First real run: her yes on a card. Everything else is prepared: [first-run.md](first-run.md). The three users see the same company jobs (D-038). Partners may start jobs and staff may not, because jobs cost money; the owner has not been asked about this yet (KG-01).
 
 ## Dependencies
 None added. Uses `@anthropic-ai/sdk` (MIT), already in `package.json`. The wire-format test runs only when the SDK is installed (`npm ci`) and is skipped otherwise.
 
 ## Resume point
-After approval: one small real job (synthetic file in, Excel file out), compare its cost with the booked figure, check that a closed network really blocks a request, check the clean-up in the Console, then mark T-019 verified and start T-020 on this interface.
+[first-run.md](first-run.md): the card, the start, the checks. Then mark T-019 verified, or take the fallback above.

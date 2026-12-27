@@ -80,7 +80,9 @@ const COMMERCIAL = [
   { name: 'sales_agent', asks: /(?<!\p{L})(?:تابع|تابعي|متابعه)(?!\p{L}).*(?<!\p{L})(?:ال|لل)?(?:زبون|زباين|عميل|عملاء)(?!\p{L})|(?<!\p{L})فرص (?:ال)?بيع(?!\p{L})|follow up.*(?:clients?|customers?)/u },
   { name: 'cost_estimator', asks: /(?<!\p{L})(?:قدر|قدري|قدرلي|تقدير|خمن|خمنلي|تخمين)(?!\p{L}).*(?<!\p{L})(?:ال)?(?:كلفه|تكلفه|كلف|تكاليف)(?!\p{L})|cost estimate|estimate the cost/u },
 ];
-export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || MAKERS.find((r) => r.asks.test(f))?.name || engineerFor(f) || SPECIALISTS.find((r) => r.asks.test(f))?.name || OFFICE.find((r) => r.asks.test(f))?.name || COMMERCIAL.find((r) => r.asks.test(f))?.name || null; };
+/** "Record a task: follow up the tower's specification" is office work, whatever the task is about. */
+const TASK_FIRST = /^(?:و)?(?:سجل|ضيف|اضف|افتح|سوي)(?:ي|لي|يلي)?(?: لي)? (?:ال)?(?:مهمه|تذكير)(?!\p{L})|^(?:ذكرني|ذكريني)(?!\p{L})|^(?:add|create|record) (?:a |new )*(?:task|reminder)(?!\p{L})/u;
+export const roleFor = (text) => { const f = fold(text); if (TASK_FIRST.test(f)) return 'executive_assistant'; return ROLES.find((r) => r.asks.test(f))?.name || MAKERS.find((r) => r.asks.test(f))?.name || engineerFor(f) || SPECIALISTS.find((r) => r.asks.test(f))?.name || OFFICE.find((r) => r.asks.test(f))?.name || COMMERCIAL.find((r) => r.asks.test(f))?.name || null; };
 
 /** Why a request could not be thought through, in the words the person reads. */
 export const REASONS = {

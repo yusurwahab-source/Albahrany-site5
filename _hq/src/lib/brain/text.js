@@ -46,6 +46,12 @@ const MONEY = /^\s*(?:%|٪|\$|€|دولار|دينار|يورو|مليون|مل
 export const isMoney = (n) => MONEY.test(n.text.slice(n.end)) || /(?:[$€]|(?:usd|iqd|eur))\s*$/.test(n.text.slice(0, n.start));
 /** The figures of a date or a time. They may name the day or the hour, but they support no amount and no quantity. */
 export const nowFigures = (now) => new Set(numbers(String(now || '').replace('T', ' ')).map((n) => n.value));
+const WEEKDAYS = ['الأحد Sunday', 'الاثنين Monday', 'الثلاثاء Tuesday', 'الأربعاء Wednesday', 'الخميس Thursday', 'الجمعة Friday', 'السبت Saturday'];
+/** Today and the days after it, so that "on Tuesday" is looked up and never reckoned or asked about: [{ name, date }]. */
+export function comingDays(now, count = 14) {
+  const from = Date.parse(`${String(now || '').slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(from) ? [] : Array.from({ length: count }, (_, i) => new Date(from + i * 864e5)).map((d) => ({ name: WEEKDAYS[d.getUTCDay()], date: d.toISOString().slice(0, 10) }));
+}
 /** Figures in a reply that appear in none of the supporting texts. List markers and small counts are not figures. */
 export function unsupportedNumbers(reply, supported, { moneyOnly = false, now = '' } = {}) {
   const clock = nowFigures(now);

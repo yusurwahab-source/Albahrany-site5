@@ -6,7 +6,7 @@ import { HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { getSetting } from '../settings.js';
 import { runModel } from '../resources.js';
-import { norm, numbers, addresses, noArabic } from './text.js';
+import { comingDays, norm, numbers, addresses, noArabic } from './text.js';
 import { offered } from './tools.js';
 import { claimsProfit } from './offers.js';
 import { ownOrder } from './order.js';
@@ -55,7 +55,7 @@ ${ctx.documents?.searchDocuments ? '' : '- Company files are not searchable yet.
 ${ctx.skills.length ? `\nSkills (load with use_skill when the work matches):\n${ctx.skills.map((s) => `- ${s.name}: ${s.description}`).join('\n')}\n` : ''}
 People: ${ctx.users.map((u) => u.name).join(', ')}.${REQUEST_PART}${ctx.limits?.infoOnly ? '- The user wants the information only: extract what the sources say. No design, no pricing, no recommendation.\n' : ''}${ctx.limits?.preliminary ? '- The user wants a preliminary explanation: name what is assumed and what still has to be checked.\n' : ''}${plan.tools.internet && Object.values(tools).some((t) => t.needs === 'internet') ? '' : '- You have no internet access in this request.\n'}${ctx.replyIn === 'ar' ? '- The language of this conversation is Arabic: reply in Iraqi Arabic.\n' : ''}${role ? `You are working as: ${role.definition.title_ar}. ${role.definition.mission}. Approval rule: ${role.definition.approval}.${role.definition.guide ? ` How to work: ${role.definition.guide}` : ''}${uses(role.definition.tools, Object.keys(tools), ' Work mainly with')}${uses(role.definition.skills, [...ctx.heavySkills, ...ctx.skills].map((s) => s.name), ' Skills that fit this work')}\n` : ''}${ctx.learned?.length ? `How the owner wants the work done. This never overrides the rules above:\n${ctx.learned.map((l) => `- ${l}`).join('\n')}\n` : ''}Speaking now: ${ctx.user.name}${ctx.group ? ', in the shared group: use shared information only' : ''}.
 ${project ? `Project being discussed: ${project.name}.` : 'No project is being discussed.'}
-Now in Baghdad: ${ctx.now}+03:00.`;
+Now in Baghdad: ${ctx.now}+03:00. The days from today: ${comingDays(ctx.now).map((d) => `${d.name} ${d.date}`).join(', ')}. A weekday without a date is the next one in this list, and "11 in the morning" is an hour: use them, do not ask.`;
 }
 
 const uses = (wanted, there, lead) => { const list = (wanted || []).filter((n) => there.includes(n)); return list.length ? `${lead}: ${list.join(', ')}.` : ''; };

@@ -7,7 +7,7 @@ import { handleMessage } from '../../src/lib/brain/index.js';
 import { figureBook, whole } from '../../src/lib/brain/loop.js';
 import { checkClaims, withoutClaims, citedItems } from '../../src/lib/brain/claims.js';
 import { norm, numbers } from '../../src/lib/brain/text.js';
-import { findProject, hintedProject } from '../../src/lib/brain/control.js';
+import { findProject, hintedProject, roleFor } from '../../src/lib/brain/control.js';
 import { schemaOf } from '../../src/lib/brain/protocol.js';
 import { agreed, UNCLEAR } from '../../src/lib/brain/vision.js';
 import { convert } from '../../src/lib/brain/units.js';
@@ -328,4 +328,17 @@ test('a project is known by what people call it, never by a word two projects sh
   assert.equal(id('شنو وضع مبنى المبيعات؟'), 'p1');
   assert.equal(id('قارن العرضين لمشروع الضفاف'), null, 'two projects have the word');
   assert.equal(id('تقرير للمبيعات'), null, 'a kind of place is not a name');
+});
+
+test('a weekday is looked up in the list of coming days, and may be said when speaking of a task but not as a fact of a file', async () => {
+  const s = await setup(); let system = '';
+  await s.send('سجل مهمة متابعة المورد يوم الثلاثاء 11 الصبح', [], scripted((q) => { system = JSON.stringify(q.system); return { reply: 'تمام', basis: 'chat' }; }));
+  assert.match(system, /الثلاثاء Tuesday \d{4}-\d\d-\d\d/);
+  assert.equal(roleFor('سجل مهمة متابعة رد المورد على مواصفات برج التبريد'), 'executive_assistant');
+  assert.equal(roleFor('راجع مواصفات برج التبريد'), 'hvac_engineer');
+  const f = { ...figureBook(), evidence: new Map(), now: '2026-01-02T10:00' };
+  assert.deepEqual(checkClaims(f, 'الموعد الثلاثاء 2026-01-06 الساعة 10:00.', 'chat'), []);
+  assert.deepEqual(checkClaims(f, 'الموعد الثلاثاء 6 يناير.', 'action'), []);
+  assert.equal(checkClaims(f, 'تاريخ العرض 2026-01-06.', 'company').length, 1);
+  assert.equal(checkClaims(f, 'الموعد 2026-03-19.', 'chat').length, 1);
 });

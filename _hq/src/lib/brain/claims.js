@@ -1,7 +1,7 @@
 // Checks a reply claim by claim against what was really read in this turn. A figure is right only together with what it
 // says: its currency, its unit, whose offer it is, which version, and which field. Finding the same number somewhere is
 // not enough. What the person said is a hypothesis or an input to a calculation, never evidence.
-import { norm, clean, numbers, isMoney, nowFigures } from './text.js';
+import { norm, clean, numbers, isMoney, nowFigures, comingDays } from './text.js';
 import { unitOf, currencyOf, currenciesIn, fullValue, fieldOf, fieldsIn, fieldLabel } from './units.js';
 
 /** Sentences of a reply with the line each stands on. A point between digits does not end one. */
@@ -20,7 +20,7 @@ const OWN_PARTS = /^\s*(?:ال)?(?:نقاط|نقطه|ملاحظات|ملاحظه
 const OWN_PLACE = /(?<!\p{L})(?:نقطه|خطوه|خيار|رقم|اولا|step|point|option)\s*$/u;
 /** The place a statement was taken from, "(page 1, clause 2)": it says where, not how much, whatever the sentence is about. */
 const PLACE = /(?<![\p{L}\d])(?:و|ب|بال|ال)?(صفحه|الصفحه|ص|page|p\.?|بند|البند|فقره|الفقره|ماده|الماده|clause|section|item)\s*(?:\d+\s*(?:و|,|،|-|and)\s*)*$/u, PAGE = /صفحه|^ص$|^p/;
-const MONTH = /^\s*(?:كانون|شباط|اذار|نيسان|ايار|حزيران|تموز|اب|ايلول|تشرين|الصبح|صباحا|الظهر|العصر|المغرب|مساء|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/u;
+const MONTH = /^\s*(?:كانون|شباط|اذار|نيسان|ايار|حزيران|تموز|اب|ايلول|تشرين|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|الصبح|صباحا|الظهر|العصر|المغرب|مساء|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/u;
 const NOUN = /^\s*(?:x\s*)?\p{L}{3,}/u;
 const DATE = /(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}:\d{2})(?!\d)/g;
 
@@ -71,6 +71,8 @@ function judge(ctx, n, { basis, inDate }) {
   if (basis === 'general') return money && !known(value) && !said && !ctx.calc.has(value) ? bad('UNSUPPORTED_NUMBER') : null;
   if (small && !money && (OWN_PARTS.test(after) || OWN_PLACE.test(before))) return null;
   const clock = nowFigures(ctx.now).has(n.value);
+  // a day of the coming two weeks may be named when a task or a reminder is spoken of, never as something a file says
+  if (basis !== 'company' && !money && !unit && (inDate || MONTH.test(after)) && comingDays(ctx.now).some((d) => nowFigures(d.date).has(n.value))) return null;
   if (inDate || (clock && !money && !unit && (MONTH.test(after) || !NOUN.test(after)) && field !== 'count')) return clock || known(value) || said ? null : bad('UNSUPPORTED_NUMBER');
 
   const worked = ctx.calc.get(value);

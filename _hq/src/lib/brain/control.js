@@ -19,6 +19,7 @@ export const FEATURES = [
   { key: 'feature.ocr', label: 'قراءة الملفات المصورة', re: 'قراءه (?:ال)?(?:صور|ملفات المصوره)|ocr' },
   { key: 'feature.virtual_computer', label: 'الكمبيوتر الافتراضي', re: '(?:ال)?كمبيوتر (?:ال)?افتراضي|virtual computer' },
   { key: 'feature.parallel_agents', label: 'العمل المتوازي', re: '(?:ال)?(?:عمل|شغل) (?:ال)?متوازي|parallel agents' },
+  { key: 'feature.early_alerts', label: 'التنبيه المبكر', re: '(?:ال)?(?:تنبيه|تنبيهات) (?:ال)?مبكر(?:ه)?|early alerts?' },
   { key: 'feature.internal_review', label: 'المراجعة الداخلية', re: '(?:ال)?مراجعه (?:ال)?داخليه(?: (?:ال)?(?:مجدوله|اسبوعيه))?|internal review' },
   { key: 'feature.extra_reviews', label: 'المراجعات الإضافية', re: '(?:ال)?مراجعات (?:ال)?اضافيه|additional reviews' },
 ];
@@ -271,5 +272,6 @@ export const asksOpenQuestions = (text) => OPEN_QUESTIONS.test(norm(text).replac
 const NOW = '(?: (?:عدنا|عندنا|عندي|حاليا|هسه|بالشركه|اليوم|now))*$';
 const STILL = new RegExp(`^(?:(?:شنو|شكو|وين|اكو|انطيني|اريد|what is|show) )*(?:(?:ال)?(?:شغل|مهام|اعمال|طلبات) (?:ال)?(?:متاخر|واقف|معلق|متوقف)(?:ه)?|(?:ال)?(?:متاخر|واقف)|(?:overdue|stalled|stuck)(?: work| tasks)?)${NOW}`, 'u');
 const COLLIDES = new RegExp(`^(?:(?:شنو|شكو|اكو|هل|شوف|افحص|راجع|عدنا|عندنا|any|check) )*(?:(?:ال)?تعارض(?:ات)?|(?:ال)?(?:شغل|مهام|اعمال) (?:ال)?مكرر(?:ه)?|(?:ال)?تنسيق|(?:ي|ت)حتاج (?:ال)?مراجعه|conflicts|needs review|duplicate (?:work|tasks))${NOW}`, 'u');
-/** "What is late or standing still", "any conflicts" and nothing else. */
-export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : null; };
+const ATTENTION = new RegExp(`^(?:(?:شنو|شكو|اكو شي|اكو|شي|what|anything|show) )*(?:(?:ي|ت)حتاج (?:انتباهي|قراري|قرار مني|انتباه|متابعه)|(?:ال)?تنبيهات (?:ال)?مبكره|needs my attention)${NOW}`, 'u');
+/** "What is late or standing still", "any conflicts", "what needs my attention" and nothing else. */
+export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : ATTENTION.test(t) ? 'attention' : null; };

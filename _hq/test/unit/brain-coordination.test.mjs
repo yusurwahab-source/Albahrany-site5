@@ -206,7 +206,7 @@ test('in the group only shared links are shown', async () => {
 
 test('a heavy job carries the digital employee whose work it is, and a role that is off refuses in Arabic', async () => {
   const { db, u, env } = await setup();
-  const started = [], jobs = { startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, listJobs: async () => [] };
+  const started = [], jobs = { startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, estimateJob: async () => ({ runs: 0 }), listJobs: async () => [] };
   const ask = () => handleMessage(env, u.owner, { text: 'ادرس المشروع بالتفصيل وجهز عرض سعر لزبون جديد' }, { ...scripted({ tool: 'start_heavy_job', args: { goal: 'تجهيز العرض' } }, { reply: 'أحتاج تأكيدك.', basis: 'chat' }), jobs });
   let r = await ask(); await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' }, { ...scripted(), jobs });
   assert.equal(started[0].role, 'quotation_specialist');

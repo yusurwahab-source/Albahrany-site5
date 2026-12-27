@@ -25,8 +25,18 @@ const NOUN = /^\s*(?:x\s*)?\p{L}{3,}/u;
 const DATE = /(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}:\d{2})(?!\d)/g;
 
 const lastBefore = (t, re, at) => { let hit = null; for (const m of t.matchAll(re)) if (m.index < at || hit === null) hit = m.index; return hit; };
-function partyOf(n) {
+/** "... and the offer of ACME": an offer named by its owner, after ours was spoken of. */
+const NAMED_OFFER = /(?<!\p{L})(?:و|ب|ل)?(?:عرض|offer (?:of|from))\s+([\p{L}\p{N}][\p{L}\p{N}&.'-]*)/gu, PLAIN_OFFER = /^(?:سعر|اسعار|رقم|خاص|جديد|قديم|سابق|واحد|ثاني|اخر|رسمي|مبدئي|فني|تجاري|ال?بحراني)/u;
+const BEFORE_THAT = /(?<!\p{L})(?:و|ب|ال|بال|وال)*(?:سابق|سابقه|قديم|قديمه|كان|كانت|جان|جانت|previous|old|earlier|was)(?!\p{L})/gu, FROM = /(?<!\p{L})(?:من|from)\s*(?:usd|eur|iqd|[$€])?\s*$/u;
+/** Whether the words before a figure call it the latest, and nothing nearer says it is the one before. */
+function calledLatest(n) {
+  const before = n.text.slice(0, n.start), all = (re) => [...before.matchAll(re)].map((m) => m.index), at = all(new RegExp(LATEST, 'gu')).pop();
+  return at !== undefined && !(all(BEFORE_THAT).pop() > at) && !FROM.test(before);
+}
+function partyOf(n, items = []) {
   const a = lastBefore(n.text, OURS, n.start), b = lastBefore(n.text, THEIRS, n.start);
+  const named = a === null ? null : [...n.text.matchAll(NAMED_OFFER)].filter((m) => m.index > a && m.index < n.start && !(b > m.index && b < n.start) && !PLAIN_OFFER.test(m[1])).pop();
+  if (named) return items.some((i) => i.docKind === 'supplier_offer' && norm(`${i.fileName || ''} ${i.text || ''}`).includes(named[1])) ? 'supplier_offer' : null;
   if (a === null || b === null) return a !== null ? 'our_quotation' : b !== null ? 'supplier_offer' : null;
   const close = (x) => (x < n.start ? n.start - x : 1e4 + x);
   return close(a) < close(b) ? 'our_quotation' : 'supplier_offer';
@@ -90,11 +100,11 @@ function judge(ctx, n, { basis, inDate }) {
   const narrow = (keep) => { const k = left.filter(keep); if (k.length) left = k; return k.length > 0; };
   if (currency && !narrow((o) => o.currency === currency)) return left.some((o) => o.currency) ? bad('FACT_CONFLICT') : left.every((o) => o.noCurrency) ? bad('UNSUPPORTED_NUMBER') : null;
   if (unit && !narrow((o) => o.unit === unit.name) && left.every((o) => o.unit)) return converted(ctx, n, unit) ? null : bad('FACT_CONFLICT');
-  const party = basis === 'company' ? partyOf(n) : null;
+  const party = basis === 'company' ? partyOf(n, [...ctx.evidence.values()]) : null;
   if (party && (money || field === 'price') && !narrow((o) => o.item.docKind === party) && left.every((o) => ['our_quotation', 'supplier_offer'].includes(o.item.docKind))) return bad('FACT_CONFLICT');
   const named = [...ctx.evidence.values()].filter((i) => i.kind === 'document' && i.fileName).map((i) => ({ i, at: before.lastIndexOf(norm(i.fileName).replace(/\.[a-z0-9]{1,5}$/, '')) })).filter((x) => x.at >= 0).sort((a, b) => b.at - a.at)[0];
   if (named?.i.text && !narrow((o) => norm(o.item.fileName) === norm(named.i.fileName))) return bad('FACT_CONFLICT');
-  if (LATEST.test(before) && (money || field === 'price') && left.every((o) => o.item.old)) return bad('FACT_CONFLICT');
+  if (calledLatest(n) && (money || field === 'price') && left.every((o) => o.item.old)) return bad('FACT_CONFLICT');
   if (field && !narrow((o) => o.field === field || o.fields.includes(field)) && left.every((o) => o.field)) return bad('FACT_CONFLICT');
   return null;
 }

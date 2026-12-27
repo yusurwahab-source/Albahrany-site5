@@ -347,3 +347,16 @@ test('a weekday is looked up in the list of coming days, and may be said when sp
   assert.equal(checkClaims(f, 'تاريخ العرض 2026-01-06.', 'company').length, 1);
   assert.equal(checkClaims(f, 'الموعد 2026-03-19.', 'chat').length, 1);
 });
+
+test('a supplier called by name, and the older of two versions, are not mistaken for ours and for the latest', () => {
+  const f = { ...figureBook(), evidence: new Map(), now: '2026-01-02T10:00' };
+  const add = (id, docKind, text, extra = {}) => { f.source(text); f.evidence.set(id, { kind: 'document', id, fileName: `${id}.pdf`, docKind, visibility: 'shared', text, ...extra }); };
+  add('ours', 'our_quotation', 'المبلغ الكلي 9,500 يورو'); add('KAR-LE', 'supplier_offer', 'KAR-LE المبلغ الكلي 9,100 يورو'); add('ours-old', 'our_quotation', 'المبلغ الكلي 8,700 يورو', { old: true });
+  const codes = (t) => checkClaims(f, t, 'company').map((b) => b.code);
+  assert.deepEqual(codes('عرضنا 9,500 يورو وعرض KAR-LE 9,100 يورو.'), []);
+  assert.deepEqual(codes('عرضنا 9,100 يورو وعرض KAR-LE 9,500 يورو.'), ['FACT_CONFLICT'], 'swapped');
+  assert.deepEqual(codes('عرضنا أعلى من عرض KAR-LE 9,500 يورو.'), ['FACT_CONFLICT'], 'ours given to the supplier');
+  assert.deepEqual(codes('النسخة الأحدث 9,500 يورو والسابقة 8,700 يورو.'), []);
+  assert.deepEqual(codes('بالنسخة الأحدث ارتفع السعر من 8,700 يورو إلى 9,500 يورو.'), []);
+  assert.deepEqual(codes('آخر سعر قدمناه 8,700 يورو.'), ['FACT_CONFLICT'], 'an old price is not the latest');
+});

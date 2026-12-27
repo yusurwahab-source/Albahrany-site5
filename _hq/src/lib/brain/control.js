@@ -19,6 +19,7 @@ export const FEATURES = [
   { key: 'feature.ocr', label: 'قراءة الملفات المصورة', re: 'قراءه (?:ال)?(?:صور|ملفات المصوره)|ocr' },
   { key: 'feature.virtual_computer', label: 'الكمبيوتر الافتراضي', re: '(?:ال)?كمبيوتر (?:ال)?افتراضي|virtual computer' },
   { key: 'feature.parallel_agents', label: 'العمل المتوازي', re: '(?:ال)?(?:عمل|شغل) (?:ال)?متوازي|parallel agents' },
+  { key: 'feature.internal_review', label: 'المراجعة الداخلية', re: '(?:ال)?مراجعه (?:ال)?داخليه(?: (?:ال)?(?:مجدوله|اسبوعيه))?|internal review' },
   { key: 'feature.extra_reviews', label: 'المراجعات الإضافية', re: '(?:ال)?مراجعات (?:ال)?اضافيه|additional reviews' },
 ];
 /** Everyday names for digital employees, and the requests that need each one. Other roles are matched by
@@ -39,6 +40,18 @@ const OFFICE = [
   { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
 ];
 export const roleFor = (text) => { const f = fold(text); return [...ROLES, ...OFFICE].find((r) => r.asks.test(f))?.name || null; };
+
+/** Why a request could not be thought through, in the words the person reads. */
+export const REASONS = {
+  no_budget_set: 'ميزانية الذكاء الاصطناعي بعدها صفر، فما أكدر أحلل.',
+  monthly_budget_reached: 'وصلنا حد الميزانية الشهرية، فوقفت التحليل.',
+  project_budget_reached: 'وصلنا حد ميزانية هذا المشروع، فوقفت التحليل.',
+  task_budget_reached: 'وصل هذا الطلب حد ميزانيته، فوقفت التحليل.',
+  no_allowed_provider: 'هاي المعلومات مو مسموح إرسالها لمزود الذكاء الحالي، فبقيت على السجلات.',
+  no_provider: 'خدمة الذكاء الاصطناعي بعدها ما مربوطة، فبقيت على السجلات.',
+  too_many_steps: 'الطلب أخذ خطوات أكثر من الحد المسموح، فوقفت.',
+  provider_error: 'خدمة الذكاء الاصطناعي ما استجابت هسه. جرب بعد شوية.',
+};
 
 export const QUALITY = { economy: 'اقتصادي', balanced: 'متوازن', maximum: 'أعلى جودة' };
 export const featureByKey = (key) => FEATURES.find((f) => f.key === key);
@@ -243,6 +256,6 @@ export const asksOpenQuestions = (text) => OPEN_QUESTIONS.test(norm(text).replac
 
 const NOW = '(?: (?:عدنا|عندنا|عندي|حاليا|هسه|بالشركه|اليوم|now))*$';
 const STILL = new RegExp(`^(?:(?:شنو|شكو|وين|اكو|انطيني|اريد|what is|show) )*(?:(?:ال)?(?:شغل|مهام|اعمال|طلبات) (?:ال)?(?:متاخر|واقف|معلق|متوقف)(?:ه)?|(?:ال)?(?:متاخر|واقف)|(?:overdue|stalled|stuck)(?: work| tasks)?)${NOW}`, 'u');
-const COLLIDES = new RegExp(`^(?:(?:شنو|شكو|اكو|هل|شوف|افحص|راجع|عدنا|عندنا|any|check) )*(?:(?:ال)?تعارض(?:ات)?|(?:ال)?(?:شغل|مهام|اعمال) (?:ال)?مكرر(?:ه)?|(?:ال)?تنسيق|conflicts|duplicate (?:work|tasks))${NOW}`, 'u');
+const COLLIDES = new RegExp(`^(?:(?:شنو|شكو|اكو|هل|شوف|افحص|راجع|عدنا|عندنا|any|check) )*(?:(?:ال)?تعارض(?:ات)?|(?:ال)?(?:شغل|مهام|اعمال) (?:ال)?مكرر(?:ه)?|(?:ال)?تنسيق|(?:ي|ت)حتاج (?:ال)?مراجعه|conflicts|needs review|duplicate (?:work|tasks))${NOW}`, 'u');
 /** "What is late or standing still", "any conflicts" and nothing else. */
 export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : null; };

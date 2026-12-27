@@ -16,6 +16,7 @@ import { routes as documentRoutes } from './api/documents.js';
 import { getFile } from './lib/documents/index.js';
 import { routes as chatRoutes } from './api/chat.js';
 import { handleMessage } from './lib/brain/index.js';
+import { runCoordination } from './lib/brain/coordination.js';
 import { routes as workspaceRoutes } from './api/workspace-ui.js';
 // What the channels need from the other streams: the brain answers, the documents hand out files.
 export const channels = { getFile, handleMessage };
@@ -71,6 +72,7 @@ export default {
       for (const n of notices) await logEvent(env.HQ_DB, { type: 'notice.pending', subjectKind: 'user', subjectId: n.userId, data: n });
     });
     await part('jobs', () => advanceJobs(env));
+    await part('coordination', () => runCoordination(env));
     await part('channels', () => runChannels(env, channels));
   },
 };

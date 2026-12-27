@@ -115,9 +115,21 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `office.js`, by rule and as tools, without a model:
   - "شنو المتأخر / الشغل الواقف": late tasks, tasks without an update for 7 days, approvals waiting for the asker for 2 days, projects recorded as open without movement for 30 days.
   - "شوف التعارضات / شغل مكرر": open tasks with nearly the same title in one project (a suspicion), tasks with no one assigned, open tasks on projects that are not open, contradictions not settled (private chats and workspace only).
-- Both answer when asked. Running them on a schedule and flagging what depends on a change are T-030 and T-025.
+- Both answer when asked. The coordination pass below runs them on a schedule when that is switched on.
+
+## Coordination engine (T-025, Test 13)
+- **Links** (`depend.js`, table `dependencies`, migration 0202): a document, record or task was built on a document or an approved record. Only a person states a link, in conversation (`link_items`, confirmed with a yes once files were read; `show_links` shows both directions). A circle is refused. A link needs `memory.write` and both ends visible to the person.
+- **Changes** (`coordination.js`, `runCoordination(env, nowMs)`, for the scheduler): another version of a document is approved, an approval is withdrawn, or an approved record is replaced by an approved one. Everything built on it, near or far, gets a row in `review_flags` once. A newer file that nobody approved is not a change; it is only listed under "built on an older version" when the source has no approved version.
+- **Tasks**: one review task per change, person and project, with a notice and a follow-up after 2 days (the core follow-up tells the requester about silence). The person is the one who does the task, filed the current version, or stated the record; the owner when that person may not see it. `received` is true once the notice was read or the task written on. Closing the task closes its flags.
+- **Privacy**: a flag, its task and its notice are as narrow as the narrowest item on the way.
+- **Internal review**: `feature.internal_review`, off by default, "شغل المراجعة الداخلية". Sunday 08:00-12:00 Baghdad, once, to each owner: `review_work`, `check_coordination`, failures repeated 3 times in the week, AI cost of the week and month.
+- **Guards**: no model call anywhere in the pass, so it costs nothing; asking about the result in conversation goes through the usual budget. Each item is visited once per change, each event handled once, one pass at a time (lease), and nothing the pass writes is a change it reacts to. It waits while background work is paused or the coordination officer is off, and catches up afterwards. With automations off, for all or one project, flags are kept and no task is opened until they are on again.
+- **Needed in `src/index.js`** (planning thread), before the `channels` part: `await part('coordination', () => runCoordination(env));` with `import { runCoordination } from './lib/brain/coordination.js';`. Until then nothing runs by itself.
+- `start_heavy_job` passes the working digital employee as `role` (T-021).
 
 ## Known limits
+- Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
+- A review task lists the items; they are closed together, not one by one.
 - Project names have no visibility: everyone with `memory.read` sees them, also when registered in a private chat (kept so on purpose, D-038).
 - Figures written as words ("خمسمية") are not checked; only digits are.
 - Contradictions are found for figures with the same unit about the same words, not for differences in meaning.

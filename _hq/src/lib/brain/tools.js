@@ -1,6 +1,7 @@
 // What the brain can do. Each tool checks permission through the core library it calls.
 //   needs:  a switch in the plan that must be on (internet, deepResearch, sandbox)
-//   write:  changes something; waits for the person once outside or private content was read, now or in the messages before
+//   write:  changes something; waits for the person once outside or private content was read, now or in the messages before,
+//           unless it only adds what the person ordered in their own words (order.js)
 //   sends:  true = something leaves the company; waits for the person, and is not offered when only a draft was asked for
 //   always: true = always waits for the person
 //   description: text, or a function of ctx when it depends on what is available now

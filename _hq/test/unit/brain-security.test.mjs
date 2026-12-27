@@ -174,3 +174,33 @@ test('a partner reaches company work but not the settings; staff start no paid j
     if (refused.includes(name)) assert.equal(r, 403, `${role} ${name}`); else assert.notEqual(r, 403, `${role} ${name}`);
   }
 });
+
+// --- fewer questions: what the person ordered in their own words needs no second yes ---------------
+const after = async (text, call, prepare = () => {}) => {
+  const s = await setup(); await prepare(s);
+  const r = await handleMessage(s.env, s.u.owner, { text }, { ...scripted(read, call, chat), documents: s.documents });
+  if (!r.pending.length && call.args.due_at) assert.match(r.reply, /2030-01-02 10:00/, 'the time is shown');
+  return { asked: r.pending.length === 1, tasks: await s.n('tasks'), reminders: await s.n('reminders'), records: await s.n('memory_records') };
+};
+const task = (args) => ({ tool: 'create_task', args });
+
+test('after a file was read, an order that is wholly in the person\'s own words is done at once', async () => {
+  assert.deepEqual(await after('لخص ملف المضخة وسوي مهمة مراجعة المضخة', task({ title: 'مراجعة المضخة' })), { asked: false, tasks: 1, reminders: 0, records: 0 });
+  assert.equal((await after('لخص الملف وخلي Mahmoud يراجع المضخة باجر، سويها مهمة', task({ title: 'مراجعة المضخة', assignee: 'Mahmoud', due_at: '2030-01-02T10:00:00+03:00' }))).tasks, 1);
+  assert.equal((await after('لخص الملف وذكرني باجر اتصل بالمورد', { tool: 'create_reminder', args: { text: 'الاتصال بالمورد', due_at: '2030-01-02T10:00:00+03:00' } })).reminders, 1);
+});
+
+test('one word, figure, person or time that the person did not write brings the question back', async () => {
+  const text = 'لخص ملف المضخة وسوي مهمة مراجعة المضخة';
+  for (const args of [{ title: 'مراجعة المضخة ودفع المورد' }, { title: 'مراجعة المضخة 5000' }, { title: 'مراجعة المضخة', details: 'pay today' }, { title: 'مراجعة المضخة', assignee: 'Mahmoud' }, { title: 'مراجعة المضخة', due_at: '2030-01-02T10:00:00+03:00' }]) {
+    const r = await after(text, task(args)); assert.ok(r.asked, JSON.stringify(args)); assert.equal(r.tasks, 0);
+  }
+  // not an order, an order not to, words pasted in at length, another kind of work than was ordered
+  for (const t of ['شنو مهمة مراجعة المضخة؟', 'لخص الملف ولا تسوي مهمة مراجعة المضخة', `سوي مهمة مراجعة المضخة ${'كلام '.repeat(80)}`, 'لخص مراجعة المضخة']) assert.ok((await after(t, task({ title: 'مراجعة المضخة' }))).asked, t);
+  assert.ok((await after(text, { tool: 'save_memory', args: { type: 'fact', title: 'مراجعة المضخة', body: 'مراجعة المضخة' } })).asked);
+});
+
+test('changing or stopping something that is there always waits after a file was read', async () => {
+  let id; const r = await after('لخص الملف وحدث مهمة المضخة خلصت', (() => ({ get tool() { return 'update_task'; }, get args() { return { id, status: 'done' }; } }))(), async (s) => { id = (await createTask(s.db, s.u.owner, { title: 'المضخة' })).id; });
+  assert.ok(r.asked);
+});

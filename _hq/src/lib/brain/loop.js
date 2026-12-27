@@ -10,6 +10,7 @@ import { runModel } from '../resources.js';
 import { norm, unsupportedNumbers, numbers, addresses, noArabic } from './text.js';
 import { offered } from './tools.js';
 import { claimsProfit } from './offers.js';
+import { ownOrder } from './order.js';
 
 const BASES = ['company', 'general', 'action', 'chat', 'unknown'];
 const LIMITS = { lightweight: 5, standard: 12, advanced: 40 };
@@ -85,7 +86,8 @@ async function runTool(ctx, tools, call) {
     const owner = await ctx.duty.owner(call.tool), off = owner && await ctx.duty.off(owner);
     if (off) return `ERROR ${off.definition.title_ar} is switched off by the user, so this was not done. Say so, and that «شغل ${off.definition.title_ar}» switches it on.`;
     if (tool.prepare) args = await tool.prepare(ctx, args);
-    if (tool.sends || (tool.write && (tool.always || ctx.tainted || ctx.carried))) {
+    const careful = ctx.tainted || ctx.carried;
+    if (tool.sends || (tool.write && (tool.always || (careful && !ownOrder(ctx, call.tool, args))))) {
       ctx.waiting.push({ tool: call.tool, args, label: tool.label ? tool.label(args, ctx) : call.tool });
       return 'WAITING for the user to confirm. It has not been done.';
     }
@@ -102,6 +104,8 @@ async function runTool(ctx, tools, call) {
       if (i.visibility === 'private') ctx.tainted = ctx.personal = true;       // work that others see waits for a yes after it
     }
     if (out.done) ctx.done.push(out.done);
+    // the time was worked out by the model after it had read something from outside, so the person sees it
+    if (out.done && careful && (args.due_at || args.follow_up_at)) (ctx.shown ||= []).push(tool.label(args, ctx));
     const text = JSON.stringify(out.data).slice(0, 14000);
     ctx.support(text);
     return text;

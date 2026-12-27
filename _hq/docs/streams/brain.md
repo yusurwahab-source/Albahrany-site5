@@ -200,6 +200,8 @@ Looked at and found in order: the caller cannot choose the channel, the trust or
 - Cannot: change settings, budgets, models or employees; approve knowledge, files or letterheads; replace a record the owner approved (it becomes a draft); stop somebody else's job; see anybody's private notes, files or open questions.
 - Staff: the same, without starting, reviewing or stopping paid jobs.
 
+**Fewer questions after a file was read** (`order.js`). Reading never waits. A new task, reminder or record is done at once when the message itself orders that kind of work and every word, figure, person and project in it stands in the message (other forms of a word count, a time needs some mention of time, and what was stored is then shown with its time). So nothing in it can have come from the file. The question stays for: a question, a negation, messages over 300 characters (often pasted text), and every change to something that is there already (task state, corrections, project state, links, jobs, settings).
+
 What remains:
 - The mark lasts ten messages, and a reply that only repeats an earlier marked reply is not marked again. Otherwise one file would make a Telegram chat ask for ever.
 - A colleague's shared notes and tasks count as inside words. Someone who copies an outside text into one makes it trusted.

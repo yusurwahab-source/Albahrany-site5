@@ -12,3 +12,6 @@ export function json(data, status = 200) {
 export class HttpError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
 }
+
+/** What people see of a job: the first line of its goal. The lines after it are the instructions for the sandbox. */
+export const jobTitle = (goal) => String(goal || '').trim().split('\n')[0].slice(0, 200);

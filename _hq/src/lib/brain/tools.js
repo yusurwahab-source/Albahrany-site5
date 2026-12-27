@@ -14,6 +14,7 @@ import { newId, nowIso, HttpError } from '../util.js';
 import { logEvent, userActor } from '../events.js';
 import { scopeFor, requirePermission } from '../permissions.js';
 import { saveMemory, searchMemory, correctMemory, getMemory } from '../memory.js';
+import { jobTitle } from '../util.js';
 import { createTask, listTasks, getTask, addTaskUpdate, createReminder } from '../tasks.js';
 import { getSetting, setSetting } from '../settings.js';
 import { calculate, norm, numbers, contentWords, searchTerms, isMoney, nowFigures } from './text.js';
@@ -477,10 +478,10 @@ export const TOOLS = {
       return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network, estimate: await costBefore(ctx, skills), budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
         projectId: ctx.conv.project_id, taskRef: ctx.messageId, visibility: ctx.visibility, ...(ctx.worker ? { role: ctx.worker } : {}) };
     },
-    label: (a) => `مهمة ثقيلة: ${a.goal} (حد الكلفة ${a.budgetUsd} دولار${a.estimate ? `، ${a.estimate}` : ''}${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''}${a.letterhead ? `، الترويسة: ${a.letterhead}` : ''})`,
+    label: (a) => `مهمة ثقيلة: ${jobTitle(a.goal)} (حد الكلفة ${a.budgetUsd} دولار${a.estimate ? `، ${a.estimate}` : ''}${a.network === 'open' ? '، ويا بحث بالإنترنت' : ''}${a.files.length ? `، ${a.files.length} ملفات` : ''}${a.skills.length ? `، المهارات: ${a.skills.join('، ')}` : ''}${a.letterhead ? `، الترويسة: ${a.letterhead}` : ''})`,
     async run(ctx, { letterhead, estimate, ...a }) {
       const j = await ctx.jobs.startJob(ctx.env, ctx.user, { ...a, files: a.files.map((versionId) => ({ versionId })) });
-      return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${a.goal}` };
+      return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${jobTitle(a.goal)}. أبلغك من تخلص، وتلكاها بقائمة الأعمال الطويلة.` };
     },
   },
   review_heavy_job: {
@@ -498,8 +499,8 @@ export const TOOLS = {
       if (job.visibility !== 'shared') ctx.visibility = 'restricted';
       return { id: job.id, goal: job.goal, budgetUsd };
     },
-    label: (a) => `مراجعة مستقلة مدفوعة: ${a.goal.slice(0, 120)} (حد الكلفة ${a.budgetUsd} دولار)`,
-    async run(ctx, a) { const j = await ctx.jobs.reviewJob(ctx.env, ctx.user, a.id, { budgetUsd: a.budgetUsd }); return { data: { started: j.id }, done: `بدت المراجعة المستقلة: ${a.goal.slice(0, 120)}` }; },
+    label: (a) => `مراجعة مستقلة مدفوعة: ${jobTitle(a.goal).slice(0, 120)} (حد الكلفة ${a.budgetUsd} دولار)`,
+    async run(ctx, a) { const j = await ctx.jobs.reviewJob(ctx.env, ctx.user, a.id, { budgetUsd: a.budgetUsd }); return { data: { started: j.id }, done: `بدت المراجعة المستقلة: ${jobTitle(a.goal)}` }; },
   },
   list_heavy_jobs: {
     description: 'Long-running jobs and their state.', args: '{}',
@@ -513,8 +514,8 @@ export const TOOLS = {
       if (!job) throw bad('no such job');
       return { id: job.id, goal: job.goal };
     },
-    label: (a) => `إيقاف المهمة الثقيلة: ${a.goal}`,
-    async run(ctx, a) { const j = await ctx.jobs.cancelJob(ctx.env, ctx.user, String(a.id)); return { data: { id: j.id, status: j.status }, done: `طلبت إيقاف المهمة: ${j.goal}` }; },
+    label: (a) => `إيقاف المهمة الثقيلة: ${jobTitle(a.goal)}`,
+    async run(ctx, a) { const j = await ctx.jobs.cancelJob(ctx.env, ctx.user, String(a.id)); return { data: { id: j.id, status: j.status }, done: `طلبت إيقاف المهمة: ${jobTitle(j.goal)}` }; },
   },
   use_skill: {
     description: 'Load the instructions of one listed skill before doing that kind of work.', args: '{"name": string}',

@@ -13,6 +13,7 @@ import { searchMemory } from '../memory.js';
 import { listRoles, setRoleEnabled } from '../roles.js';
 import { heavyWork } from './profiles.js';
 import * as execution from '../exec/index.js';
+import { jobTitle } from '../util.js';
 import * as documentStream from './documents.js';
 import { clean, fold, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
 import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, parseTeach, parseTakeBack, parseCorrection, asksSelfReview, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
@@ -542,7 +543,7 @@ async function command(ctx, c, { models, roles }) {
       let jobs = (await scopeFor(db, user, 'job.read')) ? await ctx.jobs.listJobs(ctx.env, user, { activeOnly: true }) : [];
       if (ctx.group) jobs = jobs.filter((j) => j.visibility === 'shared');
       if (jobs.some((j) => j.visibility !== 'shared')) ctx.visibility = 'restricted';
-      const heavy = jobs.length ? `دا أشتغل هسه على:\n${jobs.slice(0, 10).map((j) => `- ${j.goal}`).join('\n')}\n` : '';
+      const heavy = jobs.length ? `دا أشتغل هسه على:\n${jobs.slice(0, 10).map((j) => `- ${jobTitle(j.goal)}`).join('\n')}\n` : '';
       if (!rows.length && heavy) return { reply: heavy.trim() };
       if (!rows.length) return { reply: `ماكو مهام مفتوحة${where}.` };
       const name = (id) => ctx.users.find((u) => u.id === id)?.name;
@@ -858,7 +859,7 @@ async function comparison(ctx, text, deps, plan, scope) {
   if (!ready) return { ...out, reply: `${out.reply}\n\nملف Excel ما سويته: توليد الملفات مو مفعل هسه. الجدول فوق هو كل الموجود.` };
   ctx.heavySkills = await listSkills(ctx.env, scope);
   ctx.worker = 'quotation_specialist';
-  const goal = `Build one Excel workbook, right to left, Arabic headings, from exactly this table: ${tableForJob(r)}. Put the prices as numbers with their currency named in the cell beside them or the heading, and the price difference as a live formula. Add nothing that is not in the table.`;
+  const goal = `ملف Excel بجدول المقارنة\nBuild one Excel workbook, right to left, Arabic headings, from exactly this table: ${tableForJob(r)}. Put the prices as numbers with their currency named in the cell beside them or the heading, and the price difference as a live formula. Add nothing that is not in the table.`;
   const args = await TOOLS.start_heavy_job.prepare(ctx, { goal, skills: ['xlsx'], budget_usd: 1 });
   const label = `أسوي ملف Excel بجدول المقارنة هذا (حد الكلفة ${args.budgetUsd} دولار${args.estimate ? `، ${args.estimate}` : ''}، يروح الجدول فقط لبيئة Claude المعزولة، بدون إنترنت)`;
   return { ...out, reply: `${out.reply}\n\n${label}؟ (نعم / لا)`, pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'confirmation', title: label, options: ['نعم', 'لا'], payload: { type: 'actions', actions: [{ tool: 'start_heavy_job', args, label }] } })] };

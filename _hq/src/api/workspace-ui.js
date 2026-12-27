@@ -9,6 +9,7 @@ import { listTasks } from '../lib/tasks.js';
 import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
+import { jobTitle } from '../lib/util.js';
 import { listRoles, setRoleEnabled } from '../lib/roles.js';
 import { roleProfiles } from '../lib/brain/profiles.js';
 import { routes as systemRoutes } from './workspace-system.js';
@@ -61,7 +62,7 @@ const ACTIVE = ['queued', 'running', 'stopping'];
 async function recentJobs(env, user, money) {
   if (!(await scopeFor(env.HQ_DB, user, 'job.read'))) return [];
   return (await listJobs(env, user)).slice(0, 10).map((j) => ({
-    id: j.id, goal: j.goal.slice(0, 200), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
+    id: j.id, goal: jobTitle(j.goal), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
     last_progress: j.lastProgress ? j.lastProgress.slice(0, 200) : null,
     ...(money ? { usd: j.usd, budget_usd: j.budgetUsd } : {}),
   }));
@@ -192,7 +193,7 @@ async function teamMember(request, env, user, match) {
   const jobs = (await scopeFor(db, user, 'job.read')) ? (await listJobs(env, user)).filter((j) => j.role === name).slice(0, 5) : [];
   return json({
     history: rows.map((e) => ({ type: e.type.slice(5), at: e.at, outcome: JSON.parse(e.data || '{}').outcome || null })),
-    jobs: jobs.map((j) => ({ id: j.id, goal: j.goal.slice(0, 200), status: j.status, at: j.finishedAt || j.createdAt })),
+    jobs: jobs.map((j) => ({ id: j.id, goal: jobTitle(j.goal), status: j.status, at: j.finishedAt || j.createdAt })),
   });
 }
 

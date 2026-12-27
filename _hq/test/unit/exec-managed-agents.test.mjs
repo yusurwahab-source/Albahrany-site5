@@ -62,7 +62,7 @@ test('start creates the agent and the environment once, closes the network and w
   assert.deepEqual(s.agent.tools[0].configs, [{ name: 'web_fetch', enabled: false }, { name: 'web_search', enabled: false }]);
   assert.equal(s.resources[0].mount_path, '/input-01.xlsx');
   const text = s.initial_events[0].content[0].text;
-  assert.match(text, /compare the lists/); assert.match(text, /\/mnt\/session\/uploads\/input-01\.xlsx: قائمة 1\.XLSX/);
+  assert.match(text, /compare the lists/); assert.match(text, /\/mnt\/session\/uploads\/input-01\.xlsx: "قائمة 1\.XLSX"/);
   assert.ok(!JSON.stringify(api.calls).includes('sk-test'));                                              // the key never enters a payload
   assert.ok(api.of('files.upload')[0][1].expires_in_seconds > 0);
   await runtime.start(job(), ctx);

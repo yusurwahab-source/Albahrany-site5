@@ -180,3 +180,12 @@ test('the estimate comes from finished runs with the same skills, or says there 
   assert.deepEqual(await estimateJob(s.env, s.u.owner, { skills: ['research'] }), { runs: 1, lowUsd: 0.4, highUsd: 0.4 });
   assert.equal((await estimateJob(s.env, s.u.owner, { skills: ['docx'] })).runs, 0);
 });
+
+test('a page built to stall the check does not', () => {
+  const started = Date.now();
+  for (const piece of ['<script>', '<!--', '<', '<style ', '&#', '<script></scrip']) pageText(piece.repeat(200000));
+  contains('a '.repeat(500000), 'a phrase that is not there at all');
+  assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
+  assert.equal(contains(pageText('before <script>hidden words one two three</script > after the script ends here'), 'after the script ends'), true);
+  assert.equal(contains(pageText('text <scripture>is not a script at all</scripture>'), 'is not a script at all'), true);
+});

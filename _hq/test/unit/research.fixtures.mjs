@@ -29,6 +29,7 @@ export const BROKEN = [
   ['a missing publication date that is not said', (r) => { delete r.sources[0].published; }, 'S1'],
   ['an address that is not a web page', (r) => { r.sources[1].url = 'http://127.0.0.1/note'; }, 'S2'],
   ['a source nothing uses', (r) => { r.sources.push({ ...r.sources[0], id: 'S3', url: 'https://unused.example.com/' }); }, 'S3'],
+  ['more evidence than anyone would check', (r) => { r.statements[0].evidence = Array(20).fill(r.statements[0].evidence[0]); }, 'F1'],
   ['no gaps list', (r) => { delete r.gaps; }, 'gaps'],
 ];
 export const broken = (change) => { const r = structuredClone(RECORD); change(r); return r; };

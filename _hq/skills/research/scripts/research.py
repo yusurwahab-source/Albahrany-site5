@@ -20,7 +20,7 @@ import sys
 import unicodedata
 from urllib.parse import urlsplit
 
-MAX_SOURCES, MAX_STATEMENTS, MIN_QUOTE = 30, 300, 15
+MAX_SOURCES, MAX_STATEMENTS, MAX_EVIDENCE, MIN_QUOTE = 30, 300, 15, 15
 HOST = re.compile(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]")
 DAY, DATE = re.compile(r"\d{4}-\d\d-\d\d"), re.compile(r"\d{4}(-\d\d(-\d\d)?)?")
 
@@ -104,6 +104,8 @@ def problems(r):
             evidence, quoted = entries(s.get("evidence")), set()
             if not evidence:
                 out.append(f"{i}: a fact needs a source and its words; otherwise it is an inference or an assumption")
+            if len(evidence) > MAX_EVIDENCE:
+                out.append(f"{i}: at most {MAX_EVIDENCE} quotations for one fact")
             for e in evidence:
                 source, quote = e.get("source"), e.get("quote")
                 if source not in ids:

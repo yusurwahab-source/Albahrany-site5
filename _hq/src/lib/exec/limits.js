@@ -18,9 +18,10 @@ export function normalizeNetwork(input) {
   return { mode: 'hosts', hosts };
 }
 
-/** File names come from outside: keep the last path part, no control characters, never empty. */
+/** File names come from outside: keep the last path part, no control characters, no marks that turn the reading
+ *  direction (they can hide the real extension), never empty. */
 export function safeName(name, fallback = 'file') {
-  const s = String(name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').split(/[\\/]/).pop().trim().slice(0, 200).toWellFormed();
+  const s = String(name || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').split(/[\\/]/).pop().trim().slice(0, 200).toWellFormed();
   return !s || s === '.' || s === '..' ? fallback : s;
 }
 

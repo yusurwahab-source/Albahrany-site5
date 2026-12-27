@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
-import { startJob, advanceJobs, reviewJob, jobStatus } from '../../src/lib/exec/index.js';
+import { startJob, advanceJobs, reviewJob, jobStatus, estimateJob } from '../../src/lib/exec/index.js';
 import { createMockRuntime } from '../../src/lib/exec/mock.js';
 import { setSetting } from '../../src/lib/settings.js';
 import { setRoleEnabled } from '../../src/lib/roles.js';
@@ -51,4 +51,6 @@ test('no review of unfinished work, of a review, of a job one may not see, or wh
   const r = await ask();
   for (const i of [4, 5]) await advanceJobs(s.env, s.at(i));
   await assert.rejects(ask(s.u.owner, r.id), (e) => e.code === 'already_a_review');
+  // the cost of a review says nothing about the cost of a study, and the other way round
+  for (const review of [false, true]) assert.equal((await estimateJob(s.env, s.u.owner, { skills: ['study', 'xlsx'], review })).runs, 1);
 });

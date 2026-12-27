@@ -66,19 +66,22 @@ test('the next attempt gets the same files, what was finished, the notes, and on
   await s.pass(1, 10);
   const [first, second] = s.runtime.started;
   assert.deepEqual(first.job.files.map((f) => f.name), ['list.txt', 'raw.txt']);
-  assert.deepEqual(second.job.files.map((f) => f.name), ['list.txt', 'raw.txt', 'earlier-part-1.txt']);
-  assert.deepEqual(second.contents, ['list', 'raw', 'first half']);
+  assert.deepEqual(second.job.files.map((f) => f.name), ['list.txt', 'raw.txt', 'earlier-part-1.txt', 'earlier-notes.txt']);
+  assert.deepEqual(second.contents.slice(0, 3), ['list', 'raw', 'first half']);
   assert.deepEqual(second.job.skills.map((x) => x.name), ['pdf']);
   assert.ok(second.job.goal.startsWith('build the study'));
-  assert.match(second.job.goal, /earlier-part-1\.txt/);
-  assert.match(second.job.goal, /step 3/);
+  assert.ok(second.job.files.some((f) => f.name === 'earlier-part-1.txt'));
+  // what an agent wrote after reading web pages is material: it never becomes part of the task
+  assert.doesNotMatch(second.job.goal, /step 3/);
+  assert.match(second.contents[second.job.files.findIndex((f) => f.name === 'earlier-notes.txt')], /step 3/);
+  assert.equal([...s.m.keys()].filter((k) => k.includes('/in-')).length, 0);
   near(second.job.budgetUsd, 0.96);
   assert.ok(second.job.maxMinutes < 30 && second.job.maxMinutes > 20);
   const end = await s.see(job.id);
   assert.equal(end.goal, 'build the study');
   // the finished version of a file replaces the earlier one of the same name
   assert.deepEqual(end.artifacts.map((a) => [a.name, a.partial]), [['part-1.txt', false], ['part-2.txt', false]]);
-  assert.deepEqual(s.db.raw.prepare('SELECT name, attempt FROM exec_job_files WHERE job_id = ? ORDER BY seq').all(job.id).map((r) => [r.name, r.attempt]), [['list.txt', 1], ['raw.txt', 1], ['earlier-part-1.txt', 2]]);
+  assert.deepEqual(s.db.raw.prepare('SELECT name, attempt FROM exec_job_files WHERE job_id = ? ORDER BY seq').all(job.id).map((r) => [r.name, r.attempt]), [['list.txt', 1], ['raw.txt', 1], ['earlier-part-1.txt', 2], ['earlier-notes.txt', 2]]);
   assert.ok(![...s.m.keys()].some((k) => k.includes('/in-')));      // our temporary copy of the raw file is gone
 });
 

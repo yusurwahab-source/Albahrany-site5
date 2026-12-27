@@ -9,6 +9,8 @@ import { saveMemory } from '../../_hq/src/lib/memory.js';
 import { createTask } from '../../_hq/src/lib/tasks.js';
 import { startRole, finishRole } from '../../_hq/src/lib/roles.js';
 import { runtimes } from '../../_hq/src/lib/exec/runtimes.js';
+import { checkResearch } from '../../_hq/src/lib/research/index.js';
+import { RECORD, PAGES } from '../../_hq/test/unit/research.fixtures.mjs';
 import { makeDb } from '../../_hq/test/helpers.mjs';
 import { TEAM, WS_AUD, JWKS } from './helpers.mjs';
 
@@ -38,6 +40,12 @@ export async function startHq({ owner, staff }) {
   files.set('docs/2', 'DOCX-test');
   await startRole(db, 'project_manager', { taskRef: 'msg_1' });
   await finishRole(db, 'project_manager', { taskRef: 'msg_1' });
+  // research that came back: one fact whose words are on its page, one whose words are not
+  await db.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, network, budget_usd, deadline_at, created_at, finished_at, skills)
+      VALUES ('job_r', 'usr_owner', 'بحث تجريبي', 'done', 'mock', 'claude-haiku-5-5', '{"mode":"open"}', 2, '2030-01-01T00:00:00Z', ?, ?, '[{"name":"research","version":1}]')`).bind(at, at).run();
+  await db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_r', 'job_r', 'r2', 'research.json', 'docs/r', 9, 'z', ?)").bind(at).run();
+  files.set('docs/r', JSON.stringify(RECORD));
+  await checkResearch(env, { fetcher: async (url) => new Response(url.includes('climate') ? '<p>Nothing about winter here.</p>' : PAGES[url], { headers: { 'Content-Type': 'text/html' } }) });
   const state = { chats: [], uploads: [], tokens: [], fail: null, delay: 0, real: false, db };
   const conversations = new Map();
   const seen = new Map();

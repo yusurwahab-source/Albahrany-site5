@@ -29,13 +29,19 @@ The first version is merged (PR 48) and on website staging (D-045). The team pag
 - The orchestrator has no switch: the conversation runs through it. Switches for one project stay in the conversation and are not shown.
 - A long task that is still active shows its `lastProgress` in the list.
 
+## Research (T-022)
+- «الأعمال» lists research with its state (the section is absent when there is none); a tap opens `#/brain/r/<job id>`: answer, statements by section, gaps, sources, and the job's files.
+- Marks: «الاقتباس موجود في المصدر» (`quote_found`), «الاقتباس غير موجود في المصدر» (`not_confirmed`, also a warning at the top), «لم نتمكن من فحصه» (`unchecked`), «استنتاج», «افتراض». A foot note says what the check does not prove. An `invalid` record shows no findings.
+- Source addresses become links only when they are http(s), opened in a new tab without a referrer.
+- «البحث المعمق» (`feature.deep_research`, off by default) is in the advanced settings.
+
 ## Interfaces exposed (HQ)
 `GET /api/workspace/roles`, `GET /api/workspace/roles/:name`, `POST /api/workspace/roles/:name {enabled}` (needs `roles.write`). The 3D office (T-037) can read the same states.
 
 `GET /api/workspace/summary`, `POST /api/workspace/approvals/:id {decision: approved|rejected, note?}` (`apr_...` or a draft `mem_...`), `GET|POST /api/workspace/settings {key, value}`. A decision is taken once, by the named approver or the owner, writes `approval.approved` / `approval.rejected`, and approves or rejects the memory record. Other subject kinds: the stream that asked reads the event or the row.
 
 ## Needed at merge (planning thread)
-Migration 0500 (texts only) goes with the HQ release; the tab needs the HQ Worker released before or together with the website's staging Worker. Until then «الفريق» shows an error with a retry button, and the other tabs work.
+Nothing beyond releasing the HQ Worker before or together with the website's staging Worker: the page reads `GET /api/research` (stream D) and shows no research section when it fails.
 
 ## Known limits
 - `feature.automations` currently stops the daily briefs only; other scheduled work must read it as it is added.

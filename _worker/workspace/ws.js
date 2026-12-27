@@ -265,7 +265,7 @@
     if (hash === 'tasks') { navState('tasks'); return showTasks(); }
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if (hash === 'ai') { navState('ai'); return showAi(); }
-    if ((m = hash.match(/^brain(?:\/(work|team|settings|c\/[\w-]+))?$/))) { navState('brain'); return HQ.show(m[1] || ''); }
+    if ((m = hash.match(/^brain(?:\/(work|team|settings|[cr]\/[\w-]+))?$/))) { navState('brain'); return HQ.show(m[1] || ''); }
     if (hash === 'contacts') { navState('contacts'); return showContacts(); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
     if (hash === 'memory' || hash === 'memory/retired') { navState('memory'); return showMemory(hash === 'memory' ? 'list' : 'retired'); }

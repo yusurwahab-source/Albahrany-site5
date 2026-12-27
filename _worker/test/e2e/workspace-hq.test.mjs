@@ -162,6 +162,28 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   assert.deepEqual(page.errors.concat(other.errors), []);
 });
 
+test('research: from the list to the statements, their marks and their sources', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/work');
+  await page.getByRole('link', { name: /ما كفاءة المبرد التجريبي/ }).click();
+  await page.getByText('الاقتباس موجود في المصدر', { exact: true }).waitFor();
+  await page.getByText('الاقتباس غير موجود في المصدر', { exact: true }).waitFor();
+  await page.getByText(/راجعها قبل الاعتماد عليها/).waitFor();
+  await page.getByText('سعر الوحدة غير منشور').waitFor();
+  await page.getByText('الاقتباس والمصدر').first().click();
+  await page.getByText('a declared COP of 5.2').waitFor();
+  const link = page.getByRole('link', { name: 'Test chiller data sheet' }).first();
+  assert.deepEqual([await link.getAttribute('href'), await link.getAttribute('rel')], ['https://maker.example.com/sheet', 'noopener noreferrer']);
+  await noOverflow(page);
+  await page.screenshot({ path: SHOTS + 'hq-phone-research.png', fullPage: true });
+  await page.getByRole('button', { name: 'ملفات البحث وخطواته' }).click();
+  await page.getByText('research.json').waitFor();
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await go(page, '/brain/r/job_none');
+  await page.getByText('هذا البحث غير موجود').waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 test('work: approve, stop a long task, finish a task', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');

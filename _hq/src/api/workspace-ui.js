@@ -20,6 +20,7 @@ const SETTINGS = {
   'feature.automations': { fallback: true, ok: isBool },
   'work.background_paused': { fallback: false, ok: isBool },
   'feature.internet_research': { fallback: true, ok: isBool },
+  'feature.deep_research': { fallback: false, ok: isBool },
   'feature.auto_followups': { fallback: true, ok: isBool },
   'feature.notifications': { fallback: true, ok: isBool },
 };

@@ -104,12 +104,27 @@ Measured 2026-12-27 with `node _worker/test/measure/office-speed.mjs` (Chromium 
 - Fallback: when more than half of the last 10 turns take over 120 ms to show, the page says so and returns to the ordinary view. It says it once per visit: a person who opens the office again keeps it. The same return happens without WebGL or when the browser takes it away.
 - Not measured: a real phone, its graphics memory and its battery. Slowing the processor does not slow the graphics, so the owner's try on a phone still decides T-037.
 
-## Website requests to the brain (T-034, website side; staging only)
+## Website requests to the brain (T-034, website side)
 - `_worker/src/lib/hq-intake.js` sends each saved request through the binding `HQ_INTAKE` (contract: `brain.md`, "Website requests"), in `ctx.waitUntil` after the answer. It sends the reference, services, name, contact and text (type, title, location, details). Attachments are never sent or named.
-- Two tries of 10 seconds at most; a `4xx` is not repeated. A failure is logged with the reference only, and the visitor's answer stays as it was. Without the binding nothing runs. The production config has none (a unit test holds this).
+- Two tries of 10 seconds at most; a `4xx` is not repeated. A failure is logged with the reference only, and the visitor's answer stays as it was. Without the binding nothing runs. Production and staging each bind their own HQ Worker (a unit test holds this).
 - A request missed by both tries stays in the dashboard and does not reach the brain later by itself.
 - A source of kind `opportunity` in the chat carries the mark «كلام زائر، غير مؤكد».
 - Release order: HQ staging with the entrypoint first, then the website's staging Worker.
 
+## Live website release
+A merge into `main` deploys (Cloudflare build: `npm run build`, `wrangler deploy`). Only the Worker and the workspace change: no public page, no database migration. New are the bindings `HQ` and `HQ_INTAKE` to `albahrany-hq`. The version live before it is `b8f16d7b-42e8-454b-861c-803529dc9253` (24 December, same code as `main` at 35b7b4c).
+
+**Checks after release**
+1. The build for the merge commit succeeded, and `albahrany-website` has both bindings.
+2. The home page in the three languages, `/sitemap.xml`, `/admin/` and `/workspace/` open.
+3. The owner signs in to the workspace: «العقل» shows in the menu, a message is answered, a file downloads. On a phone ست مها is now under «المزيد». If the section does not show, first check that the secret `HQ_ACCESS_AUD` of `albahrany-hq` equals the website's `WORKSPACE_AUD`: a mismatch hides the section and breaks nothing else. In a tab opened before a fix, "no" is remembered; open a new tab.
+4. A colleague without HQ access sees the workspace as before: no «العقل», no card on Home. `#/brain` typed by hand says the account is not added. Each new tab of theirs writes one `access.denied` event in HQ, which is expected. The partners see the section only after their sign-in e-mails are added to HQ.
+5. One real form request (Turnstile needs a person): the visitor gets a reference, the dashboard has it, and HQ has one opportunity and one follow-up task. Mark it as a test and close it.
+
+**Rollback**
+- `npx wrangler rollback b8f16d7b-42e8-454b-861c-803529dc9253`: the previous code without the two bindings. No data is lost, since no migration ran. Then revert the merge on `main`, or the next push deploys it again.
+- To stop only the brain: remove `services` from the top level of `wrangler.jsonc` and merge. The section hides and requests stay in the dashboard.
+- Requests already handed over stay in HQ.
+
 ## Resume point
-Try the office on a mid-range phone, then close T-037.
+T-037 accepted by the owner on staging (2026-12-27). Next: the checks after the live release.

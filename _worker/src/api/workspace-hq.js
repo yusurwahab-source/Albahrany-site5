@@ -3,7 +3,7 @@
 //
 // Identity: the caller's own Access token (already verified by index.js) is passed on, and the brain
 // verifies it again and decides who the person is and what they may see. There is no shared password.
-// Without the service binding HQ (production until the owner approves it) the feature stays hidden.
+// Without the service binding HQ the feature stays hidden.
 import { json } from '../lib/util.js';
 import { accessToken } from '../lib/auth.js';
 import { transcribeRecording } from '../lib/transcribe.js';
@@ -75,10 +75,9 @@ export async function handleHq(request, env, user, path) {
 }
 
 function hqFetcher(env) {
-  if (env.HQ) return (url, init) => env.HQ.fetch(url, init);
-  // the local test environment may point at a stand-in server instead of the service binding
-  if (env.ENVIRONMENT === 'test' && env.HQ_TEST_URL) return (url, init) => fetch(env.HQ_TEST_URL + url.slice('https://hq.internal'.length), init);
-  return null;
+  // local tests never use the binding: a stand-in server, or nothing
+  if (env.ENVIRONMENT === 'test') return env.HQ_TEST_URL ? (url, init) => fetch(env.HQ_TEST_URL + url.slice('https://hq.internal'.length), init) : null;
+  return env.HQ ? (url, init) => env.HQ.fetch(url, init) : null;
 }
 
 /** Passes the request on with the caller's token and nothing else of theirs; null when the brain cannot be reached. */

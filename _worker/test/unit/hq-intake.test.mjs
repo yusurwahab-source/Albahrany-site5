@@ -30,8 +30,10 @@ test('a brain that fails is tried once more, a refusal is not; the log holds no 
   }
 });
 
-test('only staging is bound to the brain', () => {
+test('each environment is bound to its own brain, never the other one', () => {
   const [production, staging] = readFileSync(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8').split('"env": {');
-  assert.doesNotMatch(production, /"services"|HQ_INTAKE/);
-  assert.match(staging, /"binding": "HQ_INTAKE", "service": "albahrany-hq-staging", "entrypoint": "websiteIntake"/);
+  for (const [part, name] of [[production, 'albahrany-hq'], [staging, 'albahrany-hq-staging']]) {
+    assert.deepEqual([...part.matchAll(/"service": "([^"]+)"/g)].map((m) => m[1]), [name, name]);
+    assert.match(part, new RegExp(`"binding": "HQ_INTAKE", "service": "${name}", "entrypoint": "websiteIntake"`));
+  }
 });

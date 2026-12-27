@@ -1,15 +1,14 @@
 // Hands a saved website request to the company brain (contract: _hq/docs/streams/brain.md, "Website requests").
-// Staging only: without the binding HQ_INTAKE nothing happens. The request is already stored here when this runs,
+// Without the binding HQ_INTAKE nothing happens. The request is already stored here when this runs,
 // so whatever goes wrong is logged with the reference alone and never reaches the visitor.
 import { REQUEST_TYPES } from '../generated/site.js';
 
 const TRIES = 2, WAIT_MS = 10000;
 
 function intake(env) {
-  if (env.HQ_INTAKE) return (init) => env.HQ_INTAKE.fetch('https://hq.internal/requests', init);
-  // the local test environment may point at a stand-in server instead of the service binding
-  if (env.ENVIRONMENT === 'test' && env.HQ_TEST_URL) return (init) => fetch(env.HQ_TEST_URL + '/__intake/requests', init);
-  return null;
+  // local tests never use the binding: a stand-in server, or nothing
+  if (env.ENVIRONMENT === 'test') return env.HQ_TEST_URL ? (init) => fetch(env.HQ_TEST_URL + '/__intake/requests', init) : null;
+  return env.HQ_INTAKE ? (init) => env.HQ_INTAKE.fetch('https://hq.internal/requests', init) : null;
 }
 
 /** r: the cleaned fields of one saved request. Sending twice is safe: the brain keeps the first. */

@@ -53,11 +53,16 @@ const SISTER = /سما الابراج/;
 const COMPANY = /(?<![a-z])(?:ltd|llc|inc|gmbh|limited|sanayi|company|prepared by)(?![a-z])|(?<!\p{L})شركه \p{L}/u;
 const OTHER_PARTY = new RegExp(TO + '(?!\\p{L})', 'u');
 
+const ADDRESS_LINES = 30;
+
 /** Who issued an offer, from where our own name stands in it. */
 function issuer(lines) {
   const at = lines.map((l, i) => (US.test(l) ? i : -1)).filter((i) => i >= 0);
   const foreign = foreignAddress(lines.join('\n'));
-  const addressed = at.find((i) => isAddressed(lines[i], lines[i - 1] || '') || (foreign && CUSTOMER_FIELD.test(lines[i].slice(0, US.exec(lines[i]).index))));
+  // Under our own letterhead, "to us" far down the text is a term (returned parts, a notice), not an address.
+  const top = at.find((i) => i < 10);
+  const ownTop = top !== undefined && !isAddressed(lines[top], lines[top - 1] || '');
+  const addressed = at.filter((i) => !ownTop || i < ADDRESS_LINES).find((i) => isAddressed(lines[i], lines[i - 1] || '') || (foreign && CUSTOMER_FIELD.test(lines[i].slice(0, US.exec(lines[i]).index))));
   if (addressed !== undefined) return { who: 'supplier', why: 'it is addressed to us: "' + lines[addressed].slice(0, 80) + '"' };
   const letterhead = at.find((i) => i < 10 || i >= lines.length - 5);
   if (letterhead !== undefined) return { who: 'us', why: 'our name stands as the issuer: "' + lines[letterhead].slice(0, 80) + '"' };

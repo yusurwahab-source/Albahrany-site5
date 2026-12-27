@@ -175,3 +175,18 @@ test('HTTP: state and differences', async () => {
   assert.equal((await call('GET', `/api/documents/current?projectId=${pid}&kind=price_request&state=approved`)).result, null);
   assert.deepEqual((await call('GET', `/api/documents/versions/${a.versionId}/differences?with=${b.versionId}`)).onlyInSecond, ['Drain optional']);
 });
+
+test('our own offer stays ours when its warranty terms say what goes back to us', () => {
+  const body = Array.from({ length: 40 }, (_, i) => 'بند فني رقم ' + (i + 1));
+  const offer = ['ALBAHRANY GROUP', 'عرض سعر لتجهيز وحدة تبريد', ...body, 'يجب إعادة القطع المعيبة ضمن الضمان إلى مجموعة البحراني.'].join('\n');
+  const ours = classify({ fileName: 'عرض_سعر_وحدة_تبريد.pdf', text: offer });
+  assert.equal(ours.kind, 'our_quotation');
+  assert.equal(ours.direction, 'outgoing');
+
+  // Without our name at the top, the same words still say that the offer came to us.
+  const theirs = classify({ fileName: 'عرض_سعر_وحدة_تبريد.pdf', text: offer.replace('ALBAHRANY GROUP', 'شركة التبريد النموذجية') });
+  assert.equal(theirs.kind, 'supplier_offer');
+  // And an offer on a form with our name at the top, addressed to us below it, is a supplier's.
+  const onForm = classify({ fileName: 'offer.pdf', text: 'ALBAHRANY GROUP\nPrice offer\nTo: Al Bahrany Group\n' + body.join('\n') });
+  assert.equal(onForm.kind, 'supplier_offer');
+});

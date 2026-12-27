@@ -27,6 +27,7 @@ async function setup() {
   const store = new Map();
   const HQ_FILES = {
     async put(k, v) { store.set(k, v); return {}; },
+    async delete(k) { store.delete(k); },
     async get(k) { return store.has(k) ? { arrayBuffer: async () => store.get(k).slice().buffer } : null; },
   };
   const runtime = createMockRuntime({ steps: [{ text: 'ok', usd: 0.1 }] });

@@ -15,7 +15,7 @@ export const SKILLS = {     // name: version, and which files of _shared go wher
   xlsx: { version: 1, shared: base },
   pptx: { version: 1, shared: officeFiles },
   pdf: { version: 1, shared: base },
-  company_docs: { version: 1, shared: { ...base, 'rtl.py': 'scripts/rtl.py' } },
+  company_docs: { version: 2, shared: { ...base, 'rtl.py': 'scripts/rtl.py' } },
   research: { version: 3, shared: { ...base, 'rtl.py': 'scripts/rtl.py' } },
   study: { version: 2, shared: { ...base, 'rtl.py': 'scripts/rtl.py', '../research/scripts/research.py': 'scripts/research.py', '../xlsx/scripts/recalc.py': 'scripts/recalc.py' } },
 };

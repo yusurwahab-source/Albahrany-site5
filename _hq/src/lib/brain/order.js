@@ -26,5 +26,7 @@ export function ownOrder(ctx, tool, a) {
   const said = new Set(words(t).map(root)), figures = new Set(numbers(t).map((n) => n.value));
   const mine = (s) => words(s || '').every((w) => LINK.has(w) || said.has(root(w))) && numbers(s || '').every((n) => figures.has(n.value));
   if (![a.title, a.details, a.body, a.text, a.assignee, a.person, a.project].every((s) => s == null || mine(String(s)))) return false;
+  // "make a task of it" points at something else: what the task is about must be in the message
+  if (!words(a.body || a.text || a.title || '').some((w) => !LINK.has(w) && !/^(?:ال)?(?:مهمه|مهام|تذكير|ملاحظه)$|^(?:task|reminder|note)$/.test(w))) return false;
   return !(a.due_at || a.follow_up_at) || TIME.test(t);
 }

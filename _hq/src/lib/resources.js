@@ -40,7 +40,8 @@ export async function planWork(db, text, scope = {}) {
   const heavy = await getSetting(db, 'feature.heavy_tasks', scope, true);
   plan.tools = {
     internet: plan.needsAi && internet && plan.level !== 'lightweight',
-    // deep research and the sandbox are never automatic: only for an advanced request, and only when switched on
+    // deep research and the sandbox are never automatic: only for an advanced request, and only when switched on.
+    // The brain widens the sandbox for a role whose own tools include start_heavy_job (brain/index.js, think()).
     deepResearch: plan.level === 'advanced' && internet && (await getSetting(db, 'feature.deep_research', scope, false)),
     sandbox: plan.level === 'advanced' && heavy,
   };

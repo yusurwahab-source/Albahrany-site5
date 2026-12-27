@@ -119,7 +119,7 @@ window.ABHQ = function (kit) {
     var clip = h('button', { class: 'btn light round', type: 'button', 'aria-label': 'إرفاق ملف أو صورة', onclick: function () { picker.click(); } }, icon('clip'));
     var send = h('button', { class: 'btn send', type: 'submit', 'aria-label': 'إرسال' }, icon('send'));
     var mic = h('button', { class: 'btn round mic', type: 'button', 'aria-label': 'تسجيل رسالة صوتية', onclick: function () { kit.startRecording(u); } }, icon('mic'));
-    var canVoice = !!kit.voiceType();
+    var canVoice = !!me.dictation && !!kit.voiceType();
     u.composerParts = [clip, ta, send, mic];
     u.recBar = kit.recordBar(u);
     u.syncButtons = function () {
@@ -182,7 +182,7 @@ window.ABHQ = function (kit) {
   function welcome() {
     return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')),
       h('h2', null, 'كيف أساعدك' + (me.name ? '، ' : ''), me.name ? h('bdi', null, me.name) : null, '؟'),
-      h('p', null, 'اكتب طلبك كما تتكلم، أو سجّله بصوتك، أو أرفق ملفًا.'),
+      h('p', null, me.dictation ? 'اكتب طلبك كما تتكلم، أو سجّله بصوتك، أو أرفق ملفًا.' : 'اكتب طلبك كما تتكلم، أو أرفق ملفًا.'),
       h('div', { class: 'chips' }, EXAMPLES.map(function (t) {
         return h('button', { class: 'chip', type: 'button', onclick: function () { ui.input.value = t; store(DRAFT, t); ui.syncButtons(); ui.input.focus(); } }, t);
       })));

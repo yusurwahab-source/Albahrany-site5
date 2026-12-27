@@ -367,7 +367,7 @@ test('a heavy job starts only for a full study, only after a yes that shows its 
   const { db, u, env } = await setup();
   await handleMessage(env, u.owner, { text: 'انطيني فكرة سريعة' }, scripted((q) => { assert.doesNotMatch(q.system, /start_heavy_job/); return { reply: 'عن شنو؟', basis: 'chat' }; }));
   const started = [];
-  const jobs = { startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, listJobs: async () => [{ id: 'job_1', goal: 'دراسة السوق', status: 'running' }] };
+  const jobs = { startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, estimateJob: async () => ({ runs: 0 }), listJobs: async () => [{ id: 'job_1', goal: 'دراسة السوق', status: 'running' }] };
   const r = await handleMessage(env, u.owner, { text: 'ادرس سوق المبردات بالكامل' }, { jobs, ...scripted({ tool: 'start_heavy_job', args: { goal: 'دراسة سوق المبردات' } }, { reply: 'أحتاج موافقتك.', basis: 'chat' }) });
   assert.equal(started.length, 0); assert.match(r.reply, /حد الكلفة 2 دولار/);
   await handleMessage(env, u.owner, { conversationId: r.conversationId, text: 'نعم' }, { jobs });
@@ -375,7 +375,7 @@ test('a heavy job starts only for a full study, only after a yes that shows its 
   assert.match((await handleMessage(env, u.owner, { text: 'شنو المهام اللي دا تشتغل عليها حالياً؟' }, { jobs })).reply, /دراسة السوق/);
 });
 
-const heavyJobs = () => { const started = []; return { started, startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, listJobs: async () => [] }; };
+const heavyJobs = () => { const started = []; return { started, startJob: async (e, user, input) => { started.push(input); return { id: 'job_1', status: 'queued' }; }, estimateJob: async () => ({ runs: 0 }), listJobs: async () => [] }; };
 const study = 'ادرس سوق المبردات بالكامل';
 const lineOf = (q) => q.system.split('\n').find((l) => l.startsWith('- start_heavy_job')) || '';
 

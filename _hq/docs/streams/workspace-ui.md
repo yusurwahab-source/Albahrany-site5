@@ -19,7 +19,7 @@ The first version is merged (PR 48) and on website staging (D-045). The team pag
 - Each message carries an `externalMessageId`, so sending again after a lost connection never runs a request twice. `inProgress` is asked again every 5 s.
 - An answer that arrives while the person is on another page is kept, and they are told.
 - Replies, titles and names are written to the page as text only. Files are downloads only.
-- Dictation uses the workspace's existing Workers AI speech-to-text, its daily minutes and its monthly budget; the recording and its text are not stored. It starts only when the person records in this conversation; project-chat voice rules are unchanged.
+- Dictation is off and its button hidden (D-049). The code stays; `HQ_DICTATION` = "1" in the website Worker's variables turns it on. It uses the workspace's existing Workers AI speech-to-text, its daily minutes and its monthly budget; the recording and its text are not stored. It starts only when the person records in this conversation; project-chat voice rules are unchanged.
 - On phones «العقل» takes the place of «ست مها» in the bottom bar, only for people the brain knows; ست مها moves to «المزيد».
 
 ## Team page (T-024)

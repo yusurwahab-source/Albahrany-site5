@@ -32,6 +32,8 @@ const ROUTES = [
   ['GET', new RegExp('^files/' + ID + '$'), (m) => '/api/documents/versions/' + m[1] + '/file'],
   ['POST', new RegExp('^tasks/' + ID + '/updates$'), (m) => '/api/tasks/' + m[1] + '/updates'],
 ];
+/** Dictation is switched off (owner decision D-049) unless the site sets HQ_DICTATION to "1". */
+const dictation = (env) => env.HQ_DICTATION === '1';
 const bad = (error, status) => json({ ok: false, error }, status);
 
 export async function handleHq(request, env, user, path) {
@@ -45,10 +47,10 @@ export async function handleHq(request, env, user, path) {
     if (res.status === 401) return json({ ok: true, available: false });
     if (!res.ok) return bad('hq_unavailable', 502);
     const me = await res.json();
-    return json({ ok: true, available: true, name: me.name, role: me.role });
+    return json({ ok: true, available: true, name: me.name, role: me.role, dictation: dictation(env) });
   }
   if (!on) return bad('hq_off', 404);
-  if (sub === 'voice' && request.method === 'POST') return voice(request, env, user);
+  if (sub === 'voice' && request.method === 'POST') return dictation(env) ? voice(request, env, user) : bad('stt_off', 404);
 
   for (const [method, pattern, target] of ROUTES) {
     const m = method === request.method && sub.match(pattern);

@@ -21,6 +21,7 @@ import { provenance, versionStates, stateLine, statesNote, kindName } from './of
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
+import { findAlerts, alertsText } from './alerts.js';
 import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
@@ -32,6 +33,14 @@ const PARTIAL_NOTE = '(هذا الملف ما انقرا كله، فممكن ب�
 const OCR_NOTE = '(قسم من هذا النص مقروء من صورة ممسوحة، فالأرقام والتواريخ تحتاج مطابقة ويا الملف الأصلي)';
 const RESUME_AFTER_MS = 90e3;
 const money = (n) => String(Math.round(n * 100) / 100);
+
+/** Why a confirmed action could not be done, in the person's words. */
+const REFUSED = {
+  role_disabled: 'الموظف الرقمي متوقف حالياً',
+  research_off: 'البحث المعمق متوقف. اكتب «شغل البحث المعمق» حتى يشتغل',
+  internet_off: 'البحث بالإنترنت متوقف. اكتب «شغل البحث بالإنترنت» حتى يشتغل',
+  heavy_tasks_off: 'الأعمال الثقيلة متوقفة. اكتب «شغل الأعمال الثقيلة» حتى تشتغل',
+};
 
 export async function handleMessage(env, user, message, deps = {}) {
   const db = env.HQ_DB;
@@ -183,6 +192,7 @@ async function fileAttachments(ctx, attachments) {
 
 // --- rules: records, registration, commands ---------------------------------------------------
 async function rules(ctx, text, deps) {
+  const { db } = ctx;
   const record = parseRecord(text);
   if (record) return onDuty(ctx, 'knowledge_manager', () => statement(ctx, record));
 
@@ -208,6 +218,12 @@ async function rules(ctx, text, deps) {
   if (asksOpenQuestions(text)) return onDuty(ctx, 'knowledge_manager', () => openQuestions(ctx));
   const office = parseOffice(text);
   if (office === 'review') return onDuty(ctx, 'operations_manager', async () => { const r = await workReview(ctx); return { basis: 'company', reply: reviewText(r), sources: reviewItems(r).slice(0, 10) }; });
+  if (office === 'attention') return onDuty(ctx, 'operations_manager', async () => {
+    if (ctx.group) return { basis: 'chat', reply: 'هذا أعرضه بالمحادثة الخاصة، مو بالمجموعة.' };
+    const all = (await db.prepare('SELECT id, name, role FROM users WHERE active = 1').all()).results || [];
+    ctx.visibility = 'restricted';
+    return { basis: 'company', reply: alertsText(await findAlerts(db, ctx.user, all)) || 'ماكو شي منسي أو ينتظر قرارك بالسجلات.' };
+  });
   if (office) return onDuty(ctx, 'coordination_officer', async () => { const r = await coordinationCheck(ctx); return { basis: 'company', reply: coordinationText(r, PROJECT_STATES), sources: coordinationItems(r).slice(0, 10) }; });
   if (requestLimits(text).registerOnly) {
     const body = registerBody(text);
@@ -452,7 +468,7 @@ async function answerOpen(ctx, open, text) {
         const owner = await ctx.duty.owner(a.tool);
         if (owner) await ctx.duty.begin(owner);
         const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
-      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : e.code === 'role_disabled' ? 'الموظف الرقمي متوقف حالياً' : e.message}`); }
+      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : REFUSED[e.code] || e.message}`); }
     }
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
   }
@@ -583,6 +599,7 @@ async function think(ctx, text, deps, files) {
   const worker = ctx.worker = role?.name || 'executive_orchestrator';
   if (ctx.limits?.infoOnly) plan = { ...plan, tools: { internet: false, deepResearch: false, sandbox: false } };
   try { await ctx.duty.begin(worker); } catch (e) { if (!(e instanceof HttpError)) throw e; }
+  ctx.internet = plan.tools.internet;
   const r = await converse(ctx, plan, history, input, { registry: deps.registry, extraTools: deps.tools, role });
   await ctx.duty.end(r.failed ? 'stopped' : 'done', worker);
 

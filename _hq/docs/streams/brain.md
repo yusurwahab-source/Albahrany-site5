@@ -135,6 +135,13 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - Every engineering answer and list ends with the note that the responsible engineer has to review it. "The information only" gets neither a list nor the note.
 - Who the responsible engineer is, is not recorded: approval of a list has no button yet; a file made from it is approved like any document.
 
+## Early alerts (T-030)
+- `src/lib/brain/alerts.js`: `findAlerts` finds by rule, with the reader's own rights: tasks without a date and untouched for 14 days, recorded promises past their date, our quotations marked sent with no signed contract filed since, reviews nobody did, and for the owner also long overdue tasks of others, stalled projects, unsettled contradictions and a day whose AI cost is at least 1 USD and 3 times the usual one. No model call, nothing changed, nothing sent outside.
+- Routing: the person responsible hears first; the owner hears when it stays open (7 or 14 days) or when only the owner can decide. The list shows "needs your decision" before "to follow up".
+- `runAlerts` runs inside `runCoordination` (its lease and pause apply), once a morning per person between 09:00 and 13:00 Baghdad, at most 7 items, through `notice.pending` (kind `early_alert`). `alerts_told` (migration 0204) keeps what was told: again once after 14 days, then left alone; a settled finding is forgotten.
+- Off by default (`feature.early_alerts`): "شغل التنبيه المبكر". "شنو يحتاج انتباهي" shows everything at any time, in a private chat only. Halted follow-ups (`feature.auto_followups`) and done or cancelled projects are respected.
+- Not covered: the validity date of a quotation (not stored as a field), an answer to a quotation that is not a signed contract, and the margin check (waits for the margin rules, KG-09).
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

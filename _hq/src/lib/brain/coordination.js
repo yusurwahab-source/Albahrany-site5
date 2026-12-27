@@ -10,6 +10,7 @@ import { startRole, finishRole } from '../roles.js';
 import { spend } from '../resources.js';
 import { reached, loadNodes, keyOf, approvedVersion } from './depend.js';
 import { workReview, reviewText, coordinationCheck, coordinationText } from './office.js';
+import { runAlerts } from './alerts.js';
 import { PROJECT_STATES, REASONS } from './control.js';
 
 const OFFICER = 'coordination_officer', LEASE_MS = 5 * 60e3, EVENTS_PER_RUN = 50, DAY = 864e5, FOLLOW_UP_DAYS = 2;
@@ -31,6 +32,7 @@ export async function runCoordination(env, nowMs = Date.now()) {
     await noticeChanges(db, work);
     await openReviews(db, nowMs, work);
     await internalReview(db, nowMs, work);
+    await runAlerts(db, nowMs);
     outcome = 'done';
   } finally {
     if (working) await finishRole(db, OFFICER, { taskRef: 'schedule', outcome });

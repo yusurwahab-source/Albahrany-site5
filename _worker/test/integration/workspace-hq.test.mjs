@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { startWorker, token, WS_AUD, STAFF, ADMIN } from '../helpers.mjs';
+import { startWorker, token, requestForm, PDF, WS_AUD, STAFF, ADMIN } from '../helpers.mjs';
 import { startHq } from '../hq-stand-in.mjs';
 
 const VOICE = readFileSync(new URL('../fixtures/voice-2s.webm', import.meta.url));
@@ -147,6 +147,73 @@ test('dictation returns text, stores nothing, and respects the daily limit', asy
   assert.deepEqual(rows, { t: 0, u: 2 });
   w.sql("UPDATE ws_ai_usage SET input_tokens = 59000 WHERE kind = 'stt'");
   assert.equal((await say(VOICE)).body.error, 'stt_limit');
+});
+
+test('a person the brain does not know gets nothing from any request, and a request without the page\'s mark is refused', async () => {
+  const requests = [['POST', 'chat'], ['POST', 'attachments?name=a.txt'], ['GET', 'conversations'], ['GET', 'conversations/cnv_1/messages'], ['GET', 'summary'], ['POST', 'approvals/apr_1'],
+    ['POST', 'jobs/job_1/cancel'], ['GET', 'jobs/job_1'], ['GET', 'files/job/art_1'], ['GET', 'research'], ['GET', 'research/job_r'], ['GET', 'roles'], ['GET', 'roles/cost_estimator'],
+    ['POST', 'roles/cost_estimator'], ['GET', 'system'], ['GET', 'skills'], ['GET', 'settings'], ['POST', 'settings'], ['GET', 'files/ver_1'], ['POST', 'tasks/tsk_1/updates']];
+  const listed = readFileSync(new URL('../../src/api/workspace-hq.js', import.meta.url), 'utf8').match(/^ {2}\['(GET|POST)'/gm).length;
+  assert.equal(requests.length, listed, 'every request on the list is tried here');
+  const before = hq.state.chats.length + hq.state.uploads.length;
+  for (const [method, path] of requests) {
+    const body = method === 'POST' ? {} : undefined;
+    assert.deepEqual(await read(path, { method, body, email: 'other@example.com' }), { status: 403, body: { ok: false, error: 'hq_no_access' } }, method + ' ' + path);
+    if (method === 'POST') assert.deepEqual(await read(path, { method, body, headers: { 'X-AB-WS': '' } }), { status: 403, body: { ok: false, error: 'csrf' } }, path);
+  }
+  assert.deepEqual((await read('chat', { method: 'POST', body: {}, headers: { Origin: 'https://evil.example' } })).body, { ok: false, error: 'csrf' });
+  assert.equal(hq.state.chats.length + hq.state.uploads.length, before);
+});
+
+test('only listed addresses and methods reach the brain', async () => {
+  const seen = hq.state.tokens.length;
+  for (const [method, path] of [['GET', 'chat'], ['DELETE', 'jobs/job_1'], ['PUT', 'settings'], ['GET', 'identities'], ['POST', 'jobs'], ['GET', 'files/..%2f..%2fapi%2fme'], ['GET', 'files/%2e%2e/x'], ['GET', 'jobs/job_1%0a'], ['GET', 'summary/'], ['GET', 'files/' + 'a'.repeat(81)]]) {
+    assert.equal((await call(path, { method })).status, 404, method + ' ' + path);
+  }
+  assert.equal(hq.state.tokens.length, seen);
+  // the address of a listed request is rebuilt: what the caller adds to it is dropped
+  await call('summary?as=usr_owner');
+  assert.equal(hq.state.tokens.length, seen + 1);
+});
+
+test('a body without a stated size, or too big for a message, stops at the door', async () => {
+  const stream = () => new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1])); c.close(); } });
+  const headers = { 'Cf-Access-Jwt-Assertion': token({ email: ADMIN, aud: WS_AUD }), 'X-AB-WS': '1' };
+  const uploads = hq.state.uploads.length;
+  const r = await fetch(w.base + '/api/workspace/hq/attachments?name=a.bin', { method: 'POST', headers, body: stream(), duplex: 'half' });
+  assert.deepEqual([r.status, (await r.json()).error, hq.state.uploads.length], [411, 'no_size', uploads]);
+  const chats = hq.state.chats.length;
+  assert.equal((await read('chat', { method: 'POST', body: { text: 'أ'.repeat(600000) } })).status, 413);
+  assert.equal(hq.state.chats.length, chats);
+});
+
+test('a downloaded file cannot hide its real ending behind direction marks', async () => {
+  await hq.state.db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_bidi', 'job_1', 'r9', ?, 'docs/2', 9, 'y', '2026-01-01T00:00:00Z')").bind('عرض\u202Efdp.exe').run();
+  const cd = (await call('files/job/art_bidi')).headers.get('Content-Disposition');
+  assert.equal(decodeURIComponent(cd.split("''")[1]), 'عرض_fdp.exe');
+});
+
+test('a website request reaches the brain after it is saved, without its file; a brain that fails changes nothing for the visitor', async () => {
+  const post = (fd, n) => fetch(w.base + '/api/requests', { method: 'POST', body: fd, headers: { 'CF-Connecting-IP': '198.51.100.' + n } });
+  const until = async (n) => { for (let i = 0; i < 50 && hq.state.intake.length < n; i++) await new Promise((r) => setTimeout(r, 100)); };
+  const good = await post(requestForm({ idem: 'intake-0001' }, [{ name: 'secret-plan.pdf', bytes: PDF, type: 'application/pdf' }]), 1);
+  const { ref } = await good.json();
+  await until(1);
+  const sent = hq.state.intake[0];
+  assert.deepEqual(Object.keys(sent).sort(), ['contact', 'id', 'name', 'services', 'text']);
+  assert.equal(sent.id, ref);
+  assert.ok(!JSON.stringify(sent).includes('secret-plan'), 'no attachment, not even its name');
+  assert.ok(await hq.state.db.prepare('SELECT id FROM opportunities WHERE source_ref = ?').bind(ref).first());
+  // the same send again: the same answer, and nothing new for the brain
+  assert.equal((await (await post(requestForm({ idem: 'intake-0001' }), 1)).json()).ref, ref);
+  // refused by the form: the brain never hears of it
+  assert.equal((await post(requestForm({ details: 'short' }), 2)).status, 422);
+  hq.state.intakeDown = true;
+  const bad = await post(requestForm(), 3), answer = await bad.json();
+  assert.deepEqual([bad.status, Object.keys(answer), answer.ok], [201, ['ok', 'ref'], true]);
+  await until(3);
+  hq.state.intakeDown = false;
+  assert.deepEqual(hq.state.intake.slice(1).map((r) => r.id), [answer.ref, answer.ref], 'tried twice, nothing else was sent');
 });
 
 test('when the brain is down only its own pages say so', async () => {

@@ -3,12 +3,13 @@
    It shows the same states as the team list and nothing else: green works now, grey is available, an
    empty chair with a red lamp is switched off. Nothing moves unless the person moves the view.
    ABOffice(opts) -> { el, update(rooms), back(), destroy() }, or null when the browser has no WebGL.
-   opts: h, onRoom(key or null), onPerson(role), onLost()
+   opts: h, onRoom(key or null), onPerson(role), onLost(), onSlow()
+   onSlow is called when, while the person turns the view, a turn takes more than SLOW ms to show.
    rooms: [{ key, label, count, roles: [{ name, title, working, enabled }] }] */
 window.ABOffice = function (opts) {
   'use strict';
   var h = opts.h;
-  var ROOM_W = 11, ROOM_D = 8, GAP = 1.6, WALL = 1.5;
+  var ROOM_W = 11, ROOM_D = 8, GAP = 1.6, WALL = 1.5, SLOW = 120, TURNS = 10;
   var canvas = h('canvas', { 'aria-hidden': 'true' });
   var labels = h('div', { class: 'hq-labels' });
   var el = h('div', { class: 'hq-office' }, canvas, labels);
@@ -17,7 +18,7 @@ window.ABOffice = function (opts) {
 
   var rooms = [], people = [], tags = [], solid, walls, shape = '', cols = 3;
   var focus = null;                                    // key of the room that fills the view, or null for the whole office
-  var view = null, yaw = 0.62, pitch = 0.62, turnedByHand = false, frame = 0, dead = false;
+  var view = null, yaw = 0.62, pitch = 0.62, turnedByHand = false, frame = 0, dead = false, asked = 0, waits = [];
 
   // ---------------------------------------------------------------- drawing
   var program = link(
@@ -34,6 +35,9 @@ window.ABOffice = function (opts) {
     gl.linkProgram(p);
     return p;
   }
+  var at = {};
+  ['p', 'n', 'c'].forEach(function (k) { at[k] = gl.getAttribLocation(program, k); });
+  ['right', 'up', 'toward', 'centre', 'zoom'].forEach(function (k) { at[k] = gl.getUniformLocation(program, k); });
   function colour(name) {
     var m = /^#(..)(..)(..)$/.exec(getComputedStyle(el).getPropertyValue(name).trim());
     return m ? [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255] : [0.6, 0.65, 0.7];
@@ -147,21 +151,35 @@ window.ABOffice = function (opts) {
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(program);
     var a = axes(yaw);
-    ['right', 'up', 'toward'].forEach(function (k) { gl.uniform3fv(gl.getUniformLocation(program, k), a[k]); });
-    gl.uniform3f(gl.getUniformLocation(program, 'centre'), view.x, view.y, view.z);
-    gl.uniform2f(gl.getUniformLocation(program, 'zoom'), 2 * view.s / el.clientWidth, 2 * view.s / el.clientHeight);
+    ['right', 'up', 'toward'].forEach(function (k) { gl.uniform3fv(at[k], a[k]); });
+    gl.uniform3f(at.centre, view.x, view.y, view.z);
+    gl.uniform2f(at.zoom, 2 * view.s / el.clientWidth, 2 * view.s / el.clientHeight);
     // only the two far walls of each room, so that nobody is hidden behind one
     [solid, a.toward[2] > 0 ? walls[0] : walls[1], a.toward[0] > 0 ? walls[2] : walls[3]].forEach(function (m) {
       gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
-      ['p', 'n', 'c'].forEach(function (name, i) { var at = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 36, i * 12); });
+      ['p', 'n', 'c'].forEach(function (name, i) { gl.enableVertexAttribArray(at[name]); gl.vertexAttribPointer(at[name], 3, gl.FLOAT, false, 36, i * 12); });
       gl.drawArrays(gl.TRIANGLES, 0, m.n);
     });
-    tags.forEach(function (t) {
-      var at = place(t.x, t.y, t.z), half = t.el.offsetWidth / 2;
-      t.el.style.transform = 'translate(' + Math.round(Math.max(half + 2, Math.min(el.clientWidth - half - 2, at[0])) - half) + 'px,' + Math.round(Math.max(2, at[1] - t.el.offsetHeight)) + 'px)';
+    // sizes are read once, before any label moves: reading between moves makes the browser lay the page out each time
+    tags.forEach(function (t) { if (!t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; } });
+    var wide = el.clientWidth;
+    tags.map(function (t) { return place(t.x, t.y, t.z); }).forEach(function (q, i) {
+      var t = tags[i], half = t.w / 2;
+      t.el.style.transform = 'translate(' + Math.round(Math.max(half + 2, Math.min(wide - half - 2, q[0])) - half) + 'px,' + Math.round(Math.max(2, q[1] - t.h)) + 'px)';
     });
+    if (held && held.moved) requestAnimationFrame(timed(asked));
   }
-  function ask() { if (!frame && !dead) frame = requestAnimationFrame(draw); }
+  function ask() { if (!frame && !dead) { asked = performance.now(); frame = requestAnimationFrame(draw); } }
+  /** From the finger's move to the next picture on the screen; most of the last TURNS must be slow, not one. */
+  function timed(from) {
+    return function () {
+      if (dead || document.hidden) return;
+      waits = waits.concat(performance.now() - from).slice(-TURNS);
+      if (waits.length < TURNS || waits.filter(function (x) { return x > SLOW; }).length <= TURNS / 2) return;
+      waits = [];
+      if (opts.onSlow) opts.onSlow();
+    };
+  }
 
   // ---------------------------------------------------------------- names over the picture
   function label() {

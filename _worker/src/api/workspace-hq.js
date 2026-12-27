@@ -8,8 +8,9 @@ import { json } from '../lib/util.js';
 import { accessToken } from '../lib/auth.js';
 import { transcribeRecording } from '../lib/transcribe.js';
 import { inspectAudio } from '../lib/audio.js';
+import { safeName } from '../lib/files.js';
 
-const MAX_ATTACHMENT = 25 * 1024 * 1024;
+const MAX_ATTACHMENT = 25 * 1024 * 1024, MAX_BODY = 1024 * 1024;
 const MAX_VOICE = 1024 * 1024, MAX_VOICE_MS = 61000;
 const ID = '([A-Za-z0-9_-]{1,80})';
 
@@ -59,7 +60,12 @@ export async function handleHq(request, env, user, path) {
   for (const [method, pattern, target] of ROUTES) {
     const m = method === request.method && sub.match(pattern);
     if (!m) continue;
-    if (sub === 'attachments' && Number(request.headers.get('Content-Length') || 0) > MAX_ATTACHMENT) return bad('hq_file_size', 413);
+    if (request.body) {
+      // the brain reads a body whole, so its size is known and limited before anything is passed on
+      const size = request.headers.get('Content-Length');
+      if (size === null) return bad('no_size', 411);
+      if (Number(size) > (sub === 'attachments' ? MAX_ATTACHMENT : MAX_BODY)) return bad('hq_file_size', 413);
+    }
     const search = sub === 'attachments' ? '?name=' + encodeURIComponent(new URL(request.url).searchParams.get('name') || 'file') : '';
     const res = await call(request, env, target(m) + search);
     if (!res) return bad('hq_unavailable', 502);
@@ -98,9 +104,12 @@ async function answer(res) {
 }
 
 function file(res) {
+  // a name may come from a sandbox or a sender: direction marks could make "x.exe" read as "x.pdf"
+  let name = 'file';
+  try { name = safeName(decodeURIComponent((res.headers.get('Content-Disposition') || '').split("filename*=UTF-8''")[1] || 'file')); } catch (e) { /* not a name we can read */ }
   return new Response(res.body, { headers: {
     'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream',
-    'Content-Disposition': (res.headers.get('Content-Disposition') || '').startsWith('attachment') ? res.headers.get('Content-Disposition') : 'attachment',
+    'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox",
   } });
 }

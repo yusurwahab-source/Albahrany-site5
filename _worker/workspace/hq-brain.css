@@ -70,6 +70,7 @@ dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 .hq-question { margin: 0 0 4px; font-size: 1.2rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 .hq-question ~ .card { margin-block-start: 12px; }
 .hq-facts { list-style: none; margin: 0 0 12px; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.hq-site { margin-inline-start: 6px; }
 .hq-facts > li { padding: 12px var(--pad); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
 .hq-facts > li:last-child { border-block-end: 0; }
 .hq-facts p { margin: 0 0 6px; color: var(--ink); }
@@ -95,7 +96,7 @@ dialog.sheet label.hq-switch { display: flex; gap: 16px; margin-block: 8px; }
 .hq-room { min-height: 32px; padding: 2px 10px; pointer-events: auto; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow-1); cursor: pointer; }
 .hq-room::after { content: ""; position: absolute; inset: -8px 0; }
 .hq-room.on { border: 2px solid var(--ok); }
-.hq-name { padding: 1px 8px; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; }
+.hq-name { max-width: min(240px, 70%); overflow: hidden; text-overflow: ellipsis; padding: 1px 8px; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; }
 .hq-name.on { background: var(--ok); color: var(--on-solid); }
 .hq-name.off { color: var(--error); }
 .hq-key { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 10px 0; padding: 0; font-size: 14px; }

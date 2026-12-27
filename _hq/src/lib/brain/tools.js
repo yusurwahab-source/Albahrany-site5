@@ -19,13 +19,15 @@ import { recordGap, contradiction } from './gaps.js';
 import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
 import { projectList } from './projects.js';
 import { similarProjects, equipmentList } from './engineering.js';
+import { securityCheck, repeatedWork, skillsReview, projectRisks } from './checks.js';
+import { spend } from '../resources.js';
 import { linkItems, linksOf } from './depend.js';
 import { workReview, reviewItems, coordinationCheck, coordinationItems } from './office.js';
 import { KINDS } from '../documents/classify.js';
 import { QUALITY, FEATURES, PROJECT_STATES } from './control.js';
 import { USES_IDENTITY } from '../skills/identities.js';
 
-const RESEARCH = 'research';
+const WEB = ['research', 'study'];   // skills that work on the open web
 /** Why a job may not have the internet, or null. The model passes it on, so it names the words that switch it on. */
 async function noNetwork(ctx, research) {
   const scope = { projectId: ctx.conv.project_id, taskId: ctx.messageId };
@@ -42,6 +44,7 @@ async function costBefore(ctx, skills) {
   return e.lowUsd === e.highUsd ? `المشابهة قبل كلفت ${e.lowUsd.toFixed(2)} دولار` : `المشابهة قبل كلفت من ${e.lowUsd.toFixed(2)} إلى ${e.highUsd.toFixed(2)} دولار`;
 }
 const MAX_JOB_SKILLS = 3;   // the skills library refuses more
+const LOG = { kind: 'activity', id: 'activity_log', title: 'سجل النشاط' };
 const day = (iso) => String(iso || '').slice(0, 10);
 const bad = (m) => new HttpError(400, 'bad_request', m);
 const visible = (ctx, rows) => (ctx.group ? rows.filter((r) => r.visibility === 'shared') : rows);
@@ -224,6 +227,22 @@ export const TOOLS = {
     description: 'What collides: items waiting for a review because an approved source changed (received: the person saw the notice), items built on an older version, open tasks that look the same, tasks nobody is assigned to, open tasks on projects that are not open, contradictions not settled yet. Tasks that look the same are only a suspicion: say so.', args: '{}',
     async run(ctx) { const r = await coordinationCheck(ctx); return { data: r, items: coordinationItems(r) }; },
   },
+  security_check: {
+    description: 'Who may change what, attempts that were refused, and changes of settings, digital employees and Telegram links in the last days. Private chat only.', args: '{"days"?: number}',
+    async run(ctx, a) { const r = await securityCheck(ctx, { days: Math.min(90, Math.max(1, Math.round(Number(a.days) || 7))) }); if (!r) throw bad('only in a private chat'); return { data: r, items: [LOG] }; },
+  },
+  find_repeated_work: {
+    description: 'Tasks and requests of this user that came back at least three times on different days, with how often. The records show that they repeat, not why.', args: '{}',
+    async run(ctx) { const r = await repeatedWork(ctx); return { data: r, items: [LOG, ...r.tasks.map((t) => ({ kind: 'task', id: t.id, title: t.what }))] }; },
+  },
+  review_skills: {
+    description: 'Every skill with its version, whether it is approved, how often it ran, how often it did not finish, average cost and last use.', args: '{}',
+    async run(ctx) { return { data: await skillsReview(ctx), items: [LOG] }; },
+  },
+  project_risks: {
+    description: 'What the records show against one project: late or unowned tasks, sent offers without a contract, items whose source changed, missing papers, no movement. Most serious first.', args: '{"project"?: string}',
+    async run(ctx, a) { const id = await projectNamed(ctx, a.project); if (!id) throw bad('name the project'); const r = await projectRisks(ctx, id); return { data: r, items: [{ kind: 'project', id, title: r.project.name, visibility: 'shared' }] }; },
+  },
   link_items: {
     write: true, description: 'Record that one item was built on another (an offer on a specification, a contract on an offer), or take that back with remove. Only when the user says so; never infer it. Then a change of the approved source flags the item for review. Both ids must come from results of this turn; the source is a document or a memory record.', args: '{"item": id, "depends_on": id, "remove"?: boolean}',
     // what was found in this turn is written into the question, so that a later yes means the same two things
@@ -333,7 +352,7 @@ export const TOOLS = {
     description: (ctx) => 'Hand long work (a full study, building files, code) to the isolated computer. State the goal completely: it sees nothing but the goal, the files and the skills listed. The user confirms the cost limit first.'
       + (ctx.heavySkills.length ? ` Name only the skills the work needs, at most ${MAX_JOB_SKILLS}: ${ctx.heavySkills.map((s) => `${s.name}: ${s.description}`).join(' | ')}` : '')
       + (ctx.heavySkills.some((s) => s.name === USES_IDENTITY) ? ` identity goes with ${USES_IDENTITY} only: leave it out for the usual letterhead, "neutral" for none${ctx.identities.map((i) => `, "${i.name}"${i.onlyFor ? ` (only for ${i.onlyFor})` : ''}`).join('')}. Name one only when the user asked for it; if it is not in this list, ask the user which one they mean.` : '')
-      + (ctx.heavySkills.some((s) => s.name === RESEARCH) ? ` Research on the web takes the ${RESEARCH} skill and always gets the internet.` : ''),
+      + (ctx.heavySkills.some((s) => WEB.includes(s.name)) ? ` One question on the web takes the research skill, a full study takes study with xlsx and pptx; both always get the internet.` : ''),
     async prepare(ctx, a) {
       if (!String(a.goal || '').trim()) throw bad('goal is required');
       const files = a.files || [];
@@ -347,7 +366,7 @@ export const TOOLS = {
       if (identity && !skills.includes(USES_IDENTITY)) throw bad(`identity is used only with the ${USES_IDENTITY} skill`);
       if (identity && identity !== 'neutral' && !ctx.identities.some((i) => i.name === identity)) throw bad(`no approved letterhead "${identity}". Ask the user which one they mean: ${['neutral', ...ctx.identities.map((i) => i.name)].join(', ')}`);
       const letterhead = !skills.includes(USES_IDENTITY) ? null : identity === 'neutral' ? 'محايدة بدون هوية' : identity || ctx.identities.find((i) => i.usual)?.name || 'محايدة، لأن ماكو ترويسة معتمدة بعد';
-      const network = a.network === 'open' || skills.includes(RESEARCH) ? 'open' : 'none', refused = network === 'open' && await noNetwork(ctx, skills.includes(RESEARCH));
+      const network = a.network === 'open' || skills.some((s) => WEB.includes(s)) ? 'open' : 'none', refused = network === 'open' && await noNetwork(ctx, skills.some((s) => WEB.includes(s)));
       if (refused) throw bad(refused);
       const limit = await getSetting(ctx.db, 'budget.task_usd', { projectId: ctx.conv.project_id }, 2);
       return { goal: String(a.goal), files, skills, ...(identity ? { identity } : {}), letterhead, network, estimate: await costBefore(ctx, skills), budgetUsd: typeof a.budget_usd === 'number' && a.budget_usd >= 0.01 ? Math.min(a.budget_usd, limit) : limit,
@@ -359,9 +378,26 @@ export const TOOLS = {
       return { data: { started: j.id }, done: `بدت المهمة الثقيلة: ${a.goal}` };
     },
   },
+  review_heavy_job: {
+    needs: 'sandbox', write: true, always: true, description: 'A second, independent look at a finished heavy job by the quality role, in a new sandbox. It costs money; the user confirms the cost limit. The id comes from list_heavy_jobs.', args: '{"id": string}',
+    async prepare(ctx, a) {
+      const job = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).find((j) => j.id === a.id);
+      if (!job) throw bad('no such job');
+      if (job.reviewOf) throw bad('this is a review already');
+      if (job.status !== 'done') throw bad('only finished work can be reviewed');
+      const scope = { projectId: job.projectId, taskId: job.taskRef };
+      // the review counts on the same task as the work itself, so only what that task has left can be promised
+      const left = await getSetting(ctx.db, 'budget.task_usd', scope, 2) - (await spend(ctx.db, { taskRef: job.taskRef })).task, budgetUsd = Math.floor(left * 100 + 1e-6) / 100;
+      if (budgetUsd < 0.01) throw bad('the cost limit of this task is used up; a review needs a higher limit per task (budget.task_usd)');
+      if (job.visibility !== 'shared') ctx.visibility = 'restricted';
+      return { id: job.id, goal: job.goal, budgetUsd };
+    },
+    label: (a) => `مراجعة مستقلة مدفوعة: ${a.goal.slice(0, 120)} (حد الكلفة ${a.budgetUsd} دولار)`,
+    async run(ctx, a) { const j = await ctx.jobs.reviewJob(ctx.env, ctx.user, a.id, { budgetUsd: a.budgetUsd }); return { data: { started: j.id }, done: `بدت المراجعة المستقلة: ${a.goal.slice(0, 120)}` }; },
+  },
   list_heavy_jobs: {
     description: 'Long-running jobs and their state.', args: '{}',
-    async run(ctx) { const rows = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).slice(0, 20); if (rows.some((r) => r.visibility !== 'shared')) ctx.visibility = 'restricted'; return { data: { results: rows.map((j) => ({ id: j.id, goal: j.goal, status: j.status, usd: j.usd })) } }; },
+    async run(ctx) { const rows = visible(ctx, await ctx.jobs.listJobs(ctx.env, ctx.user)).slice(0, 20); if (rows.some((r) => r.visibility !== 'shared')) ctx.visibility = 'restricted'; return { data: { results: rows.map((j) => ({ id: j.id, goal: j.goal, status: j.status, usd: j.usd, ...(j.reviewOf ? { review_of: j.reviewOf } : {}) })) } }; },
   },
   cancel_heavy_job: {
     write: true, description: 'Stop a running heavy job; finished parts are kept.', args: '{"id": string}', label: () => 'إيقاف المهمة الثقيلة',
@@ -402,7 +438,7 @@ export async function shareFiles(ctx, attachments) {
   return { items, failed };
 }
 
-const READS = new Set(['search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'search_documents', 'read_document', 'current_document']);
+const READS = new Set(['search_memory', 'list_tasks', 'list_projects', 'review_work', 'check_coordination', 'show_links', 'similar_projects', 'security_check', 'find_repeated_work', 'review_skills', 'project_risks', 'search_documents', 'read_document', 'current_document']);
 /** The tools this request may use: what is built, switched on, and allowed by the plan and by the words of the request. */
 export function offered(ctx, plan, extra = {}) {
   return Object.fromEntries(Object.entries({ ...TOOLS, ...extra }).filter(([name, t]) => (!ctx.limits?.infoOnly || READS.has(name)) && !(t.sends && ctx.limits?.mail) && (!t.needs || plan.tools[t.needs]) && (!t.documents || ctx.documents?.[t.documents]) && (name !== 'use_skill' || ctx.skills.length)));

@@ -35,6 +35,17 @@ export function promiseDue(body, saidAt) {
 }
 const daysSince = (at, nowMs) => Math.floor((nowMs - Date.parse(at)) / DAY);
 
+/** Our quotations marked as sent, the last one sent of each, with no signed contract filed in that project since. */
+export async function sentOffers(db, user, { projectId = null, sharedOnly = false } = {}) {
+  const scope = await scopeFor(db, user, 'document.read');
+  if (!scope) return [];
+  const v = visibilityWhere(scope, user, 'd');
+  return (await db.prepare(`SELECT v.id, v.file_name, d.project_id, d.visibility, s.added_by, COALESCE(s.at, s.created_at) AS sent FROM document_states s JOIN document_versions v ON v.id = s.version_id JOIN documents d ON d.id = v.document_id
+      WHERE s.state = 'sent' AND s.withdrawn_at IS NULL AND d.kind = 'our_quotation' AND ${v.sql}${projectId ? ' AND d.project_id = ?' : ''}${sharedOnly ? " AND d.visibility = 'shared'" : ''}
+        AND NOT EXISTS (SELECT 1 FROM document_states s2 JOIN document_versions v2 ON v2.id = s2.version_id WHERE v2.document_id = d.id AND s2.state = 'sent' AND s2.withdrawn_at IS NULL AND COALESCE(s2.at, s2.created_at) > COALESCE(s.at, s.created_at))
+        AND NOT EXISTS (SELECT 1 FROM documents c JOIN document_versions cv ON cv.id = c.current_version_id WHERE c.project_id = d.project_id AND c.kind = 'signed_contract' AND COALESCE(cv.doc_date, cv.created_at) >= substr(COALESCE(s.at, s.created_at), 1, 10))`).bind(...v.args, ...(projectId ? [projectId] : [])).all()).results || [];
+}
+
 /** Everything worth this person's attention now: { key, decide, rank, text }, the owner's decisions first. */
 export async function findAlerts(db, user, users, nowMs = Date.now()) {
   const out = [], owner = user.role === 'owner', name = (id) => users.find((u) => u.id === id)?.name || 'بدون شخص مسؤول', old = (at, days) => !!at && nowMs - Date.parse(at) >= days * DAY;
@@ -59,19 +70,10 @@ export async function findAlerts(db, user, users, nowMs = Date.now()) {
     for (const m of rows) { const due = promiseDue(m.body, m.created_at); if (due && due < today && await running(m.entity_id)) add('promise', m.id, 3, false, `وعد فات موعده (${due}) وما مسجل إنه صار: ${m.body.slice(0, 120)}`); }
   }
 
-  const documents = await scopeFor(db, user, 'document.read');
-  if (documents) {
-    const v = visibilityWhere(documents, user, 'd');
-    // sent, and no signed contract filed in that project since
-    const rows = (await db.prepare(`SELECT v.id, v.file_name, d.project_id, s.added_by, COALESCE(s.at, s.created_at) AS sent, s.created_at AS known FROM document_states s JOIN document_versions v ON v.id = s.version_id JOIN documents d ON d.id = v.document_id
-        WHERE s.state = 'sent' AND s.withdrawn_at IS NULL AND d.kind = 'our_quotation' AND ${v.sql}
-          AND NOT EXISTS (SELECT 1 FROM document_states s2 JOIN document_versions v2 ON v2.id = s2.version_id WHERE v2.document_id = d.id AND s2.state = 'sent' AND s2.withdrawn_at IS NULL AND COALESCE(s2.at, s2.created_at) > COALESCE(s.at, s.created_at))
-          AND NOT EXISTS (SELECT 1 FROM documents c JOIN document_versions cv ON cv.id = c.current_version_id WHERE c.project_id = d.project_id AND c.kind = 'signed_contract' AND COALESCE(cv.doc_date, cv.created_at) >= substr(COALESCE(s.at, s.created_at), 1, 10))`).bind(...v.args).all()).results || [];
-    for (const q of rows) {
-      const mine = q.added_by === user.id, late = old(q.sent, AFTER.quoteForOwner);
-      if (!(await running(q.project_id)) || !(mine ? old(q.sent, AFTER.quote) : owner && late)) continue;
-      add('quote', q.id, 4, owner && late, `عرض انرسل من ${daysSince(q.sent, nowMs)} يوم وما مسجل عقد بعده، يحتاج متابعة: ${q.file_name}${project(q.project_id) ? ` (${project(q.project_id).name})` : ''}`);
-    }
+  for (const q of await sentOffers(db, user)) {
+    const mine = q.added_by === user.id, late = old(q.sent, AFTER.quoteForOwner);
+    if (!(await running(q.project_id)) || !(mine ? old(q.sent, AFTER.quote) : owner && late)) continue;
+    add('quote', q.id, 4, owner && late, `عرض انرسل من ${daysSince(q.sent, nowMs)} يوم وما مسجل عقد بعده، يحتاج متابعة: ${q.file_name}${project(q.project_id) ? ` (${project(q.project_id).name})` : ''}`);
   }
 
   for (const f of await waitingReview(db, user)) {

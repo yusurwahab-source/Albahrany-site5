@@ -33,10 +33,24 @@ export async function runCoordination(env, nowMs = Date.now()) {
     await openReviews(db, nowMs, work);
     await internalReview(db, nowMs, work);
     await runAlerts(db, nowMs);
+    await offerReviews(db, nowMs);
     outcome = 'done';
   } finally {
     if (working) await finishRole(db, OFFICER, { taskRef: 'schedule', outcome });
     await db.prepare("UPDATE coordination_state SET value = '' WHERE key = 'lease' AND value = ?").bind(mine).run();
+  }
+}
+
+/** A finished study is worth a second look. It costs money, so it is only offered, once, to the person who started it. */
+async function offerReviews(db, nowMs) {
+  const jobs = (await db.prepare(`SELECT id, owner_id, goal, project_id, task_ref FROM exec_jobs j WHERE status = 'done' AND review_of IS NULL AND finished_at >= ? AND skills LIKE '%"name":"study"%'
+      AND NOT EXISTS (SELECT 1 FROM exec_jobs r WHERE r.review_of = j.id) AND NOT EXISTS (SELECT 1 FROM coordination_state s WHERE s.key = 'review_offer:' || j.id) LIMIT 10`).bind(nowIso(nowMs - 3 * DAY)).all()).results || [];
+  for (const j of jobs) {
+    const scope = { projectId: j.project_id, taskId: j.task_ref };
+    if (!(await getSetting(db, 'feature.heavy_tasks', scope, true)) || (await db.prepare("SELECT status FROM roles_registry WHERE name = 'quality_assurance'").first())?.status === 'disabled') continue;
+    if (!(await db.prepare("INSERT OR IGNORE INTO coordination_state (key, value) VALUES (?, 'offered')").bind('review_offer:' + j.id).run()).meta.changes) continue;
+    await logEvent(db, { actor: { kind: 'role', id: OFFICER }, type: 'notice.pending', subjectKind: 'user', subjectId: j.owner_id, data: { userId: j.owner_id, kind: 'review_offer', jobId: j.id,
+      text: `خلصت الدراسة: ${j.goal.slice(0, 200)}\nتريد مراجعة مستقلة قبل ما تعتمد عليها؟ هي مدفوعة، وأعرض حد كلفتها قبل ما تبدي. اكتب «راجع الدراسة».` } });
   }
 }
 

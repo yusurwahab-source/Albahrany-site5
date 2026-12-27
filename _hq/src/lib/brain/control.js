@@ -291,5 +291,17 @@ const NOW = '(?: (?:عدنا|عندنا|عندي|حاليا|هسه|بالشرك�
 const STILL = new RegExp(`^(?:(?:شنو|شكو|وين|اكو|انطيني|اريد|what is|show) )*(?:(?:ال)?(?:شغل|مهام|اعمال|طلبات) (?:ال)?(?:متاخر|واقف|معلق|متوقف)(?:ه)?|(?:ال)?(?:متاخر|واقف)|(?:overdue|stalled|stuck)(?: work| tasks)?)${NOW}`, 'u');
 const COLLIDES = new RegExp(`^(?:(?:شنو|شكو|اكو|هل|شوف|افحص|راجع|عدنا|عندنا|any|check) )*(?:(?:ال)?تعارض(?:ات)?|(?:ال)?(?:شغل|مهام|اعمال) (?:ال)?مكرر(?:ه)?|(?:ال)?تنسيق|(?:ي|ت)حتاج (?:ال)?مراجعه|conflicts|needs review|duplicate (?:work|tasks))${NOW}`, 'u');
 const ATTENTION = new RegExp(`^(?:(?:شنو|شكو|اكو شي|اكو|شي|what|anything|show) )*(?:(?:ي|ت)حتاج (?:انتباهي|قراري|قرار مني|انتباه|متابعه)|(?:ال)?تنبيهات (?:ال)?مبكره|needs my attention)${NOW}`, 'u');
+const CHECKS = [
+  ['security_reviewer', '(?:راجع|افحص|شوف|سجل|وضع) (?:ال)?امان|(?:راجع|افحص) (?:ال)?صلاحيات|security check'],
+  ['automation_engineer', '(?:ال)?شغل (?:اللي )?(?:دا )?يتكرر|(?:ال)?(?:شغل|مهام) (?:ال)?متكرر(?:ه)?|repeated work'],
+  ['skills_developer', '(?:راجع|افحص|وضع) (?:ال)?مهارات|review (?:the )?skills'],
+].map(([role, re]) => [role, new RegExp(`^(?:(?:شنو|شكو|اكو|انطيني|what is|show) )*(?:${re})${NOW}`, 'u')]);
+const plain = (text) => norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The check a short request names, and nothing else: the role that does it. */
+export const parseCheck = (text) => { const t = plain(text); return CHECKS.find(([, re]) => re.test(t))?.[0] || null; };
+/** "Review the risks", for the project named or being discussed. */
+export const asksRisks = (text) => /^(?:راجع|افحص) (?:ال)?مخاطر(?!\p{L})/u.test(plain(text));
+/** "Review the study": a second look at finished work. It costs money, so it is only prepared. */
+export const asksStudyReview = (text) => new RegExp(`^(?:راجع|دقق|افحص) (?:هاي |هذه )?(?:ال)?دراسه(?: مراجعه مستقله)?${NOW}`, 'u').test(plain(text));
 /** "What is late or standing still", "any conflicts", "what needs my attention" and nothing else. */
 export const parseOffice = (text) => { const t = norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return STILL.test(t) ? 'review' : COLLIDES.test(t) ? 'coordination' : ATTENTION.test(t) ? 'attention' : null; };

@@ -11,12 +11,13 @@ import { planWork, spend } from '../resources.js';
 import { listTasks } from '../tasks.js';
 import { searchMemory } from '../memory.js';
 import { listRoles, setRoleEnabled } from '../roles.js';
+import { heavyWork } from './profiles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
 import { clean, fold, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
 import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
-import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
+import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles, FILES_AND_WEB } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
 import { parseState, statedVersions, saveState, mayState, stateWords } from './states.js';
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
@@ -41,6 +42,7 @@ const REFUSED = {
   research_off: 'البحث المعمق متوقف. اكتب «شغل البحث المعمق» حتى يشتغل',
   internet_off: 'البحث بالإنترنت متوقف. اكتب «شغل البحث بالإنترنت» حتى يشتغل',
   heavy_tasks_off: 'الأعمال الثقيلة متوقفة. اكتب «شغل الأعمال الثقيلة» حتى تشتغل',
+  network_refused: FILES_AND_WEB,
 };
 
 export async function handleMessage(env, user, message, deps = {}) {
@@ -577,6 +579,8 @@ async function think(ctx, text, deps, files) {
 
   let plan = await planWork(db, text, scope);
   if (!plan.needsAi) plan = { level: 'lightweight', needsAi: true, tier: 'economy', review: 'none', tools: { internet: false, deepResearch: false, sandbox: false } };
+  // a role whose own work is a long job may offer one; it still waits for a yes to the cost limit
+  if (role?.definition.tools.includes('start_heavy_job') && plan.level !== 'lightweight' && (await heavyWork(ctx.env, scope)).ready) plan = { ...plan, tools: { ...plan.tools, sandbox: true } };
   if (!(await getSetting(db, 'model.auto', scope, true))) {
     const chosen = await db.prepare('SELECT tier FROM models WHERE id = ? AND enabled = 1').bind(await getSetting(db, 'model.default', scope, '')).first();
     if (chosen) plan = { ...plan, tier: chosen.tier };

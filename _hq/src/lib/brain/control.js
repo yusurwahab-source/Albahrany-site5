@@ -59,6 +59,7 @@ const DISCIPLINES = [
   { name: 'bms_engineer', re: /(?<!\p{L})(?:ال|لل|ب|و)*(?:bms|اداره (?:ال)?(?:مباني|بنايات)|building management)(?!\p{L})/u },
 ];
 function engineerFor(f) {
+  if (/(?<!\p{L})(?:ال)?بحث (?:ال)?(?:فني|تقني|هندسي)(?!\p{L})|technical research/u.test(f)) return 'technical_researcher';
   if (/(?<!\p{L})(?:ال)?(?:جدول|جداول|حساب) (?:ال)?كميات(?!\p{L})|(?<!\p{L})(?:boq|bill of quantities)(?!\p{L})/u.test(f)) return 'quantity_surveyor';
   if (/(?<!\p{L})(?:راجع|دقق|مراجعه|تدقيق)(?!\p{L}).*(?:فنيا|هندسيا|(?<!\p{L})(?:ال)?(?:فنيه|هندسيه)(?!\p{L}))/u.test(f)) return 'engineering_reviewer';
   if (!ENGINEERING.test(f)) return null;
@@ -72,7 +73,14 @@ const OFFICE = [
   { name: 'project_manager', asks: /(?<!\p{L})(?:حاله|وضع|موقف|تقدم) (?:ال)?(?:مشروع|مشاريع)|(?<!\p{L})(?:ال)?مشاريع (?:ال)?(?:متاخره|متوقفه|واقفه|مفتوحه|منتهيه)|project status/u },
   { name: 'executive_assistant', asks: /(?<!\p{L})(?:ذكرني|ذكريني|تذكير|رتب(?:لي)? (?:ال)?(?:مهام|مواعيد)|remind me)(?!\p{L})/u },
 ];
-export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || MAKERS.find((r) => r.asks.test(f))?.name || engineerFor(f) || SPECIALISTS.find((r) => r.asks.test(f))?.name || OFFICE.find((r) => r.asks.test(f))?.name || null; };
+/** Commercial work without a name of its own above, last: "remind me to follow up the supplier" is a reminder. */
+const COMMERCIAL = [
+  { name: 'accounting_assistant', asks: /(?<!\p{L})(?:ال)?(?:دفعات|فاتوره|فواتير|مستحقات)(?!\p{L})|(?<!\p{L})(?:كشف|كشوف|كشوفات) (?:ال)?حساب|invoices?|account statement/u },
+  { name: 'supplier_relations', asks: /(?<!\p{L})(?:تابع|تابعي|متابعه|منو|ياهو)(?!\p{L}).*(?<!\p{L})(?:ال|لل)?(?:مورد|موردين|مجهز|مجهزين)(?!\p{L})|follow up.*suppliers?/u },
+  { name: 'sales_agent', asks: /(?<!\p{L})(?:تابع|تابعي|متابعه)(?!\p{L}).*(?<!\p{L})(?:ال|لل)?(?:زبون|زباين|عميل|عملاء)(?!\p{L})|(?<!\p{L})فرص (?:ال)?بيع(?!\p{L})|follow up.*(?:clients?|customers?)/u },
+  { name: 'cost_estimator', asks: /(?<!\p{L})(?:قدر|قدري|قدرلي|تقدير|خمن|خمنلي|تخمين)(?!\p{L}).*(?<!\p{L})(?:ال)?(?:كلفه|تكلفه|كلف|تكاليف)(?!\p{L})|cost estimate|estimate the cost/u },
+];
+export const roleFor = (text) => { const f = fold(text); return ROLES.find((r) => r.asks.test(f))?.name || MAKERS.find((r) => r.asks.test(f))?.name || engineerFor(f) || SPECIALISTS.find((r) => r.asks.test(f))?.name || OFFICE.find((r) => r.asks.test(f))?.name || COMMERCIAL.find((r) => r.asks.test(f))?.name || null; };
 
 /** Why a request could not be thought through, in the words the person reads. */
 export const REASONS = {

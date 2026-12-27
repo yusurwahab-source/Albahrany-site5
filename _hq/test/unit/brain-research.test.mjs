@@ -67,3 +67,16 @@ test('switched off between the question and the yes: the refusal is in Arabic an
   const no = await yes(r, { ...jobs, startJob });
   assert.match(no.reply, /البحث المعمق متوقف.*شغل البحث المعمق/); assert.doesNotMatch(no.reply, /switched off/);
 });
+
+test('company files and an open internet are never in one job: said in Arabic before a yes is asked for', async () => {
+  const { db, u, env, jobs, started, yes } = await setup();
+  await setSetting(db, u.owner, 'feature.deep_research', true);
+  const documents = { searchDocuments: async () => [{ versionId: 'ver_1', fileName: 'boq.xlsx', title: 'boq', text: 'chiller', visibility: 'shared' }] };
+  const run = (args, after) => handleMessage(env, u.owner, { text: study }, { jobs, documents, ...scripted({ tool: 'search_documents', args: { query: 'chiller' } }, { tool: 'start_heavy_job', args: { goal: 'دراسة', files: ['ver_1'], ...args } }, after) });
+  for (const args of [{ network: 'open' }, { skills: ['research'] }]) {
+    const r = await run(args, (q) => { assert.match(lastContent(q), /ERROR .*ملفات الشركة ما تنفتح بمهمة عدها إنترنت مفتوح/); return { reply: 'ما بديت.', basis: 'chat' }; });
+    assert.equal(r.pending.length, 0);
+  }
+  const r = await run({}, { reply: 'أحتاج موافقتك.', basis: 'chat' });
+  assert.equal(r.pending.length, 1); await yes(r); assert.equal(started[0].network, 'none');
+});

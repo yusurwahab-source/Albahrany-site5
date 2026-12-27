@@ -11,6 +11,7 @@ const HEAVY = 'start_heavy_job', WEB = ['research', 'study'];
 /** What a tool lets a role do, as a person would say it. Tools with the same words are one ability. */
 export const ABILITIES = {
   search_documents: 'يبحث في ملفات الشركة وذاكرتها ويذكر المصدر', read_document: 'يبحث في ملفات الشركة وذاكرتها ويذكر المصدر', search_memory: 'يبحث في ملفات الشركة وذاكرتها ويذكر المصدر',
+  website_requests: 'يعرض الطلبات الواردة من الموقع',
   list_tasks: 'يعرض المهام المفتوحة', create_task: 'يسجل المهام ويحدّثها', update_task: 'يسجل المهام ويحدّثها', create_reminder: 'يضع التذكيرات',
   check_coordination: 'يكشف المهام المتشابهة أو بلا مسؤول والمعلومات المتعارضة', link_items: 'يربط الأعمال التي يعتمد بعضها على بعض', show_links: 'يربط الأعمال التي يعتمد بعضها على بعض',
   save_memory: 'يحفظ معلومات الشركة ويصححها', correct_memory: 'يحفظ معلومات الشركة ويصححها', record_gap: 'يسجل المعلومات الناقصة',

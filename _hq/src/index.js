@@ -17,6 +17,7 @@ import { getFile } from './lib/documents/index.js';
 import { routes as chatRoutes } from './api/chat.js';
 import { handleMessage } from './lib/brain/index.js';
 import { runCoordination } from './lib/brain/coordination.js';
+import { runBackup } from './lib/brain/backup.js';
 import { checkResearch } from './lib/research/index.js';
 import { routes as workspaceRoutes } from './api/workspace-ui.js';
 // Website requests come in through a service binding to this entrypoint, never through the public address (T-034).
@@ -77,6 +78,7 @@ export default {
     await part('jobs', () => advanceJobs(env));
     await part('research', () => checkResearch(env));
     await part('coordination', () => runCoordination(env));
+    await part('backup', () => runBackup(env));                // before the channels, whose replies can take minutes
     await part('channels', () => runChannels(env, channels));
   },
 };

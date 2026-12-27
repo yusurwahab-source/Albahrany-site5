@@ -236,6 +236,9 @@ What remains:
 
 Checked in local workerd with two Workers: the binding answers 201, 200 and 400, the public address 404. Not deployed.
 
+## Backups (T-035)
+The daily copy of the database, its state on the system page and the way back: [backup.md](backup.md).
+
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.
 - A review task lists the items; they are closed together, not one by one.

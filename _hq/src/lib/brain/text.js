@@ -39,10 +39,13 @@ export function numbers(s) {
 
 const MONEY = /^\s*(?:%|٪|\$|€|دولار|دينار|يورو|مليون|مليار|الف|usd|iqd|eur|percent|بالميه)/;
 export const isMoney = (n) => MONEY.test(n.text.slice(n.end)) || /(?:[$€]|(?:usd|iqd|eur))\s*$/.test(n.text.slice(0, n.start));
+/** The figures of a date or a time. They may name the day or the hour, but they support no amount and no quantity. */
+export const nowFigures = (now) => new Set(numbers(String(now || '').replace('T', ' ')).map((n) => n.value));
 /** Figures in a reply that appear in none of the supporting texts. List markers and small counts are not figures. */
-export function unsupportedNumbers(reply, supported, { moneyOnly = false } = {}) {
+export function unsupportedNumbers(reply, supported, { moneyOnly = false, now = '' } = {}) {
+  const clock = nowFigures(now);
   return numbers(reply).filter((n) => {
-    if (supported.has(n.value)) return false;
+    if (supported.has(n.value) || (clock.has(n.value) && !isMoney(n))) return false;
     if (moneyOnly) return isMoney(n);
     if (/(?:^|\n)\s*$/.test(n.text.slice(0, n.start)) && /^\s*[.)-]/.test(n.text.slice(n.end))) return false;
     return !(Number(n.value) < 10 && Number.isInteger(Number(n.value)) && !isMoney(n));

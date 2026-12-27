@@ -13,7 +13,7 @@ import { scopeFor } from '../permissions.js';
 import { saveMemory, searchMemory, correctMemory, getMemory } from '../memory.js';
 import { createTask, listTasks, addTaskUpdate, createReminder } from '../tasks.js';
 import { getSetting, setSetting } from '../settings.js';
-import { calculate, norm, numbers, contentWords } from './text.js';
+import { calculate, norm, numbers, contentWords, isMoney, nowFigures } from './text.js';
 import { refuseSum, versionStates } from './offers.js';
 import { recordGap, contradiction } from './gaps.js';
 import { registerProject, setProjectState, focusProject, listProjects } from './store.js';
@@ -74,7 +74,7 @@ function linkable(ctx, id) {
 }
 /** Memory may hold only figures the person gave or a source shows, never one the model made up. */
 function onlyKnownFigures(ctx, text) {
-  const made = numbers(text).filter((n) => !ctx.figures().has(n.value));
+  const made = numbers(text).filter((n) => !ctx.figures().has(n.value) && (isMoney(n) || !nowFigures(ctx.now.slice(0, 10)).has(n.value)));
   if (made.length) throw bad('these figures were given by nobody: ' + made.map((n) => n.value).join(', '));
 }
 async function requestApproval(ctx, rec) {
@@ -303,7 +303,7 @@ export const TOOLS = {
   calculate: {
     description: 'Exact arithmetic. Every figure in a calculation must come from the user or from a result. Never add up alternatives, or an annex and its original.', args: '{"expression": string}',
     async run(ctx, a) {
-      const unknown = numbers(a.expression).filter((n) => !ctx.figures().has(n.value) && n.value !== '100' && !(Number.isInteger(Number(n.value)) && Number(n.value) < 10));
+      const unknown = numbers(a.expression).filter((n) => !ctx.figures().has(n.value) && !nowFigures(ctx.now.slice(0, 10)).has(n.value) && n.value !== '100' && !(Number.isInteger(Number(n.value)) && Number(n.value) < 10));
       if (unknown.length) throw bad('these figures have no source: ' + unknown.map((n) => n.value).join(', '));
       const no = refuseSum(ctx, a.expression);
       if (no) throw bad(no);

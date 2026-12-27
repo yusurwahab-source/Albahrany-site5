@@ -146,6 +146,7 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `start_heavy_job` with the `research` skill always asks for the open network. Before the person is asked, the brain refuses when internet use or deep research is off (naming the words that switch it on), when the request said "our files only", or when private content was used in the conversation.
 - The confirmation shows what earlier jobs with the same skills cost (`estimateJob`), or that there is no measurement yet, beside the cost limit.
 - A switch turned off between the question and the yes is explained in Arabic (`REFUSED` in `index.js`).
+- Company files together with an open network are refused while the job is prepared, before the person is asked; the reason is given in Arabic and offers two separate jobs.
 
 ## Research, creative and governance roles (T-033)
 - `roleFor` order: named specialists, makers (final check, presentation, design, content), engineers, then research, development, risk and security, then office work. A design or a post about a discipline is not engineering.
@@ -163,6 +164,13 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `study` follows the internet rules of `research`.
 - When a study has finished, `offerReviews` (in the coordination pass) sends its owner one notice, kind `review_offer`. "راجع الدراسة" prepares the review with its cost limit; only a yes starts it (`review_heavy_job`, also for other finished jobs through the model).
 - The review counts on the same task as the work, so the limit shown is what `budget.task_usd` has left for that task.
+
+## What each employee says about itself (`profiles.js`, for T-037)
+- `roleProfiles(env, user)`: per role `can`, `cannot`, `waiting: [{ code, text }]`, `ask`, `without_ai`. Stream E spreads it into `team()`; history and "working" stay with that page.
+- `can` comes from the tools the role has now. Files and studies are named only when heavy work is on, a runtime is enabled with its secret, and the skill may be used in this environment. A new tool needs words in `ABILITIES`; a new role needs a `PROFILES` entry (tested).
+- `test/unit/brain-role-sheet.test.mjs` is the evidence sheet: one sample request (`ask`) for each of the 35 roles, checked by the event of the role that handled it. It proves routing with a scripted model, not the quality of real answers.
+- Routing added: technical researcher, accounting, supplier follow-up, client follow-up, cost estimate. The commercial roles still have no guide of their own (T-028).
+- A role whose tools include `start_heavy_job` is now offered it for its own request, not only for requests worded as a full study, and only when a runtime can run it. It always waits for a yes to the cost limit.
 
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.

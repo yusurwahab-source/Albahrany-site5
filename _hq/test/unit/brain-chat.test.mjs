@@ -267,19 +267,21 @@ test('T-018: a gap is asked once, at a calm moment, and the choice is saved', as
   const { db, u, env } = await setup();
   const at = '2020-01-01T00:00:00Z';
   await db.prepare("INSERT INTO knowledge_gaps (id, question, options, created_at) VALUES ('gap_1', 'شنو العملة الافتراضية للعروض؟', '[\"دولار\",\"دينار\"]', ?)").bind(at).run();
-  const r = await handleMessage(env, u.owner, { text: 'شكد صرفنا هذا الشهر؟' });
-  assert.match(r.reply, /العملة الافتراضية/); assert.equal(r.pending[0].options[0], 'دولار');
+  assert.deepEqual((await handleMessage(env, u.owner, { text: 'شكد صرفنا هذا الشهر؟' })).pending, []);   // not about it
+  const r = await handleMessage(env, u.owner, { text: 'سجل ملاحظة: العملة الافتراضية تتغير حسب العميل' });
+  assert.match(r.reply, /شنو العملة الافتراضية/); assert.equal(r.pending[0].options[0], 'دولار');
   await handleMessage(env, u.owner, { conversationId: r.conversationId, text: '١' });
-  const m = await db.prepare('SELECT * FROM memory_records').first();
+  const m = await db.prepare("SELECT * FROM memory_records WHERE type = 'fact'").first();
   assert.match(m.body, /دولار/); assert.equal(m.confidence, 'owner_stated');
   assert.equal((await db.prepare("SELECT status FROM knowledge_gaps").first()).status, 'answered');
-  assert.deepEqual((await handleMessage(env, u.owner, { text: 'شكد صرفنا هذا الشهر؟' })).pending, []);
+  assert.deepEqual((await handleMessage(env, u.owner, { text: 'سجل ملاحظة: العملة الافتراضية مهمة' })).pending, []);
 });
 
 test('an ignored gap question does not block the conversation and is not repeated', async () => {
   const { db, u, env } = await setup();
   await db.prepare("INSERT INTO knowledge_gaps (id, question, options, created_at) VALUES ('gap_1', 'سؤال؟', '[\"أ\",\"ب\"]', '2020-01-01')").run();
-  const a = await handleMessage(env, u.owner, { text: 'شكد صرفنا؟' });
+  const a = await handleMessage(env, u.owner, { text: 'شنو الأسئلة المفتوحة؟' });
+  assert.equal(a.pending.length, 1);
   const b = await handleMessage(env, u.owner, { conversationId: a.conversationId, text: 'وقف الإشعارات' });
   assert.equal(await getSetting(db, 'feature.notifications'), false); assert.deepEqual(b.pending, []);
 });

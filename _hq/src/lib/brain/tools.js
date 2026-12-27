@@ -168,6 +168,7 @@ export const TOOLS = {
     description: `The registered projects, last active first, with the number of files by kind, open tasks and last activity. "without" keeps only projects that have no file of that kind: ${KINDS.filter((k) => !['other', 'unknown'].includes(k)).join('|')}. Files of kind "unknown" may be of any kind, so mention them when it matters. A count that is missing is one the user may not see. Whether a project is open, late or finished is known only if status says so. Cite the project ids.`, args: '{"project"?: string, "without"?: string}',
     async run(ctx, a) {
       if (a.without && !KINDS.includes(a.without)) throw bad('unknown document kind');
+      ctx.countedProjects = true;
       const r = await projectList(ctx.db, ctx.user, { projectId: a.project ? await projectNamed(ctx, a.project) : null, sharedOnly: ctx.group });
       if (a.without && r.projects.some((p) => !p.files)) throw bad('the user may not see documents');
       if (r.hidden) ctx.visibility = 'restricted';

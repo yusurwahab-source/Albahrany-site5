@@ -1,6 +1,7 @@
 // What the company does not know yet, and what contradicts itself (T-018, D-018).
 import { newId, nowIso } from '../util.js';
 import { logEvent, userActor } from '../events.js';
+import { findRevision } from '../documents/text.js';
 import { norm, numbers, contentWords } from './text.js';
 
 /** Records a gap once. A question already known in any state is not opened again. */
@@ -17,12 +18,24 @@ export async function recordGap(db, user, { question, options = [], why = null, 
   return { id, existed: false };
 }
 
-/** The most valuable multiple-choice question for this person, at most one a day. Gaps with no named person go to the owner. */
-export async function nextGap(db, user, { before, nowMs = Date.now() }) {
+const stem = (w) => w.replace(/^(?:وال|بال|لل|ال)(?=.{3})/, '');
+/** Whether a text is about what a question asks: two of its words, or its only one. */
+export function related(text, question) {
+  const said = new Set(contentWords(text).map(stem)), asked = new Set(contentWords(question).map(stem));
+  const common = [...asked].filter((w) => said.has(w)).length;
+  return common >= Math.min(2, Math.max(1, asked.size));
+}
+/** The questions waiting for this person, most valuable first: also those asked once and left unanswered. */
+export async function openGaps(db, user) {
+  const mine = user.role === 'owner' ? '(ask_user_id = ? OR ask_user_id IS NULL)' : 'ask_user_id = ?';
+  return ((await db.prepare(`SELECT * FROM knowledge_gaps WHERE status IN ('open','asked') AND ${mine} ORDER BY priority, created_at LIMIT 100`).bind(user.id).all()).results || []).map((g) => ({ ...g, options: JSON.parse(g.options) }));
+}
+/** The most valuable multiple-choice question about what this person is talking about, at most one a day. Gaps with no named person go to the owner. */
+export async function nextGap(db, user, { before, about, nowMs = Date.now() }) {
   const mine = user.role === 'owner' ? '(ask_user_id = ? OR ask_user_id IS NULL)' : 'ask_user_id = ?';
   const last = await db.prepare(`SELECT MAX(asked_at) AS at FROM knowledge_gaps WHERE ${mine}`).bind(user.id).first();
   if (last.at && nowMs - Date.parse(last.at) < 20 * 3600e3) return null;
-  const g = await db.prepare(`SELECT * FROM knowledge_gaps WHERE status = 'open' AND ${mine} AND created_at < ? AND json_array_length(options) >= 2 ORDER BY priority, created_at LIMIT 1`).bind(user.id, before).first();
+  const g = ((await db.prepare(`SELECT * FROM knowledge_gaps WHERE status = 'open' AND ${mine} AND created_at < ? AND json_array_length(options) >= 2 ORDER BY priority, created_at LIMIT 200`).bind(user.id, before).all()).results || []).find((x) => related(about, x.question));
   return g ? { ...g, options: JSON.parse(g.options) } : null;
 }
 export async function markAsked(db, user, id) {
@@ -57,12 +70,16 @@ export function contradiction(a, b) {
   }
   return null;
 }
+const REVISED = /(?<![a-z])(?:revised|updated|amended|corrected|superseded|old)(?![a-z])|(?<!\p{L})(?:ال)?(?:معدل|معدله|محدث|محدثه|منقح|منقحه|مصحح|مصححه|قديم|قديمه)(?!\p{L})/u;
+const marked = (i) => [i.fileName, i.title, i.versionLabel].some((s) => s && (REVISED.test(norm(s).replace(/_/g, ' ')) || findRevision(s)));
+/** Two files of one kind, one of them marked as revising: the company keeps both, so they may differ. */
+const revises = (a, b) => a.kind === 'document' && b.kind === 'document' && (!a.projectName || !b.projectName || a.projectName === b.projectName) && (marked(a) || marked(b));
 /** The first contradiction between things read in one turn. Versions of one document, or documents of different kinds (an offer and our quotation), may differ. */
-export function conflictIn(items) {
+export function conflictIn(items, matters = () => true) {
   const list = items.filter((i) => i.text && i.status !== 'superseded');
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
-    if (a.id === b.id || (a.documentId && a.documentId === b.documentId) || (a.docKind && b.docKind && a.docKind !== b.docKind)) continue;
+    if (a.id === b.id || (a.documentId && a.documentId === b.documentId) || (a.docKind && b.docKind && a.docKind !== b.docKind) || revises(a, b) || !matters(a, b)) continue;
     const c = contradiction(a.text, b.text);
     if (c) return { ...c, itemA: a, itemB: b };
   }

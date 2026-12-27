@@ -22,7 +22,7 @@ async function setup() {
 test('questions about what is stored are recognised, and nothing more specific is', () => {
   const projects = PROJECTS.map((name, i) => ({ id: 'p' + i, name }));
   const parse = (t) => { const r = parseHoldings(t, projects, null); return r && [r.what, r.project?.id || null]; };
-  for (const t of ['كم مشروع عدنا؟', 'شكد عدد المشاريع حاليا', 'شنو المشاريع المسجلة', 'المشاريع', 'اسماء المشاريع رجاء', 'كم مش حاليا موجود', 'كم مشروغ موجود', 'how many projects do we have?', 'list the projects']) assert.deepEqual(parse(t), ['projects', null], t);
+  for (const t of ['كم مشروع عدنا؟', 'شكد عدد المشاريع حاليا', 'شنو المشاريع المسجلة', 'المشاريع', 'اسماء المشاريع رجاء', 'كم مش حاليا موجود', 'كم مشروغ موجود', 'how many projects do we have?', 'كم مشروع بالشركة', 'كم مشروع في الشركة', 'كم مشروع عندنا بالشركة؟', 'شكد عدد المشاريع المسجلة عدنا', 'شنو مشاريع الشركة', 'list the projects']) assert.deepEqual(parse(t), ['projects', null], t);
   for (const t of ['كم ملف عندك', 'شكد عدد الملفات المحفوظة', 'how many files are there']) assert.deepEqual(parse(t), ['files', null], t);
   for (const t of ['شنو ملفات مشروع مجمع النخيل', 'كم ملف بمجمع النخيل', 'ملفات مجمع النخيل']) assert.deepEqual(parse(t), ['files', 'p0'], t);
   for (const t of ['شنو بالملف؟', 'كم مشروع خسرنا السنة الماضية', 'شنو المشاريع المتأخرة', 'شنو سعر مشروع مجمع النخيل', 'كم', 'مشروع', 'ملف', 'لخص ملفات مجمع النخيل', 'شنو الملفات اللي دزيتها البارحة', 'مشروع مجمع النخيل']) assert.equal(parse(t), null, t);

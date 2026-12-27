@@ -356,6 +356,18 @@ test('research: from the list to the statements, their marks and their sources',
   assert.deepEqual(page.errors, []);
 });
 
+test('a website request among the sources is marked as a visitor\'s words', async () => {
+  const page = await open(PHONE);
+  await page.route('**/api/workspace/hq/chat', async (route) => { const r = await route.fetch(), d = await r.json(); d.sources = [{ kind: 'opportunity', id: 'AB-2026-0001', title: 'طلب من الموقع AB-2026-0001' }, { kind: 'document', id: 'doc_1', title: 'ملف' }]; await route.fulfill({ response: r, json: d }); });
+  await go(page, '/brain');
+  await page.getByRole('button', { name: 'محادثة جديدة' }).click();
+  await say(page, 'شنو طلبات الموقع');
+  await page.getByText('المصادر (').click();
+  await page.locator('.hq-sources li', { hasText: 'AB-2026-0001' }).getByText('كلام زائر، غير مؤكد').waitFor();
+  assert.equal(await page.locator('.hq-sources .tag').count(), 1);
+  assert.deepEqual(page.errors, []);
+});
+
 test('work: approve, stop a long task, finish a task', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');

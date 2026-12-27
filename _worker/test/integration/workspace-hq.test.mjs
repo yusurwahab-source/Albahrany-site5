@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { startWorker, token, WS_AUD, STAFF, ADMIN } from '../helpers.mjs';
+import { startWorker, token, requestForm, PDF, WS_AUD, STAFF, ADMIN } from '../helpers.mjs';
 import { startHq } from '../hq-stand-in.mjs';
 
 const VOICE = readFileSync(new URL('../fixtures/voice-2s.webm', import.meta.url));
@@ -191,6 +191,29 @@ test('a downloaded file cannot hide its real ending behind direction marks', asy
   await hq.state.db.prepare("INSERT INTO exec_artifacts (id, job_id, remote_id, name, r2_key, bytes, sha256, created_at) VALUES ('art_bidi', 'job_1', 'r9', ?, 'docs/2', 9, 'y', '2026-01-01T00:00:00Z')").bind('عرض\u202Efdp.exe').run();
   const cd = (await call('files/job/art_bidi')).headers.get('Content-Disposition');
   assert.equal(decodeURIComponent(cd.split("''")[1]), 'عرض_fdp.exe');
+});
+
+test('a website request reaches the brain after it is saved, without its file; a brain that fails changes nothing for the visitor', async () => {
+  const post = (fd, n) => fetch(w.base + '/api/requests', { method: 'POST', body: fd, headers: { 'CF-Connecting-IP': '198.51.100.' + n } });
+  const until = async (n) => { for (let i = 0; i < 50 && hq.state.intake.length < n; i++) await new Promise((r) => setTimeout(r, 100)); };
+  const good = await post(requestForm({ idem: 'intake-0001' }, [{ name: 'secret-plan.pdf', bytes: PDF, type: 'application/pdf' }]), 1);
+  const { ref } = await good.json();
+  await until(1);
+  const sent = hq.state.intake[0];
+  assert.deepEqual(Object.keys(sent).sort(), ['contact', 'id', 'name', 'services', 'text']);
+  assert.equal(sent.id, ref);
+  assert.ok(!JSON.stringify(sent).includes('secret-plan'), 'no attachment, not even its name');
+  assert.ok(await hq.state.db.prepare('SELECT id FROM opportunities WHERE source_ref = ?').bind(ref).first());
+  // the same send again: the same answer, and nothing new for the brain
+  assert.equal((await (await post(requestForm({ idem: 'intake-0001' }), 1)).json()).ref, ref);
+  // refused by the form: the brain never hears of it
+  assert.equal((await post(requestForm({ details: 'short' }), 2)).status, 422);
+  hq.state.intakeDown = true;
+  const bad = await post(requestForm(), 3), answer = await bad.json();
+  assert.deepEqual([bad.status, Object.keys(answer), answer.ok], [201, ['ok', 'ref'], true]);
+  await until(3);
+  hq.state.intakeDown = false;
+  assert.deepEqual(hq.state.intake.slice(1).map((r) => r.id), [answer.ref, answer.ref], 'tried twice, nothing else was sent');
 });
 
 test('when the brain is down only its own pages say so', async () => {

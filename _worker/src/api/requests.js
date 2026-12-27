@@ -5,6 +5,7 @@
 import { json, nowIso, baghdadYear, cleanLine, cleanText, clientIp } from '../lib/util.js';
 import { LIMITS, checkFile, safeName } from '../lib/files.js';
 import { hit } from '../lib/ratelimit.js';
+import { sendToHq } from '../lib/hq-intake.js';
 import { SERVICES, REQUEST_TYPES, LANGS } from '../generated/site.js';
 
 const SERVICE_KEYS = SERVICES.map((s) => s.key);
@@ -39,7 +40,7 @@ function sameOrigin(request) {
   try { return new URL(origin).host === new URL(request.url).host; } catch (e) { return false; }
 }
 
-export async function createRequest(request, env) {
+export async function createRequest(request, env, ctx) {
   if (!sameOrigin(request)) return json({ ok: false, error: 'origin' }, 403);
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > LIMITS.maxTotalBytes + 1024 * 1024) return json({ ok: false, error: 'too_large' }, 413);
@@ -137,5 +138,7 @@ export async function createRequest(request, env) {
     console.error('request not saved', ref, e && e.message);
     return json({ ok: false, error: 'storage' }, 500);
   }
+  // after the answer, and without a part in it
+  ctx.waitUntil(sendToHq(env, { ref, type, services, name, phone, email, location, title, details }).catch((e) => console.error('hq intake', ref, e && e.name)));
   return json({ ok: true, ref }, 201);
 }

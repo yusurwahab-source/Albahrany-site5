@@ -214,7 +214,7 @@ window.ABHQ = function (kit) {
     if (mine) { if (m.text) parts.push(h('p', { class: 'text', dir: 'auto' }, m.text)); } else parts.push(kit.aiText(m.text));
     if (m.attachments && m.attachments.length) parts.push(h('ul', { class: 'hq-files' }, m.attachments.map(function (f) { return h('li', null, icon(kit.fileIcon(f.name)), h('bdi', null, plain(f.name))); })));
     if (m.files && m.files.length) parts.push(h('ul', { class: 'hq-files' }, m.files.map(function (f) { return h('li', null, fileLink(f)); })));
-    if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title)); }))));
+    if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title), s.kind === 'opportunity' ? h('span', { class: 'tag warn' }, 'كلام زائر، غير مؤكد') : null); }))));
     // only the newest question can still be answered; the answer is an ordinary message
     if (last && !conv.waiting) (m.pending || []).forEach(function (p) {
       parts.push(h('div', { class: 'hq-ask', role: 'group', 'aria-label': p.title }, (m.text || '').indexOf(p.title) < 0 ? h('p', null, p.title) : null, // the reply often says it already

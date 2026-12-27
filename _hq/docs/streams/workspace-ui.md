@@ -104,5 +104,12 @@ Measured 2026-12-27 with `node _worker/test/measure/office-speed.mjs` (Chromium 
 - Fallback: when more than half of the last 10 turns take over 120 ms to show, the page says so and returns to the ordinary view. It says it once per visit: a person who opens the office again keeps it. The same return happens without WebGL or when the browser takes it away.
 - Not measured: a real phone, its graphics memory and its battery. Slowing the processor does not slow the graphics, so the owner's try on a phone still decides T-037.
 
+## Website requests to the brain (T-034, website side; staging only)
+- `_worker/src/lib/hq-intake.js` sends each saved request through the binding `HQ_INTAKE` (contract: `brain.md`, "Website requests"), in `ctx.waitUntil` after the answer. It sends the reference, services, name, contact and text (type, title, location, details). Attachments are never sent or named.
+- Two tries of 10 seconds at most; a `4xx` is not repeated. A failure is logged with the reference only, and the visitor's answer stays as it was. Without the binding nothing runs. The production config has none (a unit test holds this).
+- A request missed by both tries stays in the dashboard and does not reach the brain later by itself.
+- A source of kind `opportunity` in the chat carries the mark «كلام زائر، غير مؤكد».
+- Release order: HQ staging with the entrypoint first, then the website's staging Worker.
+
 ## Resume point
 Try the office on a mid-range phone, then close T-037.

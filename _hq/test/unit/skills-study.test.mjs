@@ -44,6 +44,7 @@ test('the workbook gives the results worked out by hand', opts, () => {
   near(irr[1], 0.2865, 0.0001);
   near(payback[1], 2.5);
   near(even[1], 2);
+  assert.match(s.python('import openpyxl; print(openpyxl.load_workbook("out/model.xlsx").worksheets[0]["A7"].value)'), /المبرد/);   // what the workbook is about, on its first sheet
   near(npv[0], 316.31); near(payback[0], 3);
 });
 

@@ -35,6 +35,26 @@ Maturity: **Tested** with the mock runtime only. Migration 0404; code in `src/li
 
 Needed from others: stream B passes `role: <the working role>` in `start_heavy_job`; stream E shows `lastProgress` in the list of long tasks.
 
+## Security review (T-036, this stream's part)
+Reviewed 2026-12-27 by reading the code of the heavy lane, skills and research, and by the tests in `exec-security`, `exec-resume` and `research`. Everything ran offline with the mock runtime or a fake client. **Not covered:** a real sandbox, the brain, the channels and the workspace.
+
+| Found | Weight | Now |
+|---|---|---|
+| A job could hold company files and an open internet, because "shared" files (all three partners) counted as harmless. A text on a web page could then have made the agent send a file out. | High | Refused with `network_refused`. Such a job names its hosts, or leaves the files out |
+| Notes of a failed attempt were copied into the task of the next one. An agent writes them after reading outside material, so a web page could have placed words in the task itself. | Medium | They travel as the file `earlier-notes.txt`; the names of earlier files are not in the task either |
+| A web page built for it could keep the quotation check busy for minutes and hold up the scheduler, Telegram included. A test page ran for over 100 seconds. | Medium | One pass over the page; the same test is done within 3 seconds. At most 15 quotations for a fact |
+| File names reached the agent as plain text | Low | Quoted and named as material |
+| A name could hide its real extension with a mark that turns the reading direction | Low | Removed |
+
+Looked at and found in order: secrets (a runtime gets only those it declares; no key in the files of `_hq` or in their history on this branch, by pattern search), private jobs hidden from the other users in every route tested, downloads never shown on our origin, files checked again before each new attempt, quotation check limited to public addresses at every redirect.
+
+Official documentation (read 2026-12-27) says that the host list of a limited environment also applies to the web search and fetch tools. Whether it really blocks a request has to be seen in the first real run.
+
+What remains:
+- **Research with an open network can carry the text of its own task out.** The task is what the person confirms, so it should hold no confidential detail. The skill says not to put names, prices or documents into searches, but that is an instruction, not a barrier.
+- Whether an agent resists an instruction hidden in a page or document can only be tested with real runs (Test 9).
+- What a job hands in is outside material for whoever reads it next, the brain included.
+
 ## Accuracy of the limits
 Limits are checked at each pass (every minute with the scheduler), so a job can run up to about a minute past its time, and spend a little past its budget. Managed Agents also gets the budget as its own hard cap (checked before each model request, so at most one request over).
 

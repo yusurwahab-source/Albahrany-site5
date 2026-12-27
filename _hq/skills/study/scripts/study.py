@@ -246,6 +246,9 @@ def model(r, path):
                 "break_even": f"=IF({price}>{cost},{fixed}/({price}-{cost}),\"{w['none']}\")",
             }[k]
             put(summary, f"{column}{row}", formula, {"npv": money, "irr": share, "payback": "0.0", "break_even": "#,##0"}[k], color="008000")
+    put(summary, "A7", r["question"], bold=True)
+    summary.merge_cells("A7:E7")
+    summary.row_dimensions[7].height = 30
     put(summary, "A8", w["note"])
     summary.merge_cells("A8:E10")
     summary.column_dimensions["A"].width = 34

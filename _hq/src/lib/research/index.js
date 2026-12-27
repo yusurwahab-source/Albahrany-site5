@@ -5,7 +5,7 @@ import { HttpError, nowIso } from '../util.js';
 import { logEvent } from '../events.js';
 import { getSetting } from '../settings.js';
 import { requirePermission, visibilityWhere } from '../permissions.js';
-import { problems, contains, pageText, webAddress } from './record.js';
+import { problems, finder, pageText, webAddress } from './record.js';
 
 const RECORD_FILE = 'research.json';
 const MAX_RECORD_BYTES = 500 * 1024;
@@ -65,9 +65,10 @@ async function checkOne(db, row, fetcher) {
   if (batch.length) await save('checking');         // counted before the work, so a page that kills the Worker is not opened for ever
   await Promise.all(batch.map(async (s) => {
     const page = await open(s.url, network, fetcher);
+    const says = page.check === 'opened' && finder(page.text);
     for (const e of record.statements.flatMap((x) => (x.kind === 'fact' ? x.evidence : []))) {
-      if (e.source !== s.id || page.check !== 'opened') continue;
-      if (contains(page.text, e.quote)) e.check = 'found';
+      if (e.source !== s.id || !says) continue;
+      if (says(e.quote)) e.check = 'found';
       else if (!page.cut) e.check = 'missing';
     }
     s.check = page.check;

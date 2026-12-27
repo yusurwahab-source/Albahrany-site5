@@ -71,6 +71,8 @@ export async function startJob(env, user, input, { registry = builtIn, now = Dat
     // off until someone who may change settings switches it on, for everything or for this project or task
     if (!(await getSetting(db, 'feature.deep_research', scope, false))) throw new HttpError(409, 'research_off', 'research is switched off');
   }
+  // "shared" means the three partners, not the public: a text on a web page could make the agent send the file out
+  if (network.mode === 'open' && files.some((f) => f.versionId)) throw new HttpError(409, 'network_refused', 'an open network is not allowed together with company files; name the hosts, or leave the files out');
   if (network.mode === 'open' && visibility !== 'shared') throw new HttpError(409, 'network_refused', 'an open network is not allowed for a job with confidential content; name the hosts');
 
   const { row, runtime } = await pickRuntime(env, registry);
@@ -228,11 +230,12 @@ export async function listJobs(env, user, { activeOnly = false } = {}) {
   return (res.results || []).map((j) => ({ ...summaryView(j), lastProgress: j.last_progress }));
 }
 
-/** What finished jobs with exactly these skills have cost, to show before a costly one is confirmed. No runs, no figure. */
-export async function estimateJob(env, user, { skills = [] } = {}) {
+/** What finished jobs with exactly these skills have cost, to show before a costly one is confirmed. No runs, no figure.
+ *  Reviews count apart: ask for them with review: true. */
+export async function estimateJob(env, user, { skills = [], review = false } = {}) {
   await requirePermission(env.HQ_DB, user, 'job.read');
   const key = (names) => [...new Set(names)].sort().join();
-  const res = await env.HQ_DB.prepare("SELECT skills, usd FROM exec_jobs WHERE status = 'done' AND cost_known = 1 ORDER BY finished_at DESC LIMIT 200").all();
+  const res = await env.HQ_DB.prepare(`SELECT skills, usd FROM exec_jobs WHERE status = 'done' AND cost_known = 1 AND review_of IS ${review ? 'NOT ' : ''}NULL ORDER BY finished_at DESC LIMIT 200`).all();
   const usd = (res.results || []).filter((j) => key(JSON.parse(j.skills).map((s) => s.name)) === key(skills)).slice(0, 20).map((j) => j.usd);
   return { runs: usd.length, lowUsd: usd.length ? Math.min(...usd) : null, highUsd: usd.length ? Math.max(...usd) : null };
 }

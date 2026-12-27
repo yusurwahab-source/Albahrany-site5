@@ -3,6 +3,7 @@
 import { json, HttpError } from '../lib/util.js';
 import { startJob, jobStatus, listJobs, cancelJob, getArtifact, estimateJob, reviewJob } from '../lib/exec/index.js';
 import { listResearch, getResearch } from '../lib/research/index.js';
+import { skillsLibrary } from '../lib/skills/about.js';
 import { saveIdentity, approveIdentity, listIdentities } from '../lib/skills/identities.js';
 
 function fromBase64(text) {
@@ -36,14 +37,16 @@ export const routes = (registry) => {
       const { budgetUsd, maxMinutes } = await request.json().catch(() => null) || {};
       return json(await reviewJob(env, user, m[1], { budgetUsd, maxMinutes }, opts), 201);
     } },
-    // ?skills=research,docx -> { runs, lowUsd, highUsd }
+    // ?skills=research,docx[&review=1] -> { runs, lowUsd, highUsd }
     { method: 'GET', pattern: /^\/api\/jobs\/estimate$/, async handler(request, env, user) {
-      return json(await estimateJob(env, user, { skills: (new URL(request.url).searchParams.get('skills') || '').split(',').filter(Boolean) }));
+      const q = new URL(request.url).searchParams;
+      return json(await estimateJob(env, user, { skills: (q.get('skills') || '').split(',').filter(Boolean), review: q.get('review') === '1' }));
     } },
     { method: 'GET', pattern: /^\/api\/jobs\/(\w+)$/, handler: async (request, env, user, m) => json(await jobStatus(env, user, m[1], opts)) },
     { method: 'POST', pattern: /^\/api\/jobs\/(\w+)\/cancel$/, handler: async (request, env, user, m) => json(await cancelJob(env, user, m[1], opts)) },
     { method: 'GET', pattern: /^\/api\/research$/, handler: async (request, env, user) => json({ results: await listResearch(env, user) }) },
     { method: 'GET', pattern: /^\/api\/research\/(\w+)$/, handler: async (request, env, user, m) => json(await getResearch(env, user, m[1])) },
+    { method: 'GET', pattern: /^\/api\/skills$/, handler: async (request, env, user) => json({ results: await skillsLibrary(env, user) }) },
     // the company's letterheads: { identity: {...}, pictures: [{ name, base64 }] }
     { method: 'GET', pattern: /^\/api\/identities$/, handler: async (request, env, user) => json({ results: await listIdentities(env, user) }) },
     { method: 'POST', pattern: /^\/api\/identities$/, async handler(request, env, user) {

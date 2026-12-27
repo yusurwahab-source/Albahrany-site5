@@ -9,6 +9,11 @@ Maturity: **Implemented**. Each script was run on synthetic files on a developme
 - Refused: unknown or retired skills, a skill switched off with `feature.skill_<name>` = false (whole system, project or task), and in production every skill whose status is not `approved`.
 - To change a skill: edit it, raise its version in `skills/build.mjs`, run the build, add a `skill_versions` row in a migration.
 
+## The skills library page
+`GET /api/skills` gives for each skill, in plain Arabic: what it does, what was tested, what was not, its status and version, and `realRuns`. The texts are in `src/lib/skills/about.js`, the one place to change them; a test fails when a skill has none. `realRuns` is counted from finished jobs in a real sandbox, so the page cannot claim a use that never happened. **It is 0 for all of them on 2026-12-27.**
+
+Samples from an invented study (Word, Excel, PowerPoint) are in the project files under `ai-hq/skill-samples/`. They were made in a development session, not by an agent in the sandbox.
+
 ## Needed from the planning thread
 1. Brain (stream B), `start_heavy_job` in `brain/tools.js`: add `"skills"?: [name]` to its arguments, pass it to `startJob`, and put the `listSkills` lines in its description. Until then no conversation can use a skill. The brain's own `use_skill` lists `fast` skills only, so these four do not appear there.
 2. Copy the rows below into `docs/SKILLS_REGISTRY.md`.

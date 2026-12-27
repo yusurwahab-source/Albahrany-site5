@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { makeDb, seedUsers } from '../helpers.mjs';
 import { listSkills, loadSkills } from '../../src/lib/skills/index.js';
+import { skillsLibrary } from '../../src/lib/skills/about.js';
 import { PACKAGES } from '../../src/lib/skills/packages.js';
 import { SKILLS, pack, files } from '../../skills/build.mjs';
 import { startJob } from '../../src/lib/exec/index.js';
@@ -144,4 +145,16 @@ test('Managed Agents mounts the package and tells the agent where it is', async 
   assert.ok(text.startsWith(JOB.goal));
   assert.match(text, /\/mnt\/session\/uploads\/skill-docx\.tgz/);
   assert.ok(!text.includes('{package}'));
+});
+
+test('the library page has a full Arabic entry for every skill, and counts real runs instead of claiming them', async () => {
+  const db = makeDb();
+  const u = await seedUsers(db);
+  const add = (id, runtime, status) => db.raw.prepare(`INSERT INTO exec_jobs (id, owner_id, goal, status, runtime, model, visibility, network, budget_usd, deadline_at, created_at, skills)
+      VALUES (?, 'usr_owner', 'g', ?, ?, 'm', 'shared', '{"mode":"none"}', 1, 'x', 'x', '[{"name":"docx","version":1}]')`).run(id, status, runtime);
+  add('j1', 'mock', 'done'); add('j2', 'claude_managed_agents', 'failed'); add('j3', 'claude_managed_agents', 'done');
+  const list = await skillsLibrary({ HQ_DB: db }, u.staff);
+  assert.deepEqual(list.map((x) => x.name).sort(), Object.keys(SKILLS).sort());
+  for (const x of list) for (const k of ['title', 'does', 'tested', 'notTested']) assert.match(x[k], /[\u0600-\u06ff]/, x.name + ' ' + k);
+  assert.deepEqual(list.filter((x) => x.realRuns).map((x) => [x.name, x.realRuns]), [['docx', 1]]);
 });

@@ -3,7 +3,7 @@
 // work; here they decide. One set of test cases runs against both. Pure functions, no network.
 
 export const MAX_SOURCES = 30;
-const MAX_STATEMENTS = 300;
+const MAX_STATEMENTS = 300, MAX_EVIDENCE = 15;
 const MIN_QUOTE = 15;                // letters and digits; anything shorter is on half the web
 const HOST = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 const filled = (s) => typeof s === 'string' && s.trim() !== '';
@@ -22,20 +22,53 @@ function essence(text) {
 }
 const figures = (text) => (plain(text).match(/\u0001?\d+(\u0002\d+)*/g) || []).map((n) => n.replace('\u0001', '-').replaceAll('\u0002', '.'));
 
-/** Whether the page says this, whatever its markup, spacing and punctuation. 5 is not found in 50, 5.2 or -5. */
-export function contains(page, quote) {
-  const q = essence(quote);
-  if (!q) return false;
-  const exact = q.replaceAll('.', '\\.');
-  return new RegExp((/^\d/.test(q) ? '(?<![\\d.-])' : '') + exact + (/\d$/.test(q) ? '(?!\\.?\\d)' : ''), 'u').test(essence(page));
+/** For one page: tells whether it says a phrase, whatever its markup, spacing and punctuation. 5 is not found in 50, 5.2 or -5. */
+export function finder(page) {
+  const text = essence(page);
+  return (quote) => {
+    const q = essence(quote);
+    if (!q) return false;
+    for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + 1)) {
+      const cutBefore = /^\d/.test(q) && at > 0 && /[\d.-]/.test(text[at - 1]);
+      const cutAfter = /\d$/.test(q) && /^\.?\d/.test(text.slice(at + q.length, at + q.length + 2));
+      if (!cutBefore && !cutAfter) return true;
+    }
+    return false;
+  };
 }
+export const contains = (page, quote) => finder(page)(quote);
 
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', minus: '\u2212', ndash: '\u2013', mdash: '\u2014', deg: '\u00b0', rsquo: '\u2019', lsquo: '\u2018', times: '\u00d7' };
 const char = (n) => (n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' ');
-/** The readable text of an HTML page. */
+const HIDDEN = Object.fromEntries(['script', 'style', 'noscript', 'template'].map((n) => [n, new RegExp(`</${n}\\b`, 'gi')]));
+/**
+ * The readable text of an HTML page. One pass from start to end: the page comes from anybody, and
+ * patterns that look ahead for a closing mark can be made to run for minutes.
+ */
 export function pageText(html) {
-  return html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')
-    .replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex, dec, name) => (hex ? char(parseInt(hex, 16)) : dec ? char(Number(dec)) : NAMED[name] ?? all));
+  const out = [];
+  const opening = /<(script|style|noscript|template)\b/iy;
+  for (let i = 0; i < html.length;) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) { out.push(html.slice(i)); break; }
+    out.push(html.slice(i, lt));
+    if (!/[a-z/!?]/i.test(html[lt + 1] || '')) { out.push('<'); i = lt + 1; continue; }
+    out.push(' ');
+    const comment = html.startsWith('<!--', lt);
+    const end = html.indexOf(comment ? '-->' : '>', lt);
+    if (end < 0) break;
+    i = end + (comment ? 3 : 1);
+    opening.lastIndex = lt;
+    const hidden = !comment && opening.exec(html);
+    if (hidden) {
+      const closing = HIDDEN[hidden[1].toLowerCase()];
+      closing.lastIndex = i;
+      const m = closing.exec(html);
+      if (!m) break;
+      i = m.index;
+    }
+  }
+  return out.join('').replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w{2,8}));/gi, (all, hex, dec, name) => (hex ? char(parseInt(hex, 16)) : dec ? char(Number(dec)) : NAMED[name] ?? all));
 }
 
 /** A page on the public web: a host name, the usual port, no sign-in details. */
@@ -79,6 +112,7 @@ export function problems(record) {
     if (s.kind === 'fact') {
       const evidence = list(s.evidence);
       if (!evidence.length) out.push(`${id}: a fact needs a source and its words; otherwise it is an inference or an assumption`);
+      if (evidence.length > MAX_EVIDENCE) out.push(`${id}: at most ${MAX_EVIDENCE} quotations for one fact`);
       for (const e of evidence) {
         if (!ids.has(e.source)) out.push(`${id}: no such source: ${e.source}`);
         used.add(e.source);

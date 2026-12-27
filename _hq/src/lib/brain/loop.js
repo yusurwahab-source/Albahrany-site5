@@ -85,8 +85,8 @@ async function runTool(ctx, tools, call) {
     const owner = await ctx.duty.owner(call.tool), off = owner && await ctx.duty.off(owner);
     if (off) return `ERROR ${off.definition.title_ar} is switched off by the user, so this was not done. Say so, and that «شغل ${off.definition.title_ar}» switches it on.`;
     if (tool.prepare) args = await tool.prepare(ctx, args);
-    if (tool.sends || (tool.write && (tool.always || ctx.tainted))) {
-      ctx.waiting.push({ tool: call.tool, args, label: tool.label ? tool.label(args) : call.tool });
+    if (tool.sends || (tool.write && (tool.always || ctx.tainted || ctx.carried))) {
+      ctx.waiting.push({ tool: call.tool, args, label: tool.label ? tool.label(args, ctx) : call.tool });
       return 'WAITING for the user to confirm. It has not been done.';
     }
     if (owner) await ctx.duty.begin(owner);
@@ -99,6 +99,7 @@ async function runTool(ctx, tools, call) {
       ctx.evidence.set(i.id, more ? { ...i, text: `${had.text}\n${i.text}`, passages: [...(had.passages || []), ...(i.passages || [])], ocrConfidence: i.ocrConfidence ?? had.ocrConfidence } : had?.text ? { ...had, unsure: had.unsure || i.unsure } : i);
       if (i.kind === 'document') ctx.tainted = true;
       if (i.visibility && i.visibility !== 'shared') ctx.visibility = 'restricted';
+      if (i.visibility === 'private') ctx.tainted = ctx.personal = true;       // work that others see waits for a yes after it
     }
     if (out.done) ctx.done.push(out.done);
     const text = JSON.stringify(out.data).slice(0, 14000);

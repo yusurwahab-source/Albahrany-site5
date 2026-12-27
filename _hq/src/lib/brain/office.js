@@ -31,6 +31,8 @@ export function dutyRoster(ctx) {
     async end(outcome = 'done', name = null) {
       for (const n of name ? [name] : [...working]) if (working.delete(n)) await finishRole(ctx.db, n, { taskRef: ctx.messageId, outcome });
     },
+    /** Whose answer it is: only somebody who began the work, null when nobody did. */
+    async credit(name) { const row = name && await find(name); ctx.by = row ? { name: row.name, title: row.definition.title_ar } : null; },
     /** The executive role a tool belongs to. */
     async owner(tool) { await find(''); return rows.find((r) => r.department === 'executive' && r.definition.tools.includes(tool))?.name || null; },
   };

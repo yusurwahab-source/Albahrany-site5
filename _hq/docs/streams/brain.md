@@ -13,6 +13,7 @@ message = {
   replyTo?,
   text,
   attachments?: [{ r2Key, name, mime, kind? }],   // kind 'voice' | 'video_note': kept with the message, never filed as a document
+  role?,                      // a name from the roles registry: this employee does this message (added 2026-12-27 for T-037)
   envelope?: { trust, replyTo?: { text, fromBrain } }   // trust 'external' = forwarded words: stored, never obeyed
 }
 result = {
@@ -20,6 +21,7 @@ result = {
   sources: [{ kind, id, title }],               // kind: memory_record | document | task | project
   files:   [{ versionId, name }],
   pending: [{ kind, id, title, options? }],     // kind: confirmation | question; options: [string]
+  role:    { name, title } | null,              // who really did the work; null when nobody did (a command, a refusal, a failed model)
   cost:    { usd },                             // null when the user may not see costs
   duplicate?: true,                             // already processed: this is the stored reply
   inProgress?: true                             // with duplicate, workspace only: the first run is still working, reload later
@@ -30,6 +32,7 @@ Rules for callers:
 - Same `externalMessageId` again: the stored reply comes back. If the first run left no reply, then for 90 s the workspace gets `inProgress` and other channels get `503 in_progress` (try again later); after that one caller finishes the work, without repeating a task or record already stored.
 - To answer a `pending` item, send the chosen option (its text or its number) as the next message. There is no second endpoint.
 - `telegram_group` is a shared conversation: only `shared` information is ever used in it, whoever asks.
+- `role` counts for that message only and gives no permission: a yes is still a yes, and a refusal a refusal. Plain records and commands are still done by rule, and then `role` in the result names whoever did them. A role that is off answers that it is off; an unknown name is `400 bad_request` and stores nothing. A second delivery of the same message, and "try again", keep the role of the first try.
 - `r2Key` must start with `inbox/<user.id>/`; anything else is refused, so a caller cannot name someone else's file.
 - `reply` is plain text with line breaks. Render it as text, never as HTML.
 
@@ -37,10 +40,10 @@ HTTP (`src/api/chat.js`, `export const routes`; caller already identified):
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/chat` | `{conversationId?, externalMessageId?, text, attachments?}` | the result above |
+| `POST /api/chat` | `{conversationId?, externalMessageId?, text, attachments?, role?}` | the result above |
 | `POST /api/chat/attachments?name=...` | raw bytes, `Content-Type` = file type, up to 25 MB | `201 {r2Key, name, mime}` |
 | `GET /api/chat/conversations` | | `{results: [{id, channel, title, created_at, last_at}]}` |
-| `GET /api/chat/conversations/:id/messages` | | `{results: [{id, direction, text, attachments, sources, files, pending, created_at}]}` |
+| `GET /api/chat/conversations/:id/messages` | | `{results: [{id, direction, text, attachments, sources, files, pending, role, created_at}]}` |
 
 ## State (2026-12-26)
 
@@ -170,7 +173,38 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `can` comes from the tools the role has now. Files and studies are named only when heavy work is on, a runtime is enabled with its secret, and the skill may be used in this environment. A new tool needs words in `ABILITIES`; a new role needs a `PROFILES` entry (tested).
 - `test/unit/brain-role-sheet.test.mjs` is the evidence sheet: one sample request (`ask`) for each of the 35 roles, checked by the event of the role that handled it. It proves routing with a scripted model, not the quality of real answers.
 - Routing added: technical researcher, accounting, supplier follow-up, client follow-up, cost estimate. The commercial roles still have no guide of their own (T-028).
-- A role whose tools include `start_heavy_job` is now offered it for its own request, not only for requests worded as a full study, and only when a runtime can run it. It always waits for a yes to the cost limit.
+- When a heavy job is offered (the rule, in one place): `planWork` in `resources.js` switches the sandbox on only for an advanced request ("study the whole project") with heavy tasks on. The brain widens that in `think()`: a role whose tools include `start_heavy_job` is offered it for its own request too, when the request is not lightweight, heavy tasks are on, and a runtime is enabled with its secret. Offered is not started: every heavy job, by either way, waits for a yes to its cost limit. Deep research is not widened; it needs its own switch. The comment in `resources.js` ("never automatic: only for an advanced request") describes the first half only; proposed wording for its owner: "only for an advanced request; the brain also offers a job to a role whose work it is (brain.md), and each one waits for a yes".
+
+## Security review (T-036, the brain's and the channels' part)
+Reviewed 2026-12-27 by reading the code of the brain, `api/chat.js`, `api/telegram.js` and `channels/`, and by tests with a scripted model that does what an injected instruction asks (`brain-security.test.mjs`; each hole in the brain was seen failing first). **Not covered:** a real model, a real Telegram chat, the workspace page and the website's proxy.
+
+| Found | Weight | Now |
+|---|---|---|
+| Content read from a file made writes wait for a yes only in the same turn. The summary carried the file's words into the next turns, where a tool could act on them. | High | A reply made from outside or private content is marked, and while it is among the last ten messages, writes wait. The same for file text shown without a model |
+| A quote of the brain's own message on Telegram was fully trusted, also when that message repeated a file | Medium | Trusted only when the message is found in this conversation and carried nothing from outside |
+| The question before the yes left things out: details and date of a task, the person and time of a reminder, which task was changed, what a correction replaces, which job is stopped | High | It names all of them. A yes covers what is written in it |
+| A private note read in a turn could end up in a task or record that everybody sees | High | Such a turn waits for a yes and says that shared work is seen by all |
+| A partner's private question that had no answer was listed word for word among the owner's open questions | Medium | It stays with the person who asked. The owner no longer sees what the others asked in vain |
+| From the group, a task that is not shared could be updated by its id, and its title was then shown there | Medium | Refused as "no such task"; the same for stopping a job |
+| `record_gap` and the project list asked for no permission, and a file could plant a question | Low | Both ask for one; a question from a file waits for a yes |
+| A yes still ran the tool of an employee who had been switched off for the project after the question | Low | Checked again at the yes |
+| Settings and paid jobs were put to people who may not do them, and refused only after their yes | Low | Refused before the question |
+| A reminder to somebody else arrived as the system's own words | Low | It says who it is from |
+| Text sent through an inline bot (`via_bot`) counted as the sender's own words | Low | External, like a forwarded message (`channels/inbox.js`, stream C's file) |
+| A file name could hold line breaks and direction marks | Low | Removed |
+
+Looked at and found in order: the caller cannot choose the channel, the trust or somebody else's conversation over HTTP; the webhook secret; unknown senders, bots and channels; forwarded messages run nothing, not even "yes"; a group works only after an administrator connects it and only when addressed; one-time links; only the person who was asked can answer; files leave for a chat only after a permission check at sending time.
+
+**What a partner can and cannot reach** (a test runs every tool as every role, and as a user without permissions):
+- Can: search, read and write shared and restricted company knowledge, files, tasks and projects; state that a file was sent; see costs and the activity check; start paid jobs within the limit, after a yes, and stop their own.
+- Cannot: change settings, budgets, models or employees; approve knowledge, files or letterheads; replace a record the owner approved (it becomes a draft); stop somebody else's job; see anybody's private notes, files or open questions.
+- Staff: the same, without starting, reviewing or stopping paid jobs.
+
+What remains:
+- The mark lasts ten messages, and a reply that only repeats an earlier marked reply is not marked again. Otherwise one file would make a Telegram chat ask for ever.
+- A colleague's shared notes and tasks count as inside words. Someone who copies an outside text into one makes it trusted.
+- Whether a real model resists an instruction in a file is not measured. The barrier is that the code asks before anything is changed; what the reply says can still be coloured by the file.
+- Text quoted from another chat (`external_reply`) is not passed to the brain at all, so the person gets an answer without it.
 
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.

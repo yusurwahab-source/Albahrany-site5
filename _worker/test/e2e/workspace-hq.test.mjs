@@ -155,7 +155,7 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await page.getByRole('button', { name: /المدير التنفيذي/ }).click();
   await page.getByText(/يفهم الهدف/).waitFor();
   assert.equal(await page.getByRole('switch').count(), 0, 'the conversation itself cannot be switched off here');
-  // a sample request goes into the message box and is not sent by itself
+  // a sample request goes into the message box and is not sent by itself; the orchestrator is the brain itself
   const sent = hq.state.chats.length;
   await page.getByRole('button', { name: /جرّب أن تطلب/ }).click();
   await page.getByLabel('رسالتك').waitFor();
@@ -169,6 +169,27 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   await other.getByRole('button', { name: 'إغلاق' }).click();
   await other.screenshot({ path: SHOTS + 'hq-desktop-team.png', fullPage: true });
   assert.deepEqual(page.errors.concat(other.errors), []);
+});
+
+test('talking to one employee: the message goes to them until the person returns to the brain', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/team');
+  await page.locator('.hq-team summary', { hasText: 'التجارية' }).waitFor();
+  await page.getByRole('button', { name: /مقدر التكاليف/ }).first().click();
+  await page.getByRole('button', { name: 'تحدث معه' }).click();
+  await page.locator('.hq-who', { hasText: 'مقدر التكاليف' }).waitFor();
+  await page.getByLabel('رسالتك').fill('قدر كلفة التبريد');
+  await page.getByRole('button', { name: 'إرسال' }).click();
+  await page.getByText('أجاب: مقدر التكاليف').waitFor();
+  assert.equal(hq.state.chats.at(-1).role, 'cost_estimator');
+  await noOverflow(page);
+  await shot(page, 'phone-talk');
+  await page.getByRole('button', { name: 'العودة إلى العقل' }).click();
+  await page.getByLabel('رسالتك').fill('شكرا');
+  await page.getByRole('button', { name: 'إرسال' }).click();
+  await page.getByText('فهمت طلبك: شكرا').waitFor();
+  assert.equal(hq.state.chats.at(-1).role, undefined);
+  assert.deepEqual(page.errors, []);
 });
 
 test('the 3D office: the same states, a room, a person, and back to the list', async () => {
@@ -188,6 +209,9 @@ test('the 3D office: the same states, a room, a person, and back to the list', a
   assert.ok(png.length > 15000, 'the picture is not empty: ' + png.length);
   await noOverflow(page);
   await shot(page, 'phone-office');
+  await page.locator('.hq-board', { hasText: 'الأعمال الجارية' }).getByText('قرأ جدول الكميات').waitFor();
+  await page.locator('.hq-board', { hasText: 'كلفة هذا الشهر' }).waitFor();
+  await page.screenshot({ path: SHOTS + 'hq-phone-office-full.png', fullPage: true });
   await page.locator('.hq-room[data-room=engineering]').click();
   await page.getByRole('button', { name: 'كل الأقسام' }).waitFor();
   await page.waitForTimeout(900);

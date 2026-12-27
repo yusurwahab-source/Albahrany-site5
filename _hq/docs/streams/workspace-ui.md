@@ -34,7 +34,7 @@ The first version is merged (PR 48) and on website staging (D-045). The team pag
 - `_worker/workspace/hq-office.js`: plain WebGL, no library (14 KB), requested only when the 3D view is opened. A room per department, a desk and figure per role. Green works now, grey is available, an empty chair with a red lamp is switched off. Nothing moves by itself; it draws only when something changes.
 - A tap on a room opens it; a tap on a figure opens its card; dragging sideways turns the office. On a phone the open room's people are also listed below it, so nobody depends on hitting a small figure. Room names are buttons, the rest of the picture is hidden from screen readers and said in words above and below it.
 - No WebGL, a lost graphics context or a failed download: the page says so and returns to the standard view.
-- Look approved by the owner on 2026-12-27 (concept image, simple version). Not in it: task progress and cost boards, talking to one employee, characters and furniture.
+- Look approved by the owner on 2026-12-27 (concept image, simple version). Not in it: characters and furniture.
 
 ## Research (T-022)
 - «الأعمال» lists research with its state (the section is absent when there is none); a tap opens `#/brain/r/<job id>`: answer, statements by section, gaps, sources, and the job's files.
@@ -61,10 +61,15 @@ No dependency added.
 ## Costs, skills and system state (T-031)
 - One page, `#/brain/system`, opened from «الإعدادات». Read only, no model call. Three parts:
   - **System state**: AI, heavy work, Telegram, background work, company files. "Ready" needs everything the part depends on (switch, runtime, secret present, budget). It is read from settings and records; nothing is contacted to test it.
-  - **This month's cost**: by purpose (workspace chat, Telegram, heavy work, other), the costliest jobs, then by project, person and model. Needs `costs.read`; the split by person is for the owner only.
+  - **This month's cost**: by purpose (workspace chat, Telegram, heavy work, other), the costliest jobs, then by project, person and model. Needs `costs.read`; the split by person is for the owner and the partners (D-038).
   - **Skills library**: stream D's `GET /api/skills`: used in real work, tested with invented data only, or not tried; approved or not; what was not tested.
 - `GET /api/workspace/system` (permission `settings.read`): `{ live, costs | null, parts: [{ key, state: ok|off|problem, why?, last_at?, failed? }] }`. Code: `src/api/workspace-system.js`.
 - The employee card now shows stream B's `roleProfiles` (`can`, `cannot`, `waiting`, `ask`), added to each role in `GET /api/workspace/roles`. «جرّب أن تطلب» puts the sample request in the message box; the person sends it.
 
+## Boards and talking to one employee (rest of T-037)
+- Below the picture, in the overview: work under way with its last progress, approvals and open tasks, the month's cost. They come from `GET /api/workspace/summary`, the same records as «الأعمال», and each opens its page. An open room shows its people instead.
+- «تحدث معه» on an employee's card starts a new conversation. While the strip above the message box names the employee, each message carries `role` (chat contract, stream B); «العودة إلى العقل» ends it. A retry keeps its employee. The choice is not kept after a reload, and then the strip is gone too.
+- «أجاب: …» under a reply is the `role` the brain returned, never the one the page asked for.
+
 ## Resume point
-Try the office on a mid-range phone. Left of T-037: task progress and cost boards in the office, and talking to one chosen employee.
+Try the office on a mid-range phone, then close T-037.

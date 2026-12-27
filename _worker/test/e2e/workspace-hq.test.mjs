@@ -162,6 +162,61 @@ test('team: who works now, what one of them did, and the owner\'s switch', async
   assert.deepEqual(page.errors.concat(other.errors), []);
 });
 
+test('the 3D office: the same states, a room, a person, and back to the list', async () => {
+  const page = await open(PHONE);
+  const asked = [];
+  page.on('request', (q) => asked.push(new URL(q.url()).pathname));
+  await go(page, '/brain/team');
+  await page.locator('.hq-lamp.on').first().waitFor();
+  assert.ok(!asked.includes('/workspace/hq-office.js'), 'the standard view does not load the office');
+  await page.getByRole('button', { name: 'عرض ثلاثي الأبعاد' }).click();
+  await page.getByText('يعمل الآن: مقدر التكاليف').waitFor();
+  assert.equal(await page.locator('.hq-room').count(), 6);
+  assert.deepEqual(await page.locator('.hq-room.on').evaluateAll((l) => l.map((x) => x.dataset.room)), ['commercial']);
+  await page.waitForTimeout(600);
+  // something is really drawn: many colours, not an empty canvas
+  const png = await page.locator('.hq-office canvas').screenshot();
+  assert.ok(png.length > 15000, 'the picture is not empty: ' + png.length);
+  await noOverflow(page);
+  await shot(page, 'phone-office');
+  await page.locator('.hq-room[data-room=engineering]').click();
+  await page.getByRole('button', { name: 'كل الأقسام' }).waitFor();
+  await page.waitForTimeout(900);
+  await shot(page, 'phone-office-room');
+  await page.getByRole('button', { name: /مهندس التكييف/ }).click();
+  await page.getByText(/الأحمال واختيار المعدات/).waitFor();
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await page.reload();
+  await page.locator('.hq-room').first().waitFor();
+  await page.getByRole('button', { name: 'عرض عادي' }).click();
+  await page.locator('.hq-team').first().waitFor();
+
+  const desk = await open(DESK);
+  await desk.addInitScript(() => localStorage.setItem('ab-hq-3d', '1'));
+  await go(desk, '/brain/team');
+  await desk.locator('.hq-room').first().waitFor();
+  await desk.waitForTimeout(600);
+  await shot(desk, 'desktop-office');
+  await desk.locator('.hq-room[data-room=commercial]').click();
+  await desk.locator('.hq-name.on', { hasText: 'مقدر التكاليف' }).waitFor();
+  await desk.waitForTimeout(900);
+  await shot(desk, 'desktop-office-room');
+  // a tap on the figure itself, just under its name
+  const n = await desk.locator('.hq-name.on').boundingBox();
+  await desk.mouse.click(n.x + n.width / 2, n.y + n.height + 25);
+  await desk.locator('#dlgTitle', { hasText: 'مقدر التكاليف' }).waitFor();
+  assert.deepEqual(page.errors.concat(desk.errors), []);
+});
+
+test('without WebGL the team page says so and shows the list', async () => {
+  const page = await open(PHONE);
+  await page.addInitScript(() => { localStorage.setItem('ab-hq-3d', '1'); HTMLCanvasElement.prototype.getContext = () => null; });
+  await go(page, '/brain/team');
+  await page.getByText('هذا الجهاز لا يدعم العرض ثلاثي الأبعاد').waitFor();
+  await page.locator('.hq-team').first().waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 test('research: from the list to the statements, their marks and their sources', async () => {
   const page = await open(PHONE);
   await go(page, '/brain/work');

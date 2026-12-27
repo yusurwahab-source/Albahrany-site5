@@ -1,5 +1,5 @@
 // Browser test (Playwright + Chromium) of the Workspace V2 shell: the bottom bar on phones, the rail
-// on wider screens, old links to the assistant (now «ست مها»), unread badges and read markers, and the
+// on wider screens, links kept from before the assistant left, the drawings on Home, unread badges and read markers, and the
 // chat composer, which the bar must never cover. Screenshots go to .webdev-studio/v2/e2e/ (git-ignored).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ after(async () => { if (browser) await browser.close(); if (w) w.stop(); });
 
 test('phone: bottom bar has five items, no sideways scroll on any section', async () => {
   const page = await open(ADMIN, { width: 390, height: 844 });
-  for (const hash of ['/', '/projects', '/files', '/tasks', '/chats', '/ai']) {
+  for (const hash of ['/', '/projects', '/files', '/tasks', '/chats', '/contacts']) {
     await go(page, hash);
     const visible = await page.locator('#nav > a:visible, #nav > button:visible').count();
     assert.equal(visible, 5, 'items in the bar on ' + hash);
@@ -50,8 +50,8 @@ test('phone: bottom bar has five items, no sideways scroll on any section', asyn
   }
   await go(page, '/');
   assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('data-sec'), 'home');
-  // the bar: Home, Projects, Agenda, Maha, «المزيد» (Conversations is in «المزيد»)
-  assert.deepEqual(await page.locator('#nav > a:visible').evaluateAll((l) => l.map((a) => a.getAttribute('data-sec'))), ['home', 'projects', 'agenda', 'ai']);
+  // the bar: Home, Projects, Agenda, Conversations, «المزيد» (for people the brain does not know)
+  assert.deepEqual(await page.locator('#nav > a:visible').evaluateAll((l) => l.map((a) => a.getAttribute('data-sec'))), ['home', 'projects', 'agenda', 'chats']);
   await page.screenshot({ path: SHOTS + 'home-390.png' });
   // «المزيد» opens Files and Tasks (and, for the administrator, trash and export)
   await page.click('#navMore');
@@ -65,7 +65,7 @@ test('phone: bottom bar has five items, no sideways scroll on any section', asyn
 test('desktop: the rail shows every section with its label', async () => {
   const page = await open(STAFF, { width: 1280, height: 800 });
   await go(page, '/projects');
-  for (const sec of ['home', 'projects', 'files', 'tasks', 'chats', 'ai']) {
+  for (const sec of ['home', 'projects', 'files', 'tasks', 'chats', 'contacts']) {
     assert.ok(await page.locator('#nav a[data-sec="' + sec + '"] .lbl').isVisible(), sec);
   }
   assert.ok(!(await page.locator('#navMore').isVisible()));
@@ -76,14 +76,35 @@ test('desktop: the rail shows every section with its label', async () => {
   assert.deepEqual(page.errors, []);
 });
 
-test('old links still open Maha', async () => {
+test('the old assistant is nowhere; its old links open Home and the project\'s tasks', async () => {
   const page = await open(STAFF, { width: 390, height: 844 });
   await go(page, '/ai');
-  assert.ok(await page.locator('.maha-id h1', { hasText: 'ست مها' }).isVisible());
-  assert.ok(await page.getByText('مساعدة ذكاء اصطناعي').first().isVisible());
+  await page.locator('.hero h1').waitFor();
+  assert.equal(await page.getByText('ست مها').count(), 0);
   await go(page, '/f/' + pid + '/ai');
-  assert.equal((await page.locator('.tabs a[aria-current="page"]').textContent()).trim(), 'ست مها');
+  assert.match(await page.locator('.tabs a[aria-current="page"]').textContent(), /المهام/);
+  assert.equal(await page.locator('.tabs a').count(), 3);
   assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('data-sec'), 'projects');
+  assert.deepEqual(page.errors, []);
+});
+
+test('Home: every project is a building with its name; what needs a look is listed', async () => {
+  const id = (await call(ADMIN, 'folders', 'POST', { name: 'مشروع برج البنايات', parent_id: null })).id;
+  for (const text of ['بانتظار رد المورد', 'فحص اللوحات', 'تسليم الموقع']) await call(STAFF, 'projects/' + id + '/checklist', 'POST', { text });
+  const items = (await call(STAFF, 'projects/' + id + '/checklist')).items;
+  await call(STAFF, 'checklist/' + items.find((i) => i.text === 'فحص اللوحات').id, 'PATCH', { done: true });
+  const page = await open(STAFF, { width: 390, height: 844 });
+  await go(page, '/');
+  const house = page.locator('.street a', { hasText: 'مشروع برج البنايات' });
+  assert.match(await house.textContent(), /مفتوحة: ٢ من ٣/);
+  assert.equal(await house.locator('.bl-crane').count(), 1, 'a crane while tasks are open');
+  const lit = await house.locator('.bl-lit').count(), dark = await house.locator('.bl-win').count();
+  assert.ok(lit > 0 && lit < dark, 'a third of the windows are lit: ' + lit + ' of ' + (lit + dark));
+  await page.locator('.alerts .alert.waiting', { hasText: 'بانتظار رد المورد' }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await house.click();
+  await page.locator('.alerts .alert.waiting', { hasText: 'بانتظار رد المورد' }).waitFor();
+  assert.match(page.url(), new RegExp('#/f/' + id + '/tasks$'));
   assert.deepEqual(page.errors, []);
 });
 
@@ -94,13 +115,9 @@ test('unread badge appears, and clears after the chat is opened', async () => {
   await go(page, '/');
   assert.equal((await page.locator('#chatsBadge').textContent()).trim(), '٢');
   assert.match(await page.locator('#chatsSr').textContent(), /رسالتان غير مقروءتين/);
-  // on a phone the count shows on «المزيد», and beside Conversations inside it
-  assert.equal((await page.locator('#moreBadge').textContent()).trim(), '٢');
-  assert.ok(await page.locator('#moreBadge').isVisible());
-  await page.click('#navMore');
-  assert.equal((await page.locator('.more-list a[href="#/chats"] .badge').textContent()).trim(), '٢');
-  await page.screenshot({ path: SHOTS + 'more-unread-390.png' });
-  await page.locator('#dlg').getByRole('button', { name: 'إغلاق' }).click();
+  // the count shows on Conversations itself, which is in the bar for people the brain does not know
+  assert.ok(await page.locator('#chatsBadge').isVisible());
+  assert.ok(!(await page.locator('#moreBadge').isVisible()));
   assert.ok(await page.locator('.stat.hot').isVisible());
   await page.locator('a[href="#/f/' + pid + '/chat"]').first().click();
   await page.locator('.composer').waitFor();
@@ -114,7 +131,7 @@ test('unread badge appears, and clears after the chat is opened', async () => {
   await go(page, '/chats');
   assert.ok(await page.locator('#chatsBadge').isHidden());
   assert.ok(await page.locator('#moreBadge').isHidden());
-  assert.equal(await page.locator('#navMore').getAttribute('aria-current'), 'page', 'Conversations is in «المزيد»');
+  assert.equal(await page.locator('#navChats').getAttribute('aria-current'), 'page');
   assert.equal(await page.locator('.chats .badge').count(), 0);
   // the other person's own messages never count as unread for them
   const staff = await open(STAFF, { width: 390, height: 844 });

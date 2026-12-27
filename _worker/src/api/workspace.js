@@ -7,7 +7,7 @@
 import { json, nowIso, cleanLine } from '../lib/util.js';
 import { safeName, extOf } from '../lib/files.js';
 import { handleChat, CHAT_RETENTION_DAYS, VOICE, deleteProjectRecordings } from './workspace-chat.js';
-import { handleAi } from './workspace-ai.js';
+import { handleAlerts } from './workspace-alerts.js';
 import { handleOverview } from './workspace-overview.js';
 import { handleFiles, applyIndex, readIndex, forgetStmt } from './workspace-files.js';
 import { handleAgenda, agendaMeta } from './workspace-agenda.js';
@@ -108,8 +108,8 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (chat) return chat;
   const hq = await handleHq(request, env, user, path);
   if (hq) return hq;
-  const ai = await handleAi(request, env, user, path);
-  if (ai) return ai;
+  const alerts = await handleAlerts(request, env, user, path);
+  if (alerts) return alerts;
   if ((r = path.match(/^contacts(?:\/(\d+))?$/))) {
     return contacts(env, user, request, Number(r[1] || 0));
   }
@@ -451,7 +451,7 @@ async function download(request, env, id, user) {
 async function patchFile(env, id, b, user) {
   const f = await env.DB.prepare('SELECT * FROM ws_files WHERE id = ?1 AND deleted_at IS NULL').bind(id).first();
   if (!f) return bad('not_found', 404);
-  // the index card (category, description, «متاح لست مها») can change on its own or with a rename
+  // the index card (category, description, approval) can change on its own or with a rename
   if (b && ('category' in b || 'description' in b || 'ai_ok' in b)) {
     const index = readIndex({ category: b.category, description: b.description, ai_ok: 'ai_ok' in b ? !!b.ai_ok : undefined });
     if (index.error) return bad(index.error);

@@ -3,7 +3,7 @@
 //   /api/requests            the public request form (D1 + private R2 bucket)
 //   /admin/, /api/admin/*    the dashboard, only after the Cloudflare Access token is verified here
 //   /workspace/, /api/workspace/*   the staff file workspace (its own Access application, verified here),
-//                            with its AI assistant (/api/workspace/ai...; daily report on a schedule)
+//                            with the company brain's door (/api/workspace/hq...) and a daily tidy-up
 //   /blog/, /en/blog/, /ku/blog/   articles rendered from D1
 //   /media/*                 article images (public R2 bucket)
 //   /sitemap.xml             static pages + published articles
@@ -15,7 +15,7 @@ import { relatedCacheKey, RELATED_TTL } from './lib/related-cache.js';
 import { createRequest } from './api/requests.js';
 import { handleAdminApi } from './api/admin.js';
 import { handleWorkspaceApi } from './api/workspace.js';
-import { runScheduled } from './api/workspace-ai.js';
+import { runTidy } from './api/workspace-tidy.js';
 import { runReminders } from './api/workspace-agenda.js';
 import { runScheduledSync } from './api/workspace-memory.js';
 
@@ -36,10 +36,9 @@ export default {
       return json({ ok: false, error: 'server' }, 500);
     }
   },
-  // wrangler.jsonc "triggers": once a day (06:00 Baghdad), the workspace assistant's tidy-up and daily
-  // report; every five minutes, agenda reminders to phones that turned notifications on
+  // wrangler.jsonc "triggers": once a day (06:00 Baghdad), the workspace's tidy-up; every five minutes, agenda reminders to phones that turned notifications on
   async scheduled(controller, env, ctx) {
-    if (controller.cron === DAILY_CRON) ctx.waitUntil(runScheduled(env).catch((e) => console.error('scheduled', e && e.stack)));
+    if (controller.cron === DAILY_CRON) ctx.waitUntil(runTidy(env).catch((e) => console.error('scheduled', e && e.stack)));
     else ctx.waitUntil(fiveMinutes(env, new Date(controller.scheduledTime || Date.now()).toISOString()));
   },
 };

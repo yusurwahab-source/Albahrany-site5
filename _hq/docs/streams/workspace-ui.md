@@ -20,10 +20,10 @@ The first version is merged (PR 48) and on website staging (D-045). The team pag
 - An answer that arrives while the person is on another page is kept, and they are told.
 - Replies, titles and names are written to the page as text only. Files are downloads only.
 - Dictation is off and its button hidden (D-049). The code stays; `HQ_DICTATION` = "1" in the website Worker's variables turns it on. It uses the workspace's existing Workers AI speech-to-text, its daily minutes and its monthly budget; the recording and its text are not stored. It starts only when the person records in this conversation; project-chat voice rules are unchanged.
-- On phones «العقل» takes the place of «ست مها» in the bottom bar, only for people the brain knows; ست مها moves to «المزيد».
+- On phones «العقل» takes the place of «المحادثات» in the bottom bar, only for people the brain knows; the conversations move to «المزيد» with their unread count. «ست مها» was removed on 2026-12-27.
 
 ## Team page (T-024)
-- Every role by department, with its state: working now, last work, never worked, switched off. A tap shows its mission, skills, work done in 30 days and history; the owner can switch it off and on there.
+- Every role by department, all departments open: face, job, state (working now, last work, available, switched off). Home shows the same team in one strip. A tap shows its mission, skills, work done in 30 days and history; the owner can switch it off and on there.
 - Working now = an active long job of that role, or a `role.started` without its end that is under 15 minutes old (an older one is a turn that was cut off).
 - Nobody is told who asked or what about: history gives the kind and time only, and a private long job is named to its owner only.
 - The orchestrator has no switch: the conversation runs through it. Switches for one project stay in the conversation and are not shown.
@@ -31,10 +31,13 @@ The first version is merged (PR 48) and on website staging (D-045). The team pag
 
 ## 3D office (T-037)
 - «الفريق» has a switch: «عرض عادي» / «عرض ثلاثي الأبعاد». The choice is remembered on the device. Same data, same refresh (every 20 s while the page is in front), same employee card.
-- `_worker/workspace/hq-office.js`: plain WebGL, no library (14 KB), requested only when the 3D view is opened. A room per department, a desk and figure per role. Green works now, grey is available, an empty chair with a red lamp is switched off. Nothing moves by itself; it draws only when something changes.
-- A tap on a room opens it; a tap on a figure opens its card; dragging sideways turns the office. On a phone the open room's people are also listed below it, so nobody depends on hitting a small figure. Room names are buttons, the rest of the picture is hidden from screen readers and said in words above and below it.
+- `_worker/workspace/hq-office.js`: plain WebGL, no library (23 KB), requested only when the 3D view is opened. A room per department, a desk and figure per role (redesigned 2026-12-27). Every employee's job is on a plate at the desk, always visible; a green plate works now, a white one is available, an empty chair with a red lamp is switched off.
+- Two rooms side by side from 700 px, one on a phone. Each room turns on its own place, so names stay on the screen. The rooms swing in once (0.7 s, not with reduced motion); after that it draws only when something changes.
+- Plates and room names are HTML buttons over the picture: a tap on a plate opens the employee's card, on a room its close view. The canvas is hidden from screen readers.
+- The office is several screens long on a phone, so the canvas covers only the part on the screen and 300 px around it, follows the page, and skips the other rooms. While a finger turns the rooms it draws at single density.
+- Faces, hair and hats come from `ABArt.look(role)` (`_worker/workspace/ws-art.js`): the same face in the list, on the card and in the office. They are drawings, fixed by the role's name, and say nothing about real people.
 - No WebGL, a lost graphics context or a failed download: the page says so and returns to the standard view.
-- Look approved by the owner on 2026-12-27 (concept image, simple version). Not in it: characters and furniture.
+- Look approved by the owner on 2026-12-27 (concept image, simple version). The same day she asked for names without opening, and simple graphics: hence the plates and the figures.
 
 ## Research (T-022)
 - «الأعمال» lists research with its state (the section is absent when there is none); a tap opens `#/brain/r/<job id>`: answer, statements by section, gaps, sources, and the job's files.
@@ -89,16 +92,16 @@ Looked at and found in order:
 - Answers, job texts, roles, notes and file names become text nodes; the page has no `innerHTML`. A link to `javascript:` is never made.
 - Office: names are HTML text over the picture, and colours come from the page's own department list. A department called `__proto__` lands in «أخرى».
 
-Not covered: a live attack on staging, the Cloudflare Access settings, the older parts of the workspace (projects, chat, Maha), and the brain itself (stream B's review).
+Not covered: a live attack on staging, the Cloudflare Access settings, the older parts of the workspace (projects, chat), and the brain itself (stream B's review).
 
 ## Speed of the 3D office
 Measured 2026-12-27 with `node _worker/test/measure/office-speed.mjs` (Chromium 159, 390×844 at 2x, 35 employees, 4-core container **without a graphics card**). One run:
 
 | Processor slowed | Open | Turn the office, time per picture: median / p95 | Enter a room | JS memory: list / office / after 10 switches |
 |---|---|---|---|---|
-| 1x | 236 ms | 17 / 33 ms | 20 ms | 1.6 / 2.0 / 2.2 MB |
-| 4x | 592 ms | 33 / 33 ms | 58 ms | 1.6 / 2.0 / 2.2 MB |
-| 6x | 855 ms | 33 / 50 ms | 71 ms | 1.6 / 2.0 / 2.2 MB |
+| 1x | 248 ms | 17 / 17 ms | 54 ms | 1.7 / 2.1 / 2.4 MB |
+| 4x | 508 ms | 17 / 33 ms | 99 ms | 1.7 / 2.1 / 2.4 MB |
+| 6x | 690 ms | 33 / 50 ms | 166 ms | 1.7 / 2.1 / 2.4 MB |
 
 - Budget at 4x: open under 1 s, p95 under 50 ms, a room under 150 ms, under 5 MB of JS memory and no steady growth over switches. At 6x: open under 1.5 s, p95 under 100 ms.
 - Fallback: when more than half of the last 10 turns take over 120 ms to show, the page says so and returns to the ordinary view. It says it once per visit: a person who opens the office again keeps it. The same return happens without WebGL or when the browser takes it away.
@@ -117,7 +120,7 @@ A merge into `main` deploys (Cloudflare build: `npm run build`, `wrangler deploy
 **Checks after release**
 1. The build for the merge commit succeeded, and `albahrany-website` has both bindings.
 2. The home page in the three languages, `/sitemap.xml`, `/admin/` and `/workspace/` open.
-3. The owner signs in to the workspace: «العقل» shows in the menu, a message is answered, a file downloads. On a phone ست مها is now under «المزيد». If the section does not show, first check that the secret `HQ_ACCESS_AUD` of `albahrany-hq` equals the website's `WORKSPACE_AUD`: a mismatch hides the section and breaks nothing else. In a tab opened before a fix, "no" is remembered; open a new tab.
+3. The owner signs in to the workspace: «العقل» shows in the menu, a message is answered, a file downloads. On a phone the conversations are now under «المزيد». If the section does not show, first check that the secret `HQ_ACCESS_AUD` of `albahrany-hq` equals the website's `WORKSPACE_AUD`: a mismatch hides the section and breaks nothing else. In a tab opened before a fix, "no" is remembered; open a new tab.
 4. A colleague without HQ access sees the workspace as before: no «العقل», no card on Home. `#/brain` typed by hand says the account is not added. Each new tab of theirs writes one `access.denied` event in HQ, which is expected. The partners see the section only after their sign-in e-mails are added to HQ.
 5. One real form request (Turnstile needs a person): the visitor gets a reference, the dashboard has it, and HQ has one opportunity and one follow-up task. Mark it as a test and close it.
 

@@ -23,7 +23,8 @@ Secrets (`wrangler secret put NAME [--env staging]`), never in the repo:
 `HASH_SALT`, `TURNSTILE_SECRET` (production only), `ACCESS_TEAM_DOMAIN` (`<team>.cloudflareaccess.com`),
 `ACCESS_AUD` (the Access application's AUD tag), `ADMIN_EMAILS` (comma-separated),
 `WORKSPACE_AUD` (AUD tag of the workspace's Access application; set 2026-12-12 in both environments),
-`ANTHROPIC_API_KEY` (the workspace assistant's Claude API key; see "Workspace assistant" below).
+(`ANTHROPIC_API_KEY` on the website Worker belonged to the former assistant and is no longer read; the
+company brain has its own key on its own Worker.)
 
 ## Live state (went live 2026-12-05)
 
@@ -144,12 +145,15 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
   conversion, no outside viewer. Word, Excel and DWG stay download-only (a browser renderer would mean a
   1 MB+ library or an outside service). Each preview is logged as `ws:view` in `audit_log`.
 - **Sections (Workspace V2 Phase 1, added 2026-12-12; design `docs/workspace-v2/concepts_brief.md`)**:
-  Home (`#/`: greeting, counts, Maha's card with the first lines of today's cached report and the
-  alerts count, unread conversations, open tasks, projects), Projects (`#/projects`), Files (`#/files`:
+  Home (`#/`, redesigned 2026-12-27: a street with one building per project, whose lit windows are its
+  finished checklist items; the brain and its team; counts; alerts; agenda; unread conversations and open
+  tasks), Projects (`#/projects`, the same buildings as cards), Files (`#/files`:
   search and the 20 newest files), Tasks (`#/tasks`: open checklist items of every project, tick to
-  finish), Conversations (`#/chats`: latest message and unread count per project) and «ست مها» (`#/ai`).
-  Phones: a bottom bar (Home, Projects, Agenda, Maha, «المزيد» for Conversations, Files, Tasks, Memory,
-  phone notifications, trash, export, logout; as the brief has it, owner decision 2026-12-13), hidden
+  finish) and Conversations (`#/chats`: latest message and unread count per project). Pictures are drawn
+  by `workspace/ws-art.js` from the data; there are no image files.
+  Phones: a bottom bar (Home, Projects, Agenda, Conversations, «المزيد» for Files, Tasks, Memory, phone
+  notifications, trash, export, logout; for people the brain knows «العقل» takes the place of
+  Conversations, which moves to «المزيد»), hidden
   inside a project chat; «المزيد» carries the unread count while Conversations is inside it; 768–1023 px: an icon rail; 1024 px and up: a rail with labels.
   Data: `GET /api/workspace/overview` (one call, read-only) and `GET files/recent`. Unread counts come
   from `ws_chat_reads` (migration `0007_workspace_reads.sql`): per person and project, the last message
@@ -169,12 +173,12 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     name) or «تخطي». Unique indexes on live file names per folder and folder names per parent back
     this up (production and staging had no duplicates on 2026-12-12).
   - **Index card**: `category` (11 fixed keys, `src/lib/file-index.js`; suggested from the file name
-    by simple rules, no AI), optional `description` (300 characters, searchable) and `ai_ok`,
-    «ملف معتمد — متاح لست مها», off by default and for every file that existed before. Set at
+    by simple rules, no AI), optional `description` (300 characters, searchable). `ai_ok` (approval for
+    the former assistant) is still stored and accepted by the server, but no screen sets it. Set at
     upload (one optional card per batch, while it uploads), in «بطاقة الملف», or for many files at
     once (`PATCH files/:id`, `POST files/index`). Approval changes are audited (`ws:ai-on` /
     `ws:ai-off`). A copy keeps the card but starts unapproved; a move keeps everything.
-  - Files screen: «أحدث الملفات», each category, «غير المصنّفة», «المتاحة لست مها».
+  - Files screen: «أحدث الملفات», each category, «غير المصنّفة».
   - Export (`workspace-export.mjs`): the manifest carries the card; a re-run into a folder whose
     files were moved or renamed since stops and asks for a new folder (no stale copies). Since Phase 6
     it also writes `agenda.md` / `.csv` (cancelled events included, Baghdad time) and `memory.md` /
@@ -218,7 +222,7 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     repository). Similar records are offered before saving
     («new», «new version of…», «supersede…»). A starred chat message can be saved to memory with its source.
     A project with memory records cannot be deleted.
-  - **Storage:** `github` (default) or `workspace` (D1 only, never sent to Maha, deletable for real by an
+  - **Storage:** `github` (default) or `workspace` (D1 only, never mirrored, deletable for real by an
     approver: its versions go, its titles are blanked in the activity log, and a record it had replaced
     becomes current again; gone from Time Travel after 7 days). Other people's drafts are not shown in a
     record's history. A record
@@ -265,136 +269,40 @@ migration `0002_workspace.sql`, tests `_worker/test/integration/workspace.test.m
     memory tables.
 - **Local preview**: `node _worker/test/dev-workspace.mjs .wrangler/ws-dev-tokens.json` (or the
   `workspace-dev` entry in `.claude/launch.json`), then set the cookie `CF_Authorization` to a token from
-  that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--mock-ai`) adds demo
-  projects and a local stand-in for the Claude API with fixed sample text, to see the assistant screens.
+  that file (test keys, valid only locally). `workspace-ai-dev` (port 18998, `--demo`) adds demo
+  projects with fixed sample content.
 
-## Workspace assistant «ست مها» (AI, added 2026-12-12)
+## Alerts, tidy-up and speech to text
 
-**Identity** (owner decision 2026-12-12): «ست مها — سكرتيرة مجموعة البحراني الذكية» (English: MAHA, AI
-Company Secretary), always labelled as an AI assistant («مساعدة ذكاء اصطناعي»), never as an employee.
-Phase 1 renamed the interface; Phase 5 (2026-12-13) gave her prompts this persona and rules: always
-Arabic, dates in Baghdad time, memory status and certainty kept, superseded knowledge marked as
-replaced, «لا توجد معلومة معتمدة» when nothing approved answers, never a claim to have read a file.
+- **Alerts** (`src/api/workspace-alerts.js`, `GET alerts[?project=<id>]`): database rules only, no AI. No
+  activity for 7 days, items open 14+ days, items or saved messages marked as waiting or missing, agenda
+  deadlines whose date passed in the last 14 days. Shown on Home and on the project's tasks tab.
+- **Daily tidy-up** (`src/api/workspace-tidy.js`, 03:00 UTC = 06:00 Baghdad): expired chat messages and their
+  recordings, abandoned copies, old usage rows and locks.
+- **Speech to text** (`src/lib/transcribe.js`): Cloudflare Workers AI
+  `@cf/openai/whisper-large-v3-turbo` through the Worker's `AI` binding, used only for dictation to the
+  company brain, which is off (D-049). Voice messages in chats are never transcribed. The recording and its
+  text are not stored. Limits: `STT_DAILY_MINUTES` (60) and `AI_MONTHLY_BUDGET_USD`, counted in
+  `ws_ai_usage` (kind `stt`); `AI_ENABLED` "0" stops it. Accuracy on Iraqi speech is unverified
+  (`test/stt-eval/`).
 
-An Arabic administrative assistant inside the workspace: section «ست مها» (`#/ai`) and a tab «ست مها»
-in every project. Code: `src/api/workspace-ai.js` (routes `/api/workspace/ai…`, alerts,
-records, prompts, the daily job), `src/lib/ai.js` (Claude API, prices, budget, limits), migration
-`0004_workspace_ai.sql`, UI in `workspace/ws.js` (section "assistant (AI)"), tests
-`test/integration/workspace-ai.test.mjs` and `test/unit/ai.test.mjs`.
+## The former assistant «ست مها» (removed 2026-12-27)
 
-- **Architecture**: the existing Worker calls the Claude Messages API directly with the official SDK
-  (`@anthropic-ai/sdk`). No agent platform, no vector database, no extra service. Model
-  `claude-haiku-5-5` ($0.10 / $0.50 per million input/output tokens, effort `low`); a daily report costs
-  well under one US cent. Change it with the `AI_MODEL` var (for example `claude-sonnet-5-5`).
-- **Features**: (1) shared daily report, made by the cron trigger at 03:00 UTC = 06:00 Baghdad, stored in
-  `ws_ai_reports` and reused by everyone (no new call while the records are unchanged; anyone can make
-  today's report if the schedule has not); (2) project report (checklist, saved messages, approved files;
-  cached until the records change); (3) chat summary; (4) alerts by database rules only (no activity for
-  7 days, items open 14+ days, items or saved messages marked as waiting / missing, no checklist, no
-  files; agenda deadlines, quotations, deliveries and payments whose date passed in the last 14 days);
-(5) questions («اسأل ست مها»), answers not stored; (6) suggestions from saved messages (below).
-- **Questions (Phase 5, `src/lib/retrieve.js`)**: a question sends a selection, not every record: the
-  approved memory records that match it (current and superseded, with status, certainty and type; at
-  most 8 and 8,000 characters), the cards of matching files marked «ملف معتمد — متاح لست مها» (at most
-  8), the agenda for the period the question names (today, tomorrow, this or next week or month; by
-  default a week back to two weeks ahead) plus deadlines that passed in the last 14 days, and a compact
-  summary of open items and saved messages (about 6,000 characters). Ordinary chat text is no longer part
-  of a question. Matching is a plain D1 `LIKE` search on normalised Arabic with light stemming, weighted
-  by field (title, tags, body; file name, description, category, folder); no embeddings, no vector
-  database. A question about one project sees that project's records and the company's. Answers cite
-  `[سجل:uid]` and `[ملف:id]`; the server keeps only references it actually sent and removes any other,
-  and the page turns them into links to the record and to the original file (preview, never a copy).
-  Workspace-only memory records («في مساحة العمل فقط», for personal or deletable knowledge) are never sent
-  to Maha: they never leave D1 (filtered in SQL, `storage = 'github'`).
-- **Suggestions (Phase 5, `src/api/workspace-suggest.js`, migration 0011)**: once a day, after the daily
-  report, saved (★) messages of the last 30 days that contain a date or a decision (simple patterns, no
-  AI) go in one call (at most 30 messages, 2,000 output tokens) that proposes agenda events and project
-  memory drafts. The server checks each proposal (the message is in the batch; a date from the message's
-  day to a year after it; a valid time and category; project memory types only) and keeps the valid ones
-  as pending in `ws_ai_suggestions`. A message is considered once (`ws_ai_processed`, by content hash).
-  Ordinary messages are never used; a voice message only through its finished transcript. Pending
-  suggestions show on Maha's page and the project's Maha tab: «مراجعة وإضافة» opens the normal agenda or
-  memory form pre-filled, and nothing is saved until the person saves it (a memory draft then still needs
-  an approver, like any record). Saved items carry the source `ai:<id>`. «تجاهل» dismisses. Un-saving the
-  message deletes every suggestion made from it (pending, accepted or dismissed: they restate it); a
-  record or event a person already saved from one stays, and a memory record shows «المصدر لم يعد
-  محفوظًا». A memory draft from a suggestion is always «غير مؤكد» and cannot be approved in the same
-  step (the server refuses direct approval for source `ai:`). Staging has no cron: an administrator can run it with
-  `POST /api/workspace/ai/suggestions/run`.
-- **What is sent to Anthropic**: project and folder names, checklist text, saved (important) messages,
-  the name, category, description, date and uploader of files marked «ملف معتمد — متاح لست مها»
-  (`ai_ok = 1`, filtered in SQL; other files never, not even their names; Phase 2), approved memory
-  records (GitHub storage only) that match a question, agenda events, chat counts, and for chat summaries only the chat
-  messages still kept. Withdrawing approval (or deleting
-  an approved file) deletes every report made since the file was approved that could mention it
-  (project reports and daily reports, in all projects; kept chat summaries stay). Never file contents, never e-mail addresses (only the part before "@"). All typed text is
-  wrapped as data with angle brackets replaced, and the rules tell the model it is never an instruction.
-  The model has no tools: it cannot change anything.
-- **Retention** (re-checked 2026-12-13): Anthropic deletes API inputs and outputs within 30 days and
-  does not train on them without permission (commercial terms; privacy.claude.com, "How long do you
-  store my organization's data?", and platform.claude.com/docs/en/manage-claude/api-and-data-retention).
-  Zero data retention is available only by agreement with Anthropic's sales team; this organization does
-  not have it. The stricter rules for "covered models" (Fable 5, Mythos 5) do not apply to Haiku 5.5. So
-  the ordinary chat text a chat summary sends may stay at Anthropic up to 30 days, longer than its 7 days
-  in the workspace; questions no longer send ordinary chat at all. In D1: the daily and project reports read no ordinary chat
-  text; a chat summary expires with the earliest ordinary message it read (at most 7 days) unless someone
-  taps «الاحتفاظ بالملخص» (then it is kept like a saved message, and the project cannot be deleted until it
-  is removed; only the person who kept it, or an administrator, can delete it). When a saved message is un-saved, the project's stored report and the stored daily reports
-  are deleted (they may quote it) and are made again on request. The cron also deletes expired chat
-  messages and summaries, daily reports after 90 days and usage rows after 400 days.
-- **Spending safeguards** (`wrangler.jsonc` vars): `AI_MONTHLY_BUDGET_USD` (10 in production, 1 on
-  staging) is checked before every call against `ws_ai_usage` (calls stop before the month's spend would
-  pass it; a call that timed out counts at its estimated cost); `AI_USER_DAILY_LIMIT` (40 calls per person
-  per Baghdad day); one call at a time per person (so a burst cannot overrun the limits); locks of 150 s
-  against double taps, released only by the request that took them;
-  `AI_ENABLED` "0" switches the assistant off at once (alerts keep working). Out of credits, busy, refused
-  or no key each show a clear Arabic message. Usage: `npx wrangler d1 execute albahrany-db --remote
-  --command "SELECT month, kind, COUNT(*), SUM(cost_micros)/1e6 usd FROM ws_ai_usage GROUP BY 1, 2"`.
-  Staging has no cron, so it spends only when someone tests it.
-- **Measured cost (Phase 5, 2026-12-13, staging, same 7 fixed questions in `test/ai-eval/questions.json`
-  over the labelled test data from `scripts/seed-ai-eval.mjs`)**: before, 9,050 input and 466 output
-  tokens on average, USD 0.00114 a question, 2 of 7 answers good (the memory and file cards were not in
-  her context); after, 5,663 input and 529 output tokens, USD 0.00083 a question (27% less), 7 of 7
-  answers usable, with links. The daily suggestion run cost USD 0.00096 for 18 messages. At 40 questions
-  a person a day this stays far under `AI_MONTHLY_BUDGET_USD`. The test data is fictional, labelled
-  «تجريبي», and only on staging: remove it with `node _worker/scripts/seed-ai-eval.mjs --clean` and run the
-  SQL it prints with `--env staging --remote`. Never run the script against production. Kept on staging
-  for the pilot (owner decision 2026-12-13).
-- **The key** (a person must do this; nobody else should handle the key):
-  1. Claim the Max plan's monthly API credits ($100 USD): on claude.ai → Settings → Billing → API credits,
-     link a Claude Console organization (one link per plan; it cannot be changed without support). New
-     subscribers can claim after 7 days. No payment method or auto-reload is needed: when the credits run
-     out, requests stop until the next month (the assistant then shows «نفد رصيد Claude API»).
-  2. In that organization (platform.claude.com) create a workspace "Albahrany workspace" with a monthly
-     spend limit of $10, and an API key in it named `albahrany-workspace-worker`.
-  3. `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key at the prompt (and
-     `--env staging` for staging). Nothing else changes; the assistant is live on the next request.
-  To remove: `npx wrangler secret delete ANTHROPIC_API_KEY` (and revoke the key in the Console).
-- **Voice messages** (`src/lib/transcribe.js`, migration 0006, added 2026-12-12): an ordinary voice
-  message is never transcribed, analysed or sent to any AI service; reports see it only as a label
-  («رسالة صوتية عادية، 12 ث — لا تُفرَّغ»). A voice message marked important (★) is transcribed once, when a
-  report, summary or question first needs it (and by the 06:00 job), by Cloudflare Workers AI
-  `@cf/openai/whisper-large-v3-turbo` through the Worker's `AI` binding: no key, no other provider, the
-  recording is streamed from the private bucket and never leaves Cloudflare. Cloudflare states zero data
-  retention and no training for Workers AI. Formats checked: WebM/Opus (also as browsers record it),
-  MP4/AAC (also fragmented), Ogg, MP3. The language is detected, not forced (forcing Arabic on other speech
-  makes Whisper invent text); a result in another language, with low confidence or a known phantom phrase
-  is stored as uncertain, and reports quote it only with «تفريغ غير مؤكد». The transcript lives in
-  `ws_voice_transcripts`: deleted when the message is un-starred, and with the message (foreign key).
-  **Accuracy on Iraqi speech is unverified**: a repeatable evaluation (30 fixed sentences in dialect, with
-  English terms, quantities, equipment and USD prices; `test/stt-eval/`, `scripts/stt-eval.mjs`) was
-  checked end to end on 2026-12-13 with synthetic English clips only. Run it on real staff recordings
-  (`test/stt-eval/README.md`) before relying on transcripts.
-  Transcripts are in the export (after the recording link in `important-messages.md` / `.csv`, and in
-  the manifest) and in every D1 backup.
-  A failure is retried after 10 minutes, at most 3 times. Cost: $0.000513 per audio minute (about
-  0.05 US cents a minute; within Cloudflare's free 10,000 neurons a day, about 200 minutes, it costs
-  nothing, and on the Workers Free plan nothing is ever billed). It is logged in `ws_ai_usage` (kind
-  `stt`, `input_tokens` = audio milliseconds) and counts toward `AI_MONTHLY_BUDGET_USD`;
-  `STT_DAILY_MINUTES` (60) caps the audio per day. `AI_ENABLED` "0" stops it too. Check transcripts:
-  `npx wrangler d1 execute albahrany-db --remote --command "SELECT message_id, status, language,
-  round(language_prob, 2) p, uncertain, audio_ms, substr(text, 1, 80) FROM ws_voice_transcripts ORDER BY
-  message_id DESC LIMIT 20"`.
+The workspace's own AI assistant (daily and project reports, chat summaries, questions, suggestions; added
+2026-12-12) was removed on the owner's decision: the company brain replaces her. Old links `#/ai` open Home and
+`#/f/<id>/ai` the project's tasks; `/api/workspace/ai…` answers 404.
+
+- **Nothing was deleted from the database.** At removal, production had 8 daily and 3 project reports, no kept
+  summaries, no suggestions and no transcripts; 3 files carried `ai_ok`. The tables `ws_ai_reports`,
+  `ws_ai_suggestions`, `ws_ai_processed` and `ws_voice_transcripts` stay. Daily reports keep the 90-day
+  lifetime they were written with, so the last of them go by the end of March 2027.
+- **To bring her back:** the last commit with her is `8cd6a0f`
+  (`git show 8cd6a0f:_worker/src/api/workspace-ai.js`, also `workspace-suggest.js`, `lib/retrieve.js`,
+  `lib/ai.js`, her screens in `workspace/ws.js`, her tests, her section of this file). Reverting the commit
+  "Remove the old assistant and redesign the workspace" also reverts the redesign. She needs the package
+  `@anthropic-ai/sdk`, the variables `AI_MODEL` and `AI_USER_DAILY_LIMIT`, and the secret `ANTHROPIC_API_KEY`.
+- **Clean-up a person can do:** the website Worker's `ANTHROPIC_API_KEY` is unused. Delete it with
+  `npx wrangler secret delete ANTHROPIC_API_KEY` (not on `albahrany-hq`, whose own key the brain needs).
 
 ## Workspace V2 status: pilot operation (2026-12-13)
 
@@ -422,7 +330,7 @@ readers, and the outcome, as observed (never estimated).
      `node _worker/scripts/stt-eval.mjs --dir <folder>`; recordings and the report stay off the repository.
    - Accepted when: the owner has seen the key-term and character error figures and decided whether
      transcripts may be relied on. Until then they are aids only: numbers, names and prices are checked
-     against the recording, and Maha quotes uncertain transcripts with «تفريغ غير مؤكد».
+     against the recording.
    - Result: _not yet evaluated._
 
 ## Caching

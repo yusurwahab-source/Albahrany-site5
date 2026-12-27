@@ -35,7 +35,7 @@ export function readIndex(b) {
 }
 
 /** Writes index fields to file rows (live ones, as loaded by the caller) in one D1 batch. Withdrawing
- *  «متاح لست مها» also deletes the assistant's cached reports that may mention the file. */
+ *  the approval mark (ai_ok) also deletes the earlier assistant's cached reports that may mention the file. */
 export async function applyIndex(env, files, index, user) {
   if (!files.length) return { changed: 0 };
   const ids = files.map((f) => f.id);

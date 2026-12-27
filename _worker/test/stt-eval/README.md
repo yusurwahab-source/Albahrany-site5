@@ -33,4 +33,4 @@ allowance (30 recordings are about 3 minutes of audio).
   Each term accepts digits or words (`12` or «اثنعش»).
 - **Character error rate** is a secondary measure. **Word error rate** is only indicative: Whisper
   often writes dialect in standard spelling, which counts as a word error even when it is right.
-- Sentences marked uncertain are quoted by Maha only with «تفريغ غير مؤكد».
+- Sentences marked uncertain must be shown as uncertain («تفريغ غير مؤكد»).

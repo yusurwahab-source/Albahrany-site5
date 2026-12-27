@@ -49,7 +49,8 @@ window.ABHQ = function (kit) {
   }
   function showNav() {
     document.getElementById('navBrain').hidden = !on();
-    if (on()) document.getElementById('navMaha').removeAttribute('data-primary');
+    // on phones the bar has four places: the brain takes the one of «المحادثات», which moves to «المزيد»
+    if (on()) { document.getElementById('navChats').removeAttribute('data-primary'); kit.setUnread(); }
   }
   /** Asked once per page load; a "no" is remembered for this browser tab, so ordinary staff cost nothing. */
   function start(redrawHome) {
@@ -64,11 +65,24 @@ window.ABHQ = function (kit) {
   function homeCard() {
     if (!on()) return null;
     var meta = h('span', { class: 'meta' }, 'اكتب ما تحتاجه، وهو يتولى الباقي');
-    var card = h('a', { class: 'ai-entry', href: '#/brain' }, icon('brain', 'ai-ic'), h('span', { class: 'txt' }, h('span', { class: 'name' }, NAME), meta), icon('chev'));
+    var card = h('a', { class: 'ai-entry', href: '#/brain' }, h('span', { class: 'hq-orb', 'aria-hidden': 'true' }, icon('brain')), h('span', { class: 'txt' }, h('span', { class: 'name' }, NAME), meta), h('span', { class: 'ai-go', 'aria-hidden': 'true' }, icon('chev')));
     var box = h('div', null, card);
     api('GET', 'hq/summary').then(function (d) {
       if (d.approvals.length) add(box, h('a', { class: 'card mem-home', href: '#/brain/work' }, icon('list'), h('span', null, waitingText(d.approvals.length)), icon('chev')));
     }, function () { /* the card alone is enough */ });
+    return box;
+  }
+  /** On Home: the team by name and job, those at work first. A tap opens the employee's card. */
+  function homeTeam() {
+    if (!on()) return null;
+    var box = h('section', { class: 'home-team' });
+    api('GET', 'hq/roles').then(function (d) {
+      if (!d.roles.length) return;
+      var rank = function (r) { return !r.enabled ? 2 : r.working ? 0 : 1; };
+      var list = d.roles.slice().sort(function (a, b) { return rank(a) - rank(b) || String(b.last_at || '').localeCompare(String(a.last_at || '')); });
+      add(box, [kit.sectionTitle('فريق العقل', d.roles.length, { href: '#/brain/team', label: 'المكتب والفريق' }),
+        h('ul', { class: 'hq-strip', tabindex: '0', 'aria-label': 'موظفو العقل' }, list.map(function (r) { return tile(r, d.can_edit); }))]);
+    }, function () { /* Home is complete without it */ });
     return box;
   }
   function waitingText(n) {
@@ -186,7 +200,7 @@ window.ABHQ = function (kit) {
   /** Says who the next message goes to, while the person talks to one employee. */
   function drawWho() {
     ui.who.hidden = !conv.role;
-    add(clear(ui.who), conv.role ? [h('span', null, 'تتحدث مع: ', h('b', null, conv.role.title)),
+    add(clear(ui.who), conv.role ? [h('span', { class: 'hq-who-id' }, conv.role.face ? h('span', { class: 'hq-face', 'data-dept': conv.role.face.department }, ABArt.avatar(conv.role.face)) : null, h('span', null, 'تتحدث مع: ', h('b', null, conv.role.title))),
       h('button', { class: 'link', type: 'button', onclick: function () { conv.role = null; draw(); ui.input.focus(); } }, 'العودة إلى العقل')] : null);
   }
   /** A new conversation with one employee, from their card. */
@@ -194,14 +208,14 @@ window.ABHQ = function (kit) {
     kit.dlg.close('link');
     conv = fresh(null);
     store(LAST, '');
-    if (r.name !== ORCHESTRATOR) conv.role = { name: r.name, title: r.title, ask: r.ask };
+    if (r.name !== ORCHESTRATOR) conv.role = { name: r.name, title: r.title, ask: r.ask, face: { name: r.name, department: r.department } };
     if (text) { var typed = stored(DRAFT).trim(); store(DRAFT, typed ? typed + '\n' + text : text); }
     kit.go('#/brain');
   }
   function welcome() {
-    if (conv.role) return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')), h('h2', null, conv.role.title),
+    if (conv.role) return h('div', { class: 'hq-welcome' }, conv.role.face ? h('span', { class: 'hq-face big', 'data-dept': conv.role.face.department }, ABArt.avatar(conv.role.face)) : null, h('h2', null, conv.role.title),
       h('p', null, 'اكتب طلبك، وسيعمل عليه هذا الموظف بنفس صلاحياتك.'), conv.role.ask ? h('div', { class: 'chips' }, sample(conv.role.ask)) : null);
-    return h('div', { class: 'hq-welcome' }, h('span', { class: 'maha-avatar', 'aria-hidden': 'true' }, icon('brain')),
+    return h('div', { class: 'hq-welcome' }, h('span', { class: 'hq-orb', 'aria-hidden': 'true' }, icon('brain')),
       h('h2', null, 'كيف أساعدك' + (me.name ? '، ' : ''), me.name ? h('bdi', null, me.name) : null, '؟'),
       h('p', null, me.dictation ? 'اكتب طلبك كما تتكلم، أو سجّله بصوتك، أو أرفق ملفًا.' : 'اكتب طلبك كما تتكلم، أو أرفق ملفًا.'),
       h('div', { class: 'chips' }, EXAMPLES.map(sample)));
@@ -511,6 +525,7 @@ window.ABHQ = function (kit) {
       showTeam(true);
     }), 20000);
   }
+  function deptLabel(key) { return DEPTS.concat([['other', 'أخرى']]).filter(function (x) { return x[0] === key || x[0] === 'other'; })[0][1]; }
   /** The departments that have employees, in the company's order. */
   function departments(d) {
     var known = DEPTS.map(function (x) { return x[0]; });
@@ -522,18 +537,13 @@ window.ABHQ = function (kit) {
     if (stored(VIEW3D)) return drawOffice(d);
     var y = window.scrollY;
     var busy = d.roles.filter(function (r) { return r.working; });
-    // sections the person opened stay open when the page is drawn again
-    var open = {};
-    document.querySelectorAll('.hq-team[data-dept]').forEach(function (s) { open[s.dataset.dept] = s.open; });
-    function row(r) { return member(r, d.can_edit); }
+    function tiles(list) { return h('ul', { class: 'hq-tiles' }, list.map(function (r) { return tile(r, d.can_edit); })); }
     kit.render([top('team'), viewSwitch(false),
       h('p', { class: 'chat-note' }, 'يختار العقل الموظف المناسب لكل طلب. لا تحتاج إلى إدارتهم.'),
       kit.sectionTitle('يعملون الآن', busy.length || null),
-      busy.length ? h('ul', { class: 'list' }, busy.map(row)) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'),
+      busy.length ? tiles(busy) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'),
       departments(d).map(function (x) {
-        var used = x.key === 'executive' || x.roles.some(function (r) { return r.last_at || !r.enabled; });
-        return h('details', { class: 'done-list hq-team', 'data-dept': x.key, open: x.key in open ? open[x.key] : used },
-          h('summary', null, x.label + ' (' + NUM.format(x.roles.length) + ')'), h('ul', { class: 'list' }, x.roles.map(row)));
+        return h('section', { class: 'hq-dept', 'data-dept': x.key, 'aria-label': x.label }, kit.sectionTitle(x.label, x.roles.length), tiles(x.roles));
       })]);
     window.scrollTo(0, y);
   }
@@ -597,18 +607,20 @@ window.ABHQ = function (kit) {
     function key(cls, text) { return h('li', null, h('span', { class: 'hq-lamp ' + cls, 'aria-hidden': 'true' }), text); }
     add(clear(o.under), room
       ? [h('div', { class: 'hq-room-head' }, h('h2', null, room.label), h('button', { class: 'btn light small', type: 'button', onclick: function () { o.back(); } }, 'كل الأقسام')),
-        h('ul', { class: 'list' }, room.roles.map(function (r) { return member(r, o.data.can_edit); }))]
+        h('ul', { class: 'hq-tiles' }, room.roles.map(function (r) { return tile(r, o.data.can_edit); }))]
       : [h('ul', { class: 'hq-key' }, key('on', 'يعمل الآن'), key('', 'متاح'), key('off', 'موقوف')),
-        h('p', { class: 'ai-meta' }, 'اضغط على قسم لدخوله، واسحب يمينًا أو يسارًا لتدوير المكتب. الحالات من السجل الفعلي.'), o.work ? boards(o.work) : null]);
+        h('p', { class: 'ai-meta' }, 'اضغط على اسم الموظف لفتح بطاقته، أو على اسم القسم للاقتراب منه، واسحب يمينًا أو يسارًا لتدوير الغرف. الحالات من السجل الفعلي.'), o.work ? boards(o.work) : null]);
   }
   function memberState(r) {
     if (!r.enabled) return 'موقوف';
     if (r.working) return 'يعمل الآن';
-    return r.last_at ? 'آخر عمل: ' + kit.ago(r.last_at) : 'لم يعمل بعد';
+    return r.last_at ? 'آخر عمل: ' + kit.ago(r.last_at) : 'متاح';
   }
-  function member(r, canEdit) {
-    return h('li', null, h('button', { class: 'main', type: 'button', onclick: function () { memberSheet(r, canEdit); } }, h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }),
-      h('span', { class: 'txt' }, h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, memberState(r))), icon('chev')));
+  function lamp(r) { return h('span', { class: 'hq-lamp ' + (!r.enabled ? 'off' : r.working ? 'on' : ''), 'aria-hidden': 'true' }); }
+  /** One employee: the face, the job and the state, all without opening anything. */
+  function tile(r, canEdit) {
+    return h('li', null, h('button', { class: 'hq-tile' + (!r.enabled ? ' off' : r.working ? ' on' : ''), type: 'button', 'data-dept': r.department, onclick: function () { memberSheet(r, canEdit); } },
+      h('span', { class: 'hq-face' }, ABArt.avatar(r)), h('span', { class: 'name' }, r.title), h('span', { class: 'meta' }, lamp(r), memberState(r))));
   }
   var DID = { refused: 'لم يعمل لأنه موقوف', enabled: 'شُغّل', disabled: 'أُوقف' };
   /** What one employee does, what it did, and the owner's switch. */
@@ -622,6 +634,8 @@ window.ABHQ = function (kit) {
     var missing = (r.waiting || []).filter(function (w) { return w.code !== 'off'; }); // the switch already says it is off
     function facts(title, list) { return list && list.length ? h('div', { class: 'hq-able' }, h('b', null, title), h('ul', null, list.map(function (t) { return h('li', null, t); }))) : null; }
     kit.sheet({ title: r.title, noFocus: true, body: [
+      h('div', { class: 'hq-card-head', 'data-dept': r.department }, h('span', { class: 'hq-face big' + (r.enabled ? '' : ' off') }, ABArt.avatar(r)),
+        h('span', null, h('b', null, deptLabel(r.department)), h('span', { class: 'meta' }, lamp(r), memberState(r)))),
       r.mission ? h('p', { class: 'hq-mission' }, r.mission) : null,
       missing.length ? h('div', { class: 'hq-waiting' }, h('b', null, 'ينقصه الآن'), h('ul', null, missing.map(function (w) { return h('li', null, w.text); }))) : null,
       facts('يستطيع', r.can), facts('لا يستطيع', r.cannot),
@@ -743,5 +757,5 @@ window.ABHQ = function (kit) {
       s.status !== 'approved' ? h('p', { class: 'ai-meta' }, live ? 'لا يستخدمها العقل قبل اعتمادها.' : 'تعمل في بيئة التجربة فقط، ولا يستخدمها النظام الفعلي قبل اعتمادها.') : null));
   }
 
-  return { on: on, start: start, show: show, homeCard: homeCard };
+  return { on: on, name: function () { return (on() && me.name) || ''; }, start: start, show: show, homeCard: homeCard, homeTeam: homeTeam };
 };

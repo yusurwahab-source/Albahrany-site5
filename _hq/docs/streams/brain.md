@@ -151,8 +151,18 @@ Extra tools (web search, T-022): pass `deps.tools = { name: { description, args,
 - `roleFor` order: named specialists, makers (final check, presentation, design, content), engineers, then research, development, risk and security, then office work. A design or a post about a discipline is not engineering.
 - Each of the 13 roles has a guide (migration 0205). The three study roles reach for the `research` skill, the presentation role for `pptx`.
 - Answers of the creative roles end with the note that nothing is published before the owner approves. The brain has no publishing tool: batches are published by the separate media agent (`media-automation`). There is no live link between the two yet.
-- The security reviewer has no tool for the activity log and has to say so.
+- **Checks of their own** (`checks.js`, migration 0206), from the records and without a model. Each has a tool for the model and a short request answered by rule:
+  - security reviewer: `security_check`, "راجع الأمان": who may change what, refused attempts, changed settings, roles and Telegram links. Needs `events.read`; private chat only; no names of private items.
+  - automation engineer: `find_repeated_work`, "شنو الشغل اللي يتكرر": tasks and the person's own requests that came back on 3 different days in 60 days.
+  - skills developer: `review_skills`, "راجع المهارات": runs, unfinished runs, average cost, never used. It does not judge the files a skill made.
+  - risk analyst: `project_risks`, "راجع مخاطر مشروع ...": late and unowned tasks, sent offers without a contract, changed sources, missing papers, no movement.
+- `LIMITS` in `checks.js` says what each of the four cannot do; code writes it under their answers.
 - The date and the hour support only a date or an hour in an answer, never an amount or a quantity (`nowFigures`).
+
+## Studies and their review (brain's part of T-023)
+- `study` follows the internet rules of `research`.
+- When a study has finished, `offerReviews` (in the coordination pass) sends its owner one notice, kind `review_offer`. "راجع الدراسة" prepares the review with its cost limit; only a yes starts it (`review_heavy_job`, also for other finished jobs through the model).
+- The review counts on the same task as the work, so the limit shown is what `budget.task_usd` has left for that task.
 
 ## Known limits
 - Links are only those people stated; the brain does not find dependencies in files by itself. Production holds none yet.

@@ -13,8 +13,8 @@ import { searchMemory } from '../memory.js';
 import { listRoles, setRoleEnabled } from '../roles.js';
 import * as execution from '../exec/index.js';
 import * as documentStream from './documents.js';
-import { clean, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
-import { parseControl, parseRecord, parseRegister, parseLatest, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
+import { clean, fold, norm, searchTerms, addresses, languageOf, namesLanguage } from './text.js';
+import { parseControl, parseRecord, parseRegister, parseLatest, parseCheck, asksRisks, asksStudyReview, asksLatest, asksShare, asksRetry, asksOpenQuestions, parseOffice, parseProjectState, PROJECT_STATES, parseHoldings, canComplete, saysShared, requestLimits, registerBody, findProject, roleFor, featureByKey, FEATURES, QUALITY, REASONS } from './control.js';
 import { recordGap, nextGap, openGaps, markAsked, answerGap, conflictIn } from './gaps.js';
 import { TOOLS, saveStatement, replaceRecord, documentItem, shareFiles } from './tools.js';
 import { provenance, versionStates, stateLine, statesNote, kindName } from './offers.js';
@@ -22,6 +22,7 @@ import { parseState, statedVersions, saveState, mayState, stateWords } from './s
 import { wantsSameCc, ccSources, ccLabel } from './mail.js';
 import { dutyRoster, workReview, reviewText, reviewItems, coordinationCheck, coordinationText, coordinationItems } from './office.js';
 import { findAlerts, alertsText } from './alerts.js';
+import { LIMITS, securityCheck, securityText, repeatedWork, repeatedText, skillsReview, skillsText, projectRisks, risksText } from './checks.js';
 import { DRAFT_NOTE } from './engineering.js';
 import { converse, figureBook } from './loop.js';
 import * as store from './store.js';
@@ -225,6 +226,14 @@ async function rules(ctx, text, deps) {
     return { basis: 'company', reply: alertsText(await findAlerts(db, ctx.user, all)) || 'ماكو شي منسي أو ينتظر قرارك بالسجلات.' };
   });
   if (office) return onDuty(ctx, 'coordination_officer', async () => { const r = await coordinationCheck(ctx); return { basis: 'company', reply: coordinationText(r, PROJECT_STATES), sources: coordinationItems(r).slice(0, 10) }; });
+  const check = parseCheck(text);
+  if (check) return onDuty(ctx, check, () => ownCheck(ctx, check));
+  if (asksRisks(text)) {
+    const p = findProject(fold(text), ctx.projects, ctx.conv.project_id).project || ctx.projects.find((x) => x.id === ctx.conv.project_id);
+    if (!p) return { basis: 'chat', reply: 'لأي مشروع؟ اكتب «راجع مخاطر مشروع» ويا اسمه.' };
+    return onDuty(ctx, 'risk_analyst', async () => { const r = await projectRisks(ctx, p.id); return { basis: 'company', reply: `${risksText(r)}\n\n${LIMITS.risk_analyst}`, sources: [{ kind: 'project', id: p.id, title: p.name }] }; });
+  }
+  if (asksStudyReview(text)) return studyReview(ctx);
   if (requestLimits(text).registerOnly) {
     const body = registerBody(text);
     return body ? onDuty(ctx, 'knowledge_manager', () => statement(ctx, { type: 'note', body })) : { basis: 'chat', reply: 'تمام، تسجيل فقط بدون أي شغل. شنو أسجل؟' };
@@ -248,6 +257,26 @@ async function rules(ctx, text, deps) {
   if (!parsed.rest.length) return out;
   const more = await think(ctx, [...parsed.rest, ...parsed.modifiers].join('. '), deps, { items: [] });
   return { ...more, reply: `${out.reply}\n\n${more.reply}`, pending: more.pending?.length ? more.pending : out.pending, sources: [...sources, ...(more.sources || [])] };
+}
+
+/** The checks of the security, automation and skills roles, answered from the records with what they cannot do. */
+async function ownCheck(ctx, name) {
+  const [run, text] = { security_reviewer: [securityCheck, securityText], automation_engineer: [repeatedWork, repeatedText], skills_developer: [skillsReview, skillsText] }[name];
+  const r = await run(ctx);
+  return r ? { basis: 'company', reply: `${text(r)}\n\n${LIMITS[name]}` } : { basis: 'chat', reply: 'هذا أعرضه بالمحادثة الخاصة، مو بالمجموعة.' };
+}
+
+/** "Review the study": the last finished one, prepared with its cost limit. Nothing starts before a yes. */
+async function studyReview(ctx) {
+  if (ctx.group) return { basis: 'chat', reply: 'المراجعة المدفوعة أجهزها بالمحادثة الخاصة، مو بالمجموعة.' };
+  const jobs = await ctx.jobs.listJobs(ctx.env, ctx.user), study = jobs.find((j) => j.status === 'done' && !j.reviewOf && j.skills?.some((s) => s.name === 'study'));
+  if (!study) return { basis: 'chat', reply: 'ما لكيت دراسة خلصانة حتى أراجعها.' };
+  if (jobs.some((j) => j.reviewOf === study.id && ['queued', 'running', 'stopping', 'done'].includes(j.status))) return { basis: 'chat', reply: 'هاي الدراسة عدها مراجعة، خلصانة أو دا تشتغل هسه.' };
+  const tool = TOOLS.review_heavy_job;
+  let args;
+  try { args = await tool.prepare(ctx, { id: study.id }); } catch (e) { if (e instanceof HttpError && e.status === 400) return { basis: 'chat', reply: 'وصلت هاي الدراسة حد كلفتها، فالمراجعة تحتاج حد أعلى للمهمة الواحدة.' }; throw e; }
+  const label = tool.label(args);
+  return { basis: 'chat', reply: `${label}\nأبدي؟ (نعم / لا)`, pending: [await store.ask(ctx.db, ctx.conv, ctx.user, { kind: 'confirmation', title: label, options: ['نعم', 'لا'], payload: { type: 'actions', actions: [{ tool: 'review_heavy_job', args, label }] } })] };
 }
 
 /** Work done by rule belongs to an office role too: a role that is off does nothing, and the others leave their trace. */
@@ -468,7 +497,7 @@ async function answerOpen(ctx, open, text) {
         const owner = await ctx.duty.owner(a.tool);
         if (owner) await ctx.duty.begin(owner);
         const r = await tools[a.tool].run(ctx, a.args); ctx.done.push(r.done || a.label); }
-      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : REFUSED[e.code] || e.message}`); }
+      catch (e) { if (!(e instanceof HttpError)) throw e; failed.push(`${a.label}: ${e.status === 403 ? 'يحتاج صلاحية' : REFUSED[e.code] || REASONS[e.code] || e.message}`); }
     }
     return { basis: 'action', reply: [...ctx.done, ...(failed.length ? ['ما كدرت أسوي: ' + failed.join('، ')] : [])].join('\n') };
   }
@@ -612,6 +641,7 @@ async function think(ctx, text, deps, files) {
       out.reply += '\n(مسودة فقط، ما انرسلت لأحد)';
       if (/(?<!\p{L})(?:ب|ال|بال)?مرفق|attach/iu.test(norm(r.reply)) && !r.files.length) out.reply += '\n(النص يذكر مرفق وماكو ملف وياه، لازم يتحدد قبل الإرسال)';
     }
+    if (LIMITS[role?.name] && ['company', 'general'].includes(r.basis)) out.reply += `\n\n${LIMITS[role.name]}`;
     if (role?.department === 'creative' && ['company', 'general'].includes(r.basis)) out.reply += '\nمسودة محتوى: ما تنشر قبل موافقة المالكة.';
     if (!ctx.list && role?.department === 'engineering' && ['company', 'general'].includes(r.basis) && !ctx.limits?.infoOnly && !ctx.limits?.preliminary) out.reply += `\n${DRAFT_NOTE}`;
     if (cc) out.reply += `\n(CC مأخوذ من ${ccLabel(cc)})`;

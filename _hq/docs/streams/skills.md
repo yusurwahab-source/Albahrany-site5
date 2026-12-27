@@ -24,6 +24,8 @@ Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629
 | pptx | Adapted | anthropics/skills @719bc4d | Apache-2.0 | Heavy lane | Presentations | Experimental: implemented, not run in the sandbox |
 | skill-creator | Reference | anthropics/skills @719bc4d | Apache-2.0 | Development only | Writing and evaluating our skills | Not copied: its scripts need the `claude` command line |
 
+Research (`skills/research/`, T-022) is described in `research.md`.
+
 ## Company documents (T-039)
 `skills/company_docs/`, class Custom, Experimental. Migration 0402. Proposed registry row:
 
@@ -34,13 +36,13 @@ Source of all: https://github.com/anthropics/skills at `719bc4d770751e89b8937629
 - **No logo is in the repository.** The company identity is kept in private HQ storage (table `document_identities`, migration 0403; pictures in R2 under `identities/`) and reaches a job as files, listed in `exec_job_files` like every other file. Code: `src/lib/skills/identities.js`.
   - `POST /api/identities` `{ identity, pictures: [{ name, base64 }] }` stores a draft, `POST /api/identities/:id/approve` approves it (both owner only), `GET /api/identities` lists. A new version replaces the old one only when approved.
   - `startJob(..., { skills: ['company_docs'], identity })`: a name, `'neutral'`, or nothing for the usual one (the first approved general identity). An `only_for` variant is sent only when named. Without an approved identity the job gets none and the skill uses `neutral`.
-  - **No real identity is stored yet.** Doing so is an upload and waits for the owner's yes.
-  - Needed from stream B: an optional `"identity"` in `start_heavy_job`, so that a conversation can ask for the neutral version or another letterhead. Until then a conversation always gets the usual one.
+  - The approved company identity is stored in production HQ since 2026-12-27 (owner's yes on a card; picture hash checked after the upload). Staging has none, so documents made there are neutral.
+  - A conversation can ask for the neutral version or a named letterhead through `identity` in `start_heavy_job`.
 - **Signatures and stamps** are never placed; only empty places are drawn.
 - **Prices** (`scripts/quote.py`, standard library): totals are computed and never stored; a missing price gives no total; "change the price only" returns the new offer and the list of changed figures. A test compares every other field.
 - Checked by eye on rendered pages with invented content: Arabic and English, mixed numbers and units, a table over a page break, the signature block. Rendered with LibreOffice, not opened in Word itself.
 - A model code can still break at its hyphen at the end of a line (`R-` / `410A`).
-- Owner's choice of letterhead: asked on a card on 2026-12-26, see the thread. Until then no company identity is approved.
+- Owner's choice of letterhead (D-050, 2026-12-27): the three logos, Al Bahrany at 60% of the header width and the other two smaller.
 
 ## Why adapted
 The sandbox documentation (read 2026-12-26) lists openpyxl, python-docx, python-pptx, pypdf, pandas, LibreOffice, Poppler, qpdf, pandoc and Chromium, but not docx-js, pptxgenjs, pdfplumber, reportlab, pdf2image or markitdown. With a closed network nothing can be installed, so the instructions use what is there. Added: right-to-left Arabic (python-docx and python-pptx have no support for it), A4, and "never invent, leave the place empty". Changes per skill are in each NOTICE.md; the upstream scripts are unmodified.
@@ -62,8 +64,8 @@ Nothing is added to `package.json`. Upstream scripts were read before copying: t
 - Arabic typed into PDF form fields may show unjoined letters in some viewers; FORMS.md gives another way.
 
 ## Blocked on the owner
-- Her choice of letterhead (T-039). Until then documents use the neutral version.
-- First real run: API key, monthly budget above 0 and approval to send files to Managed Agents (see `execution.md`).
+- First real run and any run that sends company files to a sandbox: her yes on a card. Budget (D-052) and model key are in place.
+- Publishing any of these skills (`approved`), after she has seen real results.
 
 ## Resume point
 After approval: one small real job per skill with synthetic files; check the `setup.sh` output, Arabic fonts and cost; have the owner look at the results; then set `status = 'approved'` with the result in `skill_versions.eval_result`.

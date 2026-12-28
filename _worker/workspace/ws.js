@@ -475,7 +475,7 @@
     var pickSel = h('select', { class: 'view-pick', 'aria-label': 'عرض الملفات' },
       h('option', { value: '' }, 'أحدث الملفات'),
       h('option', { value: 'none' }, 'غير المصنّفة'),
-      CATS.map(function (c) { return h('option', { value: c.key }, c.label); }));
+      CATS.map(function (c) { return h('option', { value: c.key }, catLabel(c.key)); }));
     var box = h('div', null, recentList(files, ''));
     pickSel.addEventListener('change', function () {
       var v = pickSel.value;
@@ -598,7 +598,7 @@
     clear(app);
     app.classList.toggle('chat-mode', tab === 'chat');
     document.body.classList.toggle('in-chat', tab === 'chat');
-    add(app, [crumbs, head, tabs, tab === 'tasks' ? [projectAlerts(project), drawChecklist(project, items)] : tab === 'deals' ? drawDeals(project) : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
+    add(app, [crumbs, head, path.length === 1 && tab !== 'chat' ? briefButton(project) : null, tabs, tab === 'tasks' ? [projectAlerts(project), drawChecklist(project, items)] : tab === 'deals' ? drawDeals(project) : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
     view.items = items;
@@ -728,7 +728,8 @@
 
   // ---------------------------------------------------------------- file card, selection, move, copy (V2 Phase 2)
   var CAT = {}, CATS = []; // document categories, from /me
-  function catLabel(k) { return (k && CAT[k]) || ''; }
+  var CAT_DIR = {}, DIR_LABEL = { in: 'وارد', out: 'صادر', own: 'داخلي' };
+  function catLabel(k) { return k && CAT[k] ? CAT[k] + (CAT_DIR[k] ? ' (' + DIR_LABEL[CAT_DIR[k]] + ')' : '') : ''; }
   function chunks(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
   /** Runs fn on each item one after the other; resolves to the results. */
   function seq(list, fn) {
@@ -879,7 +880,7 @@
       many ? h('option', { value: '' }, 'دون تغيير') : null,
       opts.upload ? h('option', { value: 'auto' }, 'حسب اسم كل ملف') : null,
       h('option', { value: 'none' }, 'غير مصنّف'),
-      CATS.map(function (c) { return h('option', { value: c.key }, c.label); }));
+      CATS.map(function (c) { return h('option', { value: c.key }, catLabel(c.key)); }));
     var hint = null;
     if (one) {
       cat.value = one.category || one.suggested || 'none';
@@ -985,6 +986,33 @@
     if (d.slice(0, 4) !== todayBgd().slice(0, 4)) o.year = 'numeric';
     try { return new Date(d + 'T00:00:00Z').toLocaleDateString('ar-IQ', o); } catch (e) { return d; }
   }
+  // ---------------------------------------------------------------- project summary
+  /** «ملخص المشروع»: a button under the project's name with the stage its files show; the text
+   *  opens in a sheet. Nothing is drawn while a project has no summary. */
+  function briefButton(project) {
+    var box = h('div', { class: 'brief-slot' });
+    api('GET', 'projects/' + project.id + '/brief').then(live(function (d) {
+      var b = d.brief;
+      if (!b) return;
+      var stage = (ME.brief_stages || []).filter(function (s) { return s.key === b.stage; })[0];
+      add(box, h('button', { class: 'brief-btn', type: 'button', onclick: function () { briefSheet(project, b, stage); } },
+        h('span', { class: 'brief-title' }, 'ملخص المشروع'),
+        stage ? h('span', { class: 'deal-stage' }, stage.label) : null,
+        h('span', { class: 'brief-when' }, 'حُدّث ' + ago(b.updated_at))));
+    }), function () {});
+    return box;
+  }
+  function briefSheet(project, b, stage) {
+    var out = [h('p', { class: 'sheet-note' }, (stage ? 'الحالة: ' + stage.label + ' · ' : '') + 'آخر تحديث ' + date(b.updated_at) + '. مكتوب من قراءة ملفات المشروع، وليس بديلاً عن سجل المعاملات.')], list = null;
+    b.body.split('\n').forEach(function (l) {
+      if (!l.trim()) { list = null; return; }
+      if (l.indexOf('## ') === 0) { list = null; out.push(h('h3', { class: 'brief-h' }, l.slice(3))); }
+      else if (l.indexOf('- ') === 0) { if (!list) { list = h('ul', { class: 'brief-list' }); out.push(list); } add(list, h('li', null, l.slice(2))); }
+      else { list = null; out.push(h('p', { class: 'brief-p' }, l)); }
+    });
+    sheet({ title: 'ملخص ' + project.name, body: [h('div', { class: 'brief-body' }, out)], actions: [{ label: 'إغلاق' }] });
+  }
+
   function drawDeals(project) {
     var box = h('div', { class: 'deals' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
     var steps = ME.deal_steps || [];
@@ -2784,7 +2812,7 @@
   // ---------------------------------------------------------------- start
   api('GET', 'me').then(function (d) {
     ME = d;
-    (d.categories || []).forEach(function (c) { CAT[c.key] = c.label; CATS.push(c); });
+    (d.categories || []).forEach(function (c) { CAT[c.key] = c.label; if (c.dir) CAT_DIR[c.key] = c.dir; CATS.push(c); });
     (d.event_categories || []).forEach(function (c) { ECAT[c.key] = c.label; ECATS.push(c); });
     document.getElementById('who').textContent = person(d.email);
     document.getElementById('whoFull').textContent = d.email;

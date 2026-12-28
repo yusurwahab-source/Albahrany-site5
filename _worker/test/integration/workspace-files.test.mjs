@@ -29,8 +29,8 @@ const bytesOf = async (id) => new Uint8Array(await (await fetch(w.base + '/api/w
 
 test('the categories come with /me; an upload gets the category its name suggests and is not approved', async () => {
   const me = (await call('me')).body;
-  assert.equal(me.categories.length, 11);
-  assert.deepEqual(me.categories[0], { key: 'quotation', label: 'عروض الأسعار' });
+  assert.equal(me.categories.length, 18);
+  assert.deepEqual(me.categories.find((c) => c.key === 'supplier_offer'), { key: 'supplier_offer', label: 'عروض الموردين', dir: 'in' });
   const p = await folder('مشروع الفهرسة');
   const r = await upload(p, 'عرض سعر مكيفات.pdf');
   assert.equal(r.status, 201);

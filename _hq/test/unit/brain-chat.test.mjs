@@ -184,7 +184,7 @@ test('attachments: only the sender\'s own inbox, filed without analysis, no mode
   const documents = { ingestFile: async (e, user, f) => { seen.push(f.fileName); return { documentId: 'doc_1', versionId: 'ver_1' }; } };
   const m = scripted();
   const r = await handleMessage(env, u.owner, { text: '', attachments: [{ r2Key: 'inbox/usr_owner/a', name: 'مخطط.pdf', mime: 'application/pdf' }] }, { documents, ...m });
-  assert.deepEqual(seen, ['مخطط.pdf']); assert.equal(m.calls.length, 0); assert.deepEqual(r.files, [{ versionId: 'ver_1', name: 'مخطط.pdf' }]);
+  assert.deepEqual(seen, ['مخطط.pdf']); assert.equal(m.calls.length, 0); assert.deepEqual(r.stored, [{ versionId: 'ver_1', name: 'مخطط.pdf' }]); assert.deepEqual(r.files, []);   // what was sent is not something that was made
   await assert.rejects(() => handleMessage(env, u.owner, { text: '', attachments: [{ r2Key: 'inbox/usr_staff/b', name: 'x', mime: 'x' }] }, { documents }), /attachment/);
 });
 
@@ -483,8 +483,8 @@ test('Test 1: files sent in chat are filed under the project, and the latest of 
   assert.match(second.reply, /مجمع النخيل/);
   const kind = (await f.db.prepare('SELECT kind FROM documents').first()).kind;
   const r = await handleMessage(f.env, f.u.owner, { conversationId: f.cnv, text: 'شنو آخر نسخة من عرضنا؟' }, scripted({ tool: 'current_document', args: { kind } },
-    (q) => { const t = lastContent(q); assert.match(t, /"why":/); assert.match(t, /R1/); return { reply: 'آخر نسخة هي R2.', basis: 'company', sources: [second.files[0].versionId], files: [second.files[0].versionId] }; }));
-  assert.deepEqual(r.files, [{ versionId: second.files[0].versionId, name: 'quotation-nakheel R2.docx' }]);
+    (q) => { const t = lastContent(q); assert.match(t, /"why":/); assert.match(t, /R1/); return { reply: 'آخر نسخة هي R2.', basis: 'company', sources: [second.stored[0].versionId], files: [second.stored[0].versionId] }; }));
+  assert.deepEqual(r.files, [{ versionId: second.stored[0].versionId, name: 'quotation-nakheel R2.docx' }]);
 });
 
 test('a file already stored, or one that cannot be read, is said plainly', async () => {
@@ -499,7 +499,7 @@ test('without a budget a question is answered from the documents too, word for w
   const d = await f.send('spec.docx', ['The compressor warranty period is 18 months from delivery']);
   await setSetting(f.db, f.u.owner, 'budget.monthly_usd', 0);
   const r = await handleMessage(f.env, f.u.owner, { text: 'compressor warranty' }, scripted());
-  assert.match(r.reply, /18 months/); assert.equal(r.sources[0].id, d.files[0].versionId);
+  assert.match(r.reply, /18 months/); assert.equal(r.sources[0].id, d.stored[0].versionId);
 });
 
 test('two passages of one file both stay as evidence', async () => {

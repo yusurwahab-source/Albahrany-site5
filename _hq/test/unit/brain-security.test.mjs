@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb, seedUsers } from '../helpers.mjs';
+import { figureBook } from '../../src/lib/brain/loop.js';
 import { handleMessage } from '../../src/lib/brain/index.js';
 import { TOOLS } from '../../src/lib/brain/tools.js';
 import { setSetting } from '../../src/lib/settings.js';
@@ -140,11 +141,11 @@ test('a file name cannot open a new line in what the model reads', async () => {
 
 // --- every tool, every role -------------------------------------------------------------------
 /** Tools that touch nothing of the company: arithmetic, a list shown under the reply, the text of an approved skill. */
-const OPEN = ['calculate', 'equipment_list', 'use_skill'];
+const OPEN = ['calculate', 'convert', 'equipment_list', 'use_skill'];
 const ARGS = {
   search_memory: { query: 'مورد' }, save_memory: { type: 'note', title: 'x', body: 'نص' }, correct_memory: { id: 'mem_1', body: 'نص' }, create_task: { title: 'x' }, update_task: { id: 'tsk_1', text: 'x' },
   create_reminder: { text: 'x', due_at: '2030-01-02T10:00:00+03:00' }, register_project: { name: 'جديد' }, set_project_state: { project: 'ent_1', state: 'done' }, project_risks: { project: 'ent_1' },
-  link_items: { item: 'ver_1', depends_on: 'mem_1' }, show_links: { id: 'ver_1' }, search_documents: { query: 'pump' }, similar_projects: { keywords: ['pump', 'fan'] }, read_document: { id: 'ver_1' }, current_document: { kind: 'spec', project: 'ent_1' },
+  link_items: { item: 'ver_1', depends_on: 'mem_1' }, show_links: { id: 'ver_1' }, search_documents: { query: 'pump' }, list_documents: {}, convert: { value: 5, from: 'kW', to: 'W' }, similar_projects: { keywords: ['pump', 'fan'] }, read_document: { id: 'ver_1' }, current_document: { kind: 'spec', project: 'ent_1' },
   record_gap: { question: 'سؤال', options: [] }, change_setting: { key: 'feature.marketing', value: false }, start_heavy_job: { goal: 'x' }, review_heavy_job: { id: 'job_1' }, cancel_heavy_job: { id: 'job_1' },
 };
 const NOT_FOR = { partner: ['change_setting'], staff: ['change_setting', 'start_heavy_job', 'cancel_heavy_job', 'review_heavy_job'] };
@@ -154,7 +155,7 @@ async function tryTool(name, role) {
   await s.db.prepare("INSERT INTO entities (id, kind, name, status, created_at) VALUES ('ent_1', 'project', 'الف', 'open', '2030-01-01')").run();
   const user = role === 'nobody' ? { ...s.u.staff, role: 'nobody' } : s.u[role];
   const ctx = { env: s.env, db: s.db, user, group: false, conv: { id: 'cnv_1', project_id: null, channel: 'workspace' }, messageId: 'msg_1', now: '2030-01-01T10:00', evidence: new Map([['ver_1', { kind: 'document', id: 'ver_1', documentId: 'doc_1', title: 'pump' }], ['mem_1', { kind: 'memory_record', id: 'mem_1', title: 'm' }]]),
-    documents: await import('../../src/lib/brain/documents.js'), jobs: await import('../../src/lib/exec/index.js'), users: Object.values(s.u).map(({ id, name: n }) => ({ id, name: n })), projects: [], skills: [], heavySkills: [], identities: [], visibility: 'shared', done: [], waiting: [], figures: () => new Set(), support() {} };
+    documents: await import('../../src/lib/brain/documents.js'), jobs: await import('../../src/lib/exec/index.js'), users: Object.values(s.u).map(({ id, name: n }) => ({ id, name: n })), projects: [], skills: [], heavySkills: [], identities: [], visibility: 'shared', done: [], waiting: [], ...figureBook(), trace: { add: async () => {}, about() {} } };
   ctx.duty = dutyRoster(ctx);
   const tool = TOOLS[name];
   try { const a = tool.prepare ? await tool.prepare(ctx, ARGS[name] || {}) : ARGS[name] || {}; await tool.run(ctx, a); return 'ran'; } catch (e) { return e.status || String(e.message); }

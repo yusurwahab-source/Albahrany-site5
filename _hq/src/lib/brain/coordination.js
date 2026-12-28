@@ -1,7 +1,7 @@
 // The coordination pass, run by the scheduler. An approved source changed: everything built on it is flagged and the
 // people who own it get one task each. Once a week, when switched on, an internal review. Records and rules only:
 // no model is called here, nothing it writes can start it again, and every step can be repeated safely.
-import { newId, nowIso } from '../util.js';
+import { newId, nowIso, jobTitle } from '../util.js';
 import { logEvent } from '../events.js';
 import { scopeFor, canUseVisibility } from '../permissions.js';
 import { getSetting } from '../settings.js';
@@ -50,7 +50,7 @@ async function offerReviews(db, nowMs) {
     if (!(await getSetting(db, 'feature.heavy_tasks', scope, true)) || (await db.prepare("SELECT status FROM roles_registry WHERE name = 'quality_assurance'").first())?.status === 'disabled') continue;
     if (!(await db.prepare("INSERT OR IGNORE INTO coordination_state (key, value) VALUES (?, 'offered')").bind('review_offer:' + j.id).run()).meta.changes) continue;
     await logEvent(db, { actor: { kind: 'role', id: OFFICER }, type: 'notice.pending', subjectKind: 'user', subjectId: j.owner_id, data: { userId: j.owner_id, kind: 'review_offer', jobId: j.id,
-      text: `خلصت الدراسة: ${j.goal.slice(0, 200)}\nتريد مراجعة مستقلة قبل ما تعتمد عليها؟ هي مدفوعة، وأعرض حد كلفتها قبل ما تبدي. اكتب «راجع الدراسة».` } });
+      text: `خلصت الدراسة: ${jobTitle(j.goal)}\nتريد مراجعة مستقلة قبل ما تعتمد عليها؟ هي مدفوعة، وأعرض حد كلفتها قبل ما تبدي. اكتب «راجع الدراسة».` } });
   }
 }
 

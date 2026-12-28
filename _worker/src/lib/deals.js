@@ -4,6 +4,7 @@ import { cleanLine } from './util.js';
 
 export const STEPS = [
   { key: 'request', label: 'استلام طلب الزبون', short: 'طلب' },
+  { key: 'study', label: 'دراسة أو تصميم أولي', short: 'دراسة' },
   { key: 'supplier_offer', label: 'عرض المورد', short: 'عرض مورد' },
   { key: 'group_offer', label: 'تسعير شركة المجموعة', short: 'تسعير' },
   { key: 'our_offer', label: 'عرض البحراني', short: 'عرض' },
@@ -12,6 +13,7 @@ export const STEPS = [
   { key: 'contract_draft', label: 'مسودة العقد', short: 'مسودة عقد' },
   { key: 'signed', label: 'توقيع العقد', short: 'عقد موقّع' },
   { key: 'payment', label: 'استلام الدفعة الأولى', short: 'دفعة أولى' },
+  { key: 'purchase', label: 'عقد الشراء من المورد', short: 'عقد شراء' },
   { key: 'delivery', label: 'التوريد والتنصيب', short: 'تنفيذ' },
   { key: 'handover', label: 'الاستلام النهائي', short: 'استلام نهائي' },
 ];

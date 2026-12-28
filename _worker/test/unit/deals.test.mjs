@@ -7,6 +7,9 @@ test('step keys are unique and each has both labels', () => {
   assert.equal(new Set(STEPS.map((s) => s.key)).size, STEPS.length);
   for (const s of STEPS) assert.ok(/^[a-z_]{1,30}$/.test(s.key) && s.label && s.short, s.key);
   assert.ok(isStep('our_offer'));
+  const keys = STEPS.map((x) => x.key);
+  assert.ok(keys.indexOf('request') < keys.indexOf('study') && keys.indexOf('study') < keys.indexOf('supplier_offer'));
+  assert.ok(keys.indexOf('signed') < keys.indexOf('purchase') && keys.indexOf('purchase') < keys.indexOf('delivery'));
   assert.ok(!isStep('toString'));
 });
 

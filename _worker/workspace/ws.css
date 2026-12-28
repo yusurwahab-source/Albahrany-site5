@@ -600,3 +600,13 @@ dialog.sheet label:has(textarea) + .field-hint { margin-block-start: 0; }
 .deal-next { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--ice-50); font-size: 14px; }
 .deal-next.late { background: var(--warn-bg); color: var(--warn-ink); }
 .deal.closed .deal-steps { opacity: .7; }
+
+/* project summary */
+.brief-slot:empty { display: none; }
+.brief-btn { display: flex; align-items: center; gap: 10px; inline-size: 100%; margin-block: 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-1); color: inherit; font: inherit; text-align: start; cursor: pointer; flex-wrap: wrap; }
+.brief-title { font-weight: 600; flex: 1 1 auto; }
+.brief-when { flex: 1 0 100%; color: var(--muted); font-size: 13px; }
+.brief-body { text-align: start; }
+.brief-h { margin-block: 16px 6px; font-size: 16px; }
+.brief-p { margin-block: 0 8px; line-height: 1.7; }
+.brief-list { margin: 0 0 8px; padding-inline-start: 20px; line-height: 1.7; }

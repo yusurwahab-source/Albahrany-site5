@@ -2,14 +2,24 @@
 // a category suggested from the file name by simple rules (never an AI call), and the checks for
 // the index fields. The page gets the list from GET /api/workspace/me.
 
+// `dir` is the paper's direction for the company: 'in' (received, «وارد»), 'out' (issued by us,
+// «صادر») or 'own' (internal work). Papers with no fixed direction carry none. `quotation` and
+// `letter` are kept for papers whose direction nobody stated yet.
 export const CATEGORIES = [
-  { key: 'quotation', label: 'عروض الأسعار' },
+  { key: 'client_request', label: 'طلبات الزبون ومستنداته', dir: 'in' },
+  { key: 'rfq', label: 'طلبات التسعير للموردين', dir: 'out' },
+  { key: 'supplier_offer', label: 'عروض الموردين', dir: 'in' },
+  { key: 'our_offer', label: 'عروض البحراني', dir: 'out' },
+  { key: 'quotation', label: 'عروض أسعار (الجهة غير محددة)' },
   { key: 'contract', label: 'العقود' },
+  { key: 'invoice', label: 'الفواتير والوصولات' },
+  { key: 'study', label: 'الدراسات والحسابات', dir: 'own' },
   { key: 'drawing', label: 'المخططات الهندسية' },
   { key: 'spec', label: 'المواصفات الفنية' },
   { key: 'boq', label: 'جداول الكميات' },
-  { key: 'invoice', label: 'الفواتير' },
-  { key: 'letter', label: 'المراسلات' },
+  { key: 'letter_in', label: 'الكتب الواردة', dir: 'in' },
+  { key: 'letter_out', label: 'الكتب الصادرة', dir: 'out' },
+  { key: 'letter', label: 'مراسلات أخرى' },
   { key: 'report', label: 'التقارير' },
   { key: 'image', label: 'الصور' },
   { key: 'catalogue', label: 'الكتالوجات' },
@@ -36,7 +46,11 @@ const BY_EXT = {
 // words must stand alone (so "plan" does not match "explanation"); Arabic stems may carry prefixes
 // such as ال / و / ب.
 const RULES = [
-  ['quotation', ['عرض سعر', 'عروض اسعار', 'عرض فني', 'تسعير'], ['quotation', 'quote', 'offer', 'rfq', 'proforma']],
+  ['rfq', ['طلب تسعير', 'طلبات التسعير', 'طلب عرض سعر', 'طلب تصنيع'], ['rfq', 'request for quotation']],
+  ['supplier_offer', ['عرض مورد', 'عرض المورد', 'عروض الموردين', 'فاتوره اوليه'], ['proforma', 'supplier offer']],
+  ['our_offer', ['عرض البحراني', 'عروض البحراني'], []],
+  ['study', ['حساب الاحمال', 'مذكره حسابيه', 'تصميم اولي', 'دراسه'], ['calcs', 'calculation', 'calculations', 'load calculation']],
+  ['quotation', ['عرض سعر', 'عروض اسعار', 'عرض فني', 'تسعير'], ['quotation', 'quote', 'offer']],
   ['boq', ['جدول الكميات', 'جداول الكميات', 'كميات'], ['boq', 'bill of quantities', 'quantities']],
   ['invoice', ['فاتوره', 'فواتير'], ['invoice', 'inv', 'receipt']],
   ['contract', ['عقد', 'عقود', 'اتفاقيه', 'ملحق عقد'], ['contract', 'agreement', 'subcontract', 'po', 'purchase order']],
@@ -44,11 +58,13 @@ const RULES = [
   ['catalogue', ['كتالوج', 'كاتلوج', 'بروشور'], ['catalog', 'catalogue', 'brochure']],
   ['drawing', ['مخطط', 'مخططات', 'خارطه', 'خرائط'], ['drawing', 'drawings', 'dwg', 'layout', 'shop drawing', 'as built', 'plan', 'plans', 'section', 'elevation']],
   ['report', ['تقرير', 'تقارير', 'محضر'], ['report', 'mom', 'minutes', 'inspection', 'commissioning', 'test report']],
+  ['letter_in', ['كتاب وارد', 'وارد'], ['incoming']],
+  ['letter_out', ['كتاب صادر', 'صادر'], ['outgoing']],
   ['letter', ['كتاب', 'رساله', 'مراسله', 'مراسلات', 'خطاب', 'مذكره'], ['letter', 'memo', 'correspondence', 'email', 'transmittal', 'rfi']],
 ];
 const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const COMPILED = RULES.map(([key, ar, en]) => [key, new RegExp(
-  '(?:^|\\s)(?:ال|و|ب|لل|وال|بال)?(?:' + ar.map(esc).join('|') + ')|(?:^|[^a-z])(?:' + en.map(esc).join('|') + ')(?![a-z])',
+  '(?:^|\\s)(?:ال|و|ب|لل|وال|بال)?(?:' + ar.map(esc).join('|') + ')' + (en.length ? '|(?:^|[^a-z])(?:' + en.map(esc).join('|') + ')(?![a-z])' : ''),
 )]);
 
 /** The category a file name suggests, or null when no rule matches. */

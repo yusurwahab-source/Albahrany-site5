@@ -9,6 +9,7 @@ import { listTasks } from '../lib/tasks.js';
 import { getSetting, setSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
+import { jobTitle } from '../lib/util.js';
 import { listRoles, setRoleEnabled } from '../lib/roles.js';
 import { roleProfiles } from '../lib/brain/profiles.js';
 import { routes as systemRoutes } from './workspace-system.js';
@@ -61,7 +62,7 @@ const ACTIVE = ['queued', 'running', 'stopping'];
 async function recentJobs(env, user, money) {
   if (!(await scopeFor(env.HQ_DB, user, 'job.read'))) return [];
   return (await listJobs(env, user)).slice(0, 10).map((j) => ({
-    id: j.id, goal: j.goal.slice(0, 200), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
+    id: j.id, goal: jobTitle(j.goal), status: j.status, active: ACTIVE.includes(j.status), stop_reason: j.stopReason,
     last_progress: j.lastProgress ? j.lastProgress.slice(0, 200) : null,
     ...(money ? { usd: j.usd, budget_usd: j.budgetUsd } : {}),
   }));
@@ -150,6 +151,9 @@ const ALWAYS_ON = 'executive_orchestrator';   // the conversation itself; switch
 const TURN_MS = 15 * 60000;                   // a start without an end is older than any turn: the turn was cut off
 const JOBS_ACTIVE = `status IN (${ACTIVE.map((s) => `'${s}'`).join(',')})`;
 
+const GOALS = { find_offers: 'إيجاد نسخ العروض', compare_offers: 'جدول المقارنة', check_comparison: 'تدقيق العملة والنطاق', answer: 'الإجابة عن طلب', by_rule: 'الإجابة من السجلات' };
+const MAKES = new Set(['find_offers', 'compare_offers', 'check_comparison']);   // work with a result of its own, not the reply itself
+
 async function team(request, env, user) {
   const db = env.HQ_DB;
   const roles = await listRoles(db, user), profiles = await roleProfiles(env, user);
@@ -159,9 +163,15 @@ async function team(request, env, user) {
       FROM events WHERE subject_kind = 'role' GROUP BY subject_id`).bind(month).all()).results;
   const jobs = (await db.prepare(`SELECT role name, MAX(COALESCE(finished_at, created_at)) last, SUM(CASE WHEN ${JOBS_ACTIVE} THEN 1 ELSE 0 END) active,
       SUM(CASE WHEN status = 'done' AND finished_at >= ? THEN 1 ELSE 0 END) done FROM exec_jobs WHERE role IS NOT NULL GROUP BY role`).bind(month).all()).results;
+  // work handed from one employee to another today: who, to whom and how it ended, never what about
+  const handed = (await db.prepare(`SELECT from_role, role, goal, status, code, attempts, created_at, finished_at FROM brain_delegations WHERE created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 12`).bind(nowIso(now - 864e5)).all()).results;
+  const titleOf = new Map(roles.map((r) => [r.name, r.definition.title_ar]));
   const turnOf = new Map(turns.map((t) => [t.name, t])), jobOf = new Map(jobs.map((j) => [j.name, j]));
   return json({
     can_edit: !!(await scopeFor(db, user, 'roles.write')),
+    handovers: handed.map((d) => ({ from: titleOf.get(d.from_role) || d.from_role, to: titleOf.get(d.role) || d.role, role: d.role, goal: GOALS[d.goal] || (/^(?:create|update)_/.test(d.goal) ? 'تسجيل مهمة أو تذكير' : 'جزء من طلب'), made: MAKES.has(d.goal),
+      // begun and never ended: the turn was cut off
+      status: d.status === 'working' && now - Date.parse(d.created_at) > TURN_MS ? 'failed' : d.status, code: d.code, at: d.finished_at || d.created_at })),
     roles: roles.map((r) => {
       const t = turnOf.get(r.name) || {}, j = jobOf.get(r.name) || {};
       const inTurn = !!t.started && !(t.finished >= t.started) && now - Date.parse(t.started) < TURN_MS;
@@ -183,7 +193,7 @@ async function teamMember(request, env, user, match) {
   const jobs = (await scopeFor(db, user, 'job.read')) ? (await listJobs(env, user)).filter((j) => j.role === name).slice(0, 5) : [];
   return json({
     history: rows.map((e) => ({ type: e.type.slice(5), at: e.at, outcome: JSON.parse(e.data || '{}').outcome || null })),
-    jobs: jobs.map((j) => ({ id: j.id, goal: j.goal.slice(0, 200), status: j.status, at: j.finishedAt || j.createdAt })),
+    jobs: jobs.map((j) => ({ id: j.id, goal: jobTitle(j.goal), status: j.status, at: j.finishedAt || j.createdAt })),
   });
 }
 

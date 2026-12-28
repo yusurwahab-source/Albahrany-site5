@@ -271,6 +271,32 @@ test('the 3D office: the same states, a room, a person, and back to the list', a
   assert.deepEqual(page.errors.concat(desk.errors), []);
 });
 
+test('a comparison is a real table that scrolls by itself; hand-overs are shown from the records only', async () => {
+  const page = await open(PHONE);
+  await go(page, '/brain/team');
+  await page.locator('.hq-dept').first().waitFor();
+  assert.equal(await page.getByText('تسليم العمل بين الموظفين').count(), 0, 'nothing handed over, nothing shown');
+  const at = new Date().toISOString();
+  await hq.state.db.prepare("INSERT INTO brain_delegations (id, message_id, from_role, role, goal, status, created_at, finished_at) VALUES ('dlg_1','m1','executive_orchestrator','document_controller','find_offers','done',?,?), ('dlg_2','m1','executive_orchestrator','quotation_specialist','compare_offers','failed',?,?)").bind(at, at, at, at).run();
+  await page.reload();
+  const list = page.locator('.hq-hand li');
+  await list.first().waitFor();
+  assert.equal(await list.count(), 2);
+  await page.locator('.hq-hand li', { hasText: 'جدول المقارنة' }).getByText(/لم يكتمل/).waitFor();
+  await page.locator('.hq-hand li', { hasText: 'إيجاد نسخ العروض' }).getByText(/اكتمل/).waitFor();
+  await noOverflow(page);
+  await shot(page, 'phone-handovers');
+  await go(page, '/brain');
+  await page.getByRole('button', { name: 'محادثة جديدة' }).click();
+  await say(page, 'مقارنة\n| البند | عرضنا | عرض المورد |\n| --- | --- | --- |\n| السعر | 12,500 دولار | <b>10,000</b> دولار |\nفرق السعر مذكور');
+  await page.locator('.hq-table tbody td').first().waitFor();
+  assert.deepEqual(await page.locator('.hq-table').last().locator('thead th').allTextContents(), ['البند', 'عرضنا', 'عرض المورد']);
+  assert.equal(await page.locator('.hq-table').last().locator('tbody td').last().textContent(), '<b>10,000</b> دولار', 'markup stays text');
+  await noOverflow(page);
+  await shot(page, 'phone-table');
+  assert.deepEqual(page.errors, []);
+});
+
 test('without WebGL the team page says so and shows the list', async () => {
   const page = await open(PHONE);
   await page.addInitScript(() => { localStorage.setItem('ab-hq-3d', '1'); HTMLCanvasElement.prototype.getContext = () => null; });

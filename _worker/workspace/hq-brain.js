@@ -225,7 +225,7 @@ window.ABHQ = function (kit) {
   function bubble(m, last) {
     var mine = m.direction === 'in';
     var parts = [];
-    if (mine) { if (m.text) parts.push(h('p', { class: 'text', dir: 'auto' }, m.text)); } else parts.push(kit.aiText(m.text));
+    if (mine) { if (m.text) parts.push(h('p', { class: 'text', dir: 'auto' }, m.text)); } else parts.push(replyBody(m.text));
     if (m.attachments && m.attachments.length) parts.push(h('ul', { class: 'hq-files' }, m.attachments.map(function (f) { return h('li', null, icon(kit.fileIcon(f.name)), h('bdi', null, plain(f.name))); })));
     if (m.files && m.files.length) parts.push(h('ul', { class: 'hq-files' }, m.files.map(function (f) { return h('li', null, fileLink(f)); })));
     if (m.sources && m.sources.length) parts.push(h('details', { class: 'hq-sources' }, h('summary', null, 'المصادر (' + NUM.format(m.sources.length) + ')'), h('ul', null, m.sources.map(function (s) { return h('li', null, h('bdi', null, s.title), s.kind === 'opportunity' ? h('span', { class: 'tag warn' }, 'كلام زائر، غير مؤكد') : null); }))));
@@ -240,6 +240,24 @@ window.ABHQ = function (kit) {
     if (m.failed) parts.push(h('p', { class: 'when err' }, kit.errText(m.failed)), h('button', { class: 'btn light small', type: 'button', onclick: function () { retry(m); } }, 'إعادة الإرسال'));
     else if (m.created_at) parts.push(h('span', { class: 'when' }, kit.clock(m.created_at)));
     return h('div', { class: 'msg ' + (mine ? 'mine' : 'hq-msg') }, h('div', { class: 'bubble' }, parts));
+  }
+  /** The reply, with a comparison as a real table: a block of lines that begin and end with "|". */
+  function replyBody(text) {
+    var out = h('div', { class: 'hq-reply' }), plainLines = [], rows = [];
+    function cells(line) { return line.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }); }
+    function flush() {
+      if (plainLines.join('').trim()) add(out, kit.aiText(plainLines.join('\n')));
+      plainLines = [];
+      if (rows.length) add(out, h('div', { class: 'hq-table', tabindex: '0', role: 'region', 'aria-label': 'جدول' }, h('table', null,
+        h('thead', null, h('tr', null, rows[0].map(function (c) { return h('th', { scope: 'col', dir: 'auto' }, c); }))),
+        h('tbody', null, rows.slice(1).map(function (r) { return h('tr', null, r.map(function (c, i) { return i ? h('td', { dir: 'auto' }, c) : h('th', { scope: 'row', dir: 'auto' }, c); })); })))));
+      rows = [];
+    }
+    String(text || '').split('\n').forEach(function (line) {
+      if (/^\s*\|.*\|\s*$/.test(line)) { if (!rows.length) flush(); if (!/^[\s|:-]+$/.test(line)) rows.push(cells(line)); } else { if (rows.length) flush(); plainLines.push(line); }
+    });
+    flush();
+    return out;
   }
   /** A file name as it is: direction marks, which can make "x.exe" read as "x.pdf", are shown as "_". */
   function plain(name) { return String(name || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_'); }
@@ -541,11 +559,19 @@ window.ABHQ = function (kit) {
     kit.render([top('team'), viewSwitch(false),
       h('p', { class: 'chat-note' }, 'يختار العقل الموظف المناسب لكل طلب. لا تحتاج إلى إدارتهم.'),
       kit.sectionTitle('يعملون الآن', busy.length || null),
-      busy.length ? tiles(busy) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'),
+      busy.length ? tiles(busy) : h('p', { class: 'empty-inline' }, 'لا أحد يعمل الآن.'), handovers(d),
       departments(d).map(function (x) {
         return h('section', { class: 'hq-dept', 'data-dept': x.key, 'aria-label': x.label }, kit.sectionTitle(x.label, x.roles.length), tiles(x.roles));
       })]);
     window.scrollTo(0, y);
+  }
+  var ENDED = { done: 'اكتمل', failed: 'لم يكتمل', refused: 'لم يبدأ، الموظف موقوف', working: 'قيد العمل', handed: 'سُلّم' };
+  /** Work passed between employees in the last day, newest first, as the records have it. */
+  function handovers(d) {
+    var list = d.handovers || [];
+    return list.length ? h('section', { class: 'hq-dept', 'aria-label': 'تسليم العمل' }, kit.sectionTitle('تسليم العمل بين الموظفين'), h('ul', { class: 'hq-steps hq-hand' }, list.slice(0, 8).map(function (x) {
+      return h('li', null, h('b', null, x.from), ' سلّم ', h('b', null, x.to), ': ' + x.goal + ' ', h('span', { class: 'meta' + (x.status === 'failed' ? ' hq-late' : '') }, (ENDED[x.status] || x.status) + ' · ' + kit.ago(x.at)));
+    }))) : null;
   }
   function viewSwitch(in3d) {
     function part(on, label) {
@@ -609,7 +635,7 @@ window.ABHQ = function (kit) {
       ? [h('div', { class: 'hq-room-head' }, h('h2', null, room.label), h('button', { class: 'btn light small', type: 'button', onclick: function () { o.back(); } }, 'كل الأقسام')),
         h('ul', { class: 'hq-tiles' }, room.roles.map(function (r) { return tile(r, o.data.can_edit); }))]
       : [h('ul', { class: 'hq-key' }, key('on', 'يعمل الآن'), key('', 'متاح'), key('off', 'موقوف')),
-        h('p', { class: 'ai-meta' }, 'اضغط على اسم الموظف لفتح بطاقته، أو على اسم القسم للاقتراب منه، واسحب يمينًا أو يسارًا لتدوير الغرف. الحالات من السجل الفعلي.'), o.work ? boards(o.work) : null]);
+        h('p', { class: 'ai-meta' }, 'اضغط على اسم الموظف لفتح بطاقته، أو على اسم القسم للاقتراب منه، واسحب يمينًا أو يسارًا لتدوير الغرف. الحالات من السجل الفعلي.'), handovers(o.data), o.work ? boards(o.work) : null]);
   }
   function memberState(r) {
     if (!r.enabled) return 'موقوف';
@@ -707,8 +733,8 @@ window.ABHQ = function (kit) {
 
   // ---------------------------------------------------------------- the month's cost, the skills library, the state of each part
   var PURPOSE = { workspace: 'محادثات مساحة العمل', telegram: 'محادثات تيليجرام', email: 'البريد', sandbox: 'الأعمال الثقيلة', other: 'أعمال أخرى' };
-  var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة', backup: 'النسخ الاحتياطي' };
-  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد',
+  var PART = { ai: 'الذكاء الاصطناعي', jobs: 'الأعمال الثقيلة', make_files: 'إعداد ملفات Excel وWord', web: 'البحث في الإنترنت', pictures: 'قراءة الصور والملفات الممسوحة', telegram: 'تيليجرام', background: 'العمل في الخلفية', files: 'ملفات الشركة', backup: 'النسخ الاحتياطي' };
+  var OFF = { no_provider: 'لا يوجد نموذج مفعّل', no_key: 'لم يُربط بعد', no_budget: 'لم تُحدد ميزانية', budget_reached: 'بلغ حد الميزانية الشهرية', switched_off: 'موقوف من الإعدادات', no_runtime: 'بيئة التنفيذ غير مفعّلة', no_skill: 'لا توجد مهارة معتمدة لهذا العمل بعد', paused: 'متوقف مؤقتًا من الإعدادات', empty: 'لا ملفات بعد', unread: 'لم يُقرأ أي ملف بعد',
     backup_failed: 'فشلت آخر نسخة احتياطية', backup_late: 'لا نسخة كاملة منذ أكثر من يومين', no_backup: 'لا توجد نسخة احتياطية بعد' };
   function showSystem() {
     kit.render([top('settings'), kit.skeleton(3)]);

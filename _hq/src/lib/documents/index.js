@@ -28,6 +28,8 @@ function insertMany(db, table, columns, rows) {
   }
   return out;
 }
+/** Pages of a version that nobody has read yet, as its note states them: scanned pages between pages with text, or what OCR left. */
+export const unreadPages = (note) => (String(note || '').match(/(?:pages without readable text|pages not read): ([\d, ]+)/)?.[1] || '').split(',').map(Number).filter((n) => n > 0);
 const nameRow = (versionId, fileName, projectName) => [indexText(baseName(fileName) + ' ' + (projectName || '')), versionId, null];
 
 /**
@@ -177,6 +179,8 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   if (kind) checkKind(kind);
   const terms = searchTerms(query).slice(0, 16);
   if (!terms.length) return [];
+  const arabic = terms.filter((t) => /[\u0600-\u06ff]/.test(t)), latin = terms.filter((t) => /[a-z]/.test(t));
+  const inLanguages = arabic.length > 1 && latin.length > 1 ? [arabic, latin] : [];
   const v = visibilityWhere(scope, user, 'd');
   const conds = [v.sql];
   const args = [terms.map((t) => `"${t}"`).join(' OR '), ...v.args];
@@ -191,8 +195,9 @@ export async function searchDocuments(db, user, query, { projectId = null, kind 
   const scored = [];
   for (const r of rows) {
     const words = new Set(searchTerms([r.passage, r.file_name, r.project_name, r.project_aliases].filter(Boolean).join(' ')));
-    const coverage = terms.filter((t) => words.has(t)).length / terms.length;
-    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, partial: r.text_status === 'needs_ocr', coverage, rank: r.rank });
+    // the same thing asked for in Arabic and in English is two ways to find it: a file in one language is not marked down for the other
+    const coverage = Math.max(...[terms, ...inLanguages].map((g) => g.filter((t) => words.has(t)).length / g.length));
+    if (coverage > 0.5) scored.push({ ...shape(r), text: r.passage, page: r.page, chunkId: r.chunk_id, ocrConfidence: r.ocr_confidence ?? null, partial: r.text_status === 'needs_ocr' || unreadPages(r.text_note).length > 0, coverage, rank: r.rank });
   }
   const withText = new Set(scored.filter((s) => s.chunkId).map((s) => s.versionId));
   return scored.filter((s) => s.chunkId || !withText.has(s.versionId))
@@ -440,7 +445,9 @@ async function versionToWrite(db, user, versionId) {
  */
 export async function storeOcr(db, user, versionId, { engine, pages } = {}) {
   const r = await versionToWrite(db, user, versionId);
-  if (r.text_status !== 'needs_ocr' && r.text_source !== 'ocr') throw new HttpError(409, 'conflict', 'this file has its own text');
+  const gaps = unreadPages(r.text_note), mixed = r.text_status !== 'needs_ocr' && r.text_source !== 'ocr';
+  // a file with its own text takes OCR only for the pages that have none
+  if (mixed && !(gaps.length && Array.isArray(pages) && pages.every((p) => gaps.includes(p?.page)))) throw new HttpError(409, 'conflict', 'this file has its own text');
   if (typeof engine !== 'string' || !engine.trim()) throw new HttpError(400, 'bad_request', 'engine is required');
   const count = r.pages || 0;                                              // 0: a picture
   const valid = (p) => p && typeof p.text === 'string' && typeof p.confidence === 'number' && p.confidence >= 0 && p.confidence <= 100
@@ -459,7 +466,7 @@ export async function storeOcr(db, user, versionId, { engine, pages } = {}) {
   const before = (await db.prepare('SELECT page, confidence FROM document_ocr WHERE version_id = ?').bind(r.id).all()).results.filter((o) => !taken.has(o.page));
   const all = [...before, ...good.map((p) => ({ page: p.page || 0, confidence: p.confidence }))];
   const read = new Set(all.map((o) => o.page));
-  const unread = Array.from({ length: count }, (_, i) => i + 1).filter((n) => !read.has(n));
+  const unread = (gaps.length ? gaps : Array.from({ length: count }, (_, i) => i + 1)).filter((n) => !read.has(n));
   const doubtful = good.filter((p) => Array.isArray(p.check) && p.check.length).map((p) => p.page || 1);
   const note = [`read by OCR (${engine.trim().slice(0, 60)}), lowest page confidence ${Math.floor(Math.min(...all.map((o) => o.confidence)))} of 100`,
     unread.length ? 'pages not read: ' + unread.join(', ') : null, doubtful.length ? 'check the figures on pages: ' + doubtful.join(', ') : null].filter(Boolean).join('; ');

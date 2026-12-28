@@ -42,13 +42,13 @@ export async function storeInbound(db, conv, user, { text, attachments, external
 }
 export async function storeReply(db, conv, inboundId, out, meta) {
   await db.prepare("INSERT INTO messages (id, conversation_id, direction, trust, reply_to, text, meta, created_at) VALUES (?,?,'out','internal',?,?,?,?)")
-    .bind(newId('msg'), conv.id, inboundId, out.reply, JSON.stringify({ ...meta, sources: out.sources, files: out.files, pending: out.pending, role: out.role, usd: out.cost.usd }), nowIso()).run();
+    .bind(newId('msg'), conv.id, inboundId, out.reply, JSON.stringify({ ...meta, sources: out.sources, files: out.files, stored: out.stored, pending: out.pending, role: out.role, usd: out.cost.usd }), nowIso()).run();
 }
 export async function replyToDuplicate(db, conv, externalMessageId) {
   const m = await db.prepare(`SELECT i.id AS inbound, i.meta AS asked, o.id AS outbound, o.text, o.meta FROM messages i LEFT JOIN messages o ON o.reply_to = i.id AND o.direction = 'out'
       WHERE i.conversation_id = ? AND i.external_message_id = ?`).bind(conv.id, String(externalMessageId)).first();
   const meta = JSON.parse(m.meta || '{}');
-  return { done: !!m.outbound, askedRole: JSON.parse(m.asked || '{}').role || null, result: { conversationId: conv.id, messageId: m.inbound, reply: m.text || '', sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], role: meta.role || null, cost: { usd: meta.usd ?? null }, duplicate: true } };
+  return { done: !!m.outbound, askedRole: JSON.parse(m.asked || '{}').role || null, result: { conversationId: conv.id, messageId: m.inbound, reply: m.text || '', sources: meta.sources || [], files: meta.files || [], stored: meta.stored || [], pending: meta.pending || [], role: meta.role || null, cost: { usd: meta.usd ?? null }, duplicate: true } };
 }
 /** Claims a message whose run was cut off. False while the first run may still be working, or when another caller claimed it. */
 export async function takeOver(db, messageId, afterMs, nowMs = Date.now()) {
@@ -100,7 +100,7 @@ export async function listMessages(db, user, conversationId) {
   const r = await db.prepare('SELECT * FROM (SELECT rowid AS n, * FROM messages WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 200) ORDER BY n').bind(c.id).all();
   return (r.results || []).map((m) => {
     const meta = JSON.parse(m.meta || '{}');
-    return { id: m.id, direction: m.direction, text: m.text, attachments: JSON.parse(m.attachments).map((a) => ({ name: a.name, mime: a.mime })), sources: meta.sources || [], files: meta.files || [], pending: meta.pending || [], role: (m.direction === 'out' && meta.role) || null, created_at: m.created_at };
+    return { id: m.id, direction: m.direction, text: m.text, attachments: JSON.parse(m.attachments).map((a) => ({ name: a.name, mime: a.mime })), sources: meta.sources || [], files: meta.files || [], stored: meta.stored || [], pending: meta.pending || [], role: (m.direction === 'out' && meta.role) || null, created_at: m.created_at };
   });
 }
 

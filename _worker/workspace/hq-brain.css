@@ -176,3 +176,12 @@ dialog.sheet .hq-able ul, dialog.sheet .hq-waiting ul { margin: 4px 0 12px; padd
 .hq-board-row { display: block; }
 .hq-board-row .meta { display: block; }
 @media (min-width: 1024px) { .hq-boards { grid-template-columns: repeat(3, 1fr); } }
+
+/* a comparison inside a reply: it scrolls by itself, the page never does */
+.hq-reply { min-width: 0; }
+.hq-table { overflow-x: auto; margin: 8px 0; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); }
+.hq-table table { border-collapse: collapse; width: 100%; min-width: 420px; font-size: 14px; }
+.hq-table th, .hq-table td { padding: 8px 10px; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line-2); overflow-wrap: anywhere; }
+.hq-table tr:last-child > * { border-block-end: 0; }
+.hq-table thead th { background: var(--bg-2); }
+.hq-hand { list-style: none; padding-inline-start: 0; display: grid; gap: 6px; }

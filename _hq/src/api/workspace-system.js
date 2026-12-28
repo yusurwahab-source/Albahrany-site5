@@ -5,7 +5,9 @@ import { requirePermission, scopeFor, visibilityWhere } from '../lib/permissions
 import { getSetting } from '../lib/settings.js';
 import { spend } from '../lib/resources.js';
 import { listJobs } from '../lib/exec/index.js';
+import { jobTitle } from '../lib/util.js';
 import { backupState } from '../lib/brain/backup.js';
+import { listSkills } from '../lib/skills/index.js';
 import { runtimes } from '../lib/exec/runtimes.js';
 
 const rows = async (stmt) => (await stmt.all()).results || [];
@@ -26,7 +28,7 @@ async function monthCosts(env, user) {
     projects: (await by('e.name', 'JOIN entities e ON e.id = c.project_id')).slice(0, 10),
     // who spent how much is for the owner and the partners, who see what she sees (D-038)
     people: ['owner', 'partner'].includes(user.role) ? await by('u.name', 'JOIN users u ON u.id = c.user_id') : null,
-    jobs: jobs.sort((a, b) => b.usd - a.usd).slice(0, 5).map((j) => ({ id: j.id, goal: j.goal.slice(0, 200), status: j.status, usd: j.usd })),
+    jobs: jobs.sort((a, b) => b.usd - a.usd).slice(0, 5).map((j) => ({ id: j.id, goal: jobTitle(j.goal), status: j.status, usd: j.usd })),
   };
 }
 
@@ -45,6 +47,12 @@ async function parts(env, user) {
   const canRun = enabled.some((n) => runtimes[n].secrets.every((k) => env[k]));
   const noJobs = !(await getSetting(db, 'feature.heavy_tasks', {}, true)) ? 'switched_off' : !enabled.length ? 'no_runtime' : !canRun ? 'no_key' : noAi;
 
+  // a switch that is on is not a tool: the web is used only inside a long job, with a skill made for it
+  const skills = noJobs ? [] : (await listSkills(env)).map((k) => k.name), web = await getSetting(db, 'feature.internet_research', {}, true) && await getSetting(db, 'feature.deep_research', {}, false);
+  const noWeb = !web ? 'switched_off' : noJobs || (['research', 'study'].some((k) => skills.includes(k)) ? null : 'no_skill');
+  const noFiles = noJobs || (['xlsx', 'docx', 'pptx', 'pdf'].some((k) => skills.includes(k)) ? null : 'no_skill');
+  const noPictures = !(await getSetting(db, 'feature.ocr', {}, true)) ? 'switched_off' : noAi;
+
   const failedSends = (await db.prepare("SELECT COUNT(*) AS n FROM channel_outbox WHERE status = 'failed' AND created_at >= ?").bind(since).first()).n;
   const failedReads = (await db.prepare("SELECT COUNT(*) AS n FROM telegram_inbox WHERE status = 'failed' AND received_at >= ?").bind(since).first()).n;
   const paused = await getSetting(db, 'work.background_paused', {}, false), auto = await getSetting(db, 'feature.automations', {}, true);
@@ -53,6 +61,7 @@ async function parts(env, user) {
     part('ai', noAi, { last_at: await last("SELECT MAX(at) AS at FROM costs WHERE kind = 'model'") }),
     part('jobs', noJobs, { last_at: await last("SELECT MAX(finished_at) AS at FROM exec_jobs WHERE status = 'done' AND runtime != 'mock'"),
       failed: (await db.prepare("SELECT COUNT(*) AS n FROM exec_jobs WHERE status = 'failed' AND finished_at >= ?").bind(since).first()).n }),
+    part('make_files', noFiles), part('web', noWeb), part('pictures', noPictures),
     part('telegram', !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET ? 'no_key' : failedSends + failedReads ? 'failures' : null,
       { last_at: await last("SELECT MAX(sent_at) AS at FROM channel_outbox WHERE status = 'sent'"), failed: failedSends + failedReads }),
     part('background', paused ? 'paused' : !auto ? 'switched_off' : null),

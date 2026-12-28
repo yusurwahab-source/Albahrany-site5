@@ -13,6 +13,7 @@ import { handleFiles, applyIndex, readIndex, forgetStmt } from './workspace-file
 import { handleAgenda, agendaMeta } from './workspace-agenda.js';
 import { handleMemory, memoryMeta } from './workspace-memory.js';
 import { handleHq } from './workspace-hq.js';
+import { handleDeals, dealsMeta } from './workspace-deals.js';
 import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
@@ -62,7 +63,7 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta(), memory: memoryMeta(env, user) });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta(), deal_steps: dealsMeta(), memory: memoryMeta(env, user) });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -113,6 +114,8 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if ((r = path.match(/^contacts(?:\/(\d+))?$/))) {
     return contacts(env, user, request, Number(r[1] || 0));
   }
+  const deals = await handleDeals(request, env, user, path);
+  if (deals) return deals;
   const agenda = await handleAgenda(request, env, user, path);
   if (agenda) return agenda;
   const memory = await handleMemory(request, env, user, path, ctx);
@@ -219,12 +222,16 @@ async function deleteFolder(env, id, user) {
   // deleted, so a project with memory stays
   const mem = await env.DB.prepare('SELECT COUNT(*) n FROM mem_records WHERE project_id = ?1').bind(id).first();
   if (mem.n) return bad('has_memory', 409);
+  // transactions keep their project: staff close them, only the administrator deletes one
+  const deals = await env.DB.prepare('SELECT COUNT(*) n FROM ws_deals WHERE project_id = ?1').bind(id).first();
+  if (deals.n) return bad('has_deals', 409);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM mem_projects WHERE project_id = ?1').bind(id),
     env.DB.prepare('UPDATE ws_events SET project_id = NULL WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_chat WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_ai_reports WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_checklist WHERE project_id = ?1').bind(id),
+    env.DB.prepare('UPDATE ws_deals SET folder_id = NULL WHERE folder_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_chat_reads WHERE project_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM ws_folders WHERE id = ?1').bind(id),
   ]);
@@ -532,7 +539,7 @@ async function listTrash(env) {
 
 /** Everything except the file contents, for backup and for moving to another system later. */
 async function exportManifest(env, user) {
-  const [all, files, items, saved, events, memRecords, memVersions, memProjects] = await Promise.all([
+  const [all, files, items, saved, events, memRecords, memVersions, memProjects, deals, dealSteps] = await Promise.all([
     allFolders(env),
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
@@ -546,6 +553,9 @@ async function exportManifest(env, user) {
     env.DB.prepare('SELECT * FROM mem_records ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM mem_versions ORDER BY record_id, version').all(),
     env.DB.prepare('SELECT * FROM mem_projects ORDER BY project_id').all(),
+    // transactions and the steps people recorded
+    env.DB.prepare('SELECT * FROM ws_deals ORDER BY id').all(),
+    env.DB.prepare('SELECT * FROM ws_deal_steps ORDER BY deal_id, step').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {
@@ -555,6 +565,8 @@ async function exportManifest(env, user) {
     folders: all.rows.map((f) => ({ ...f, path: all.pathOf(f.id).map((p) => p.name) })),
     files: files.results.map((f) => ({ ...f, path: all.pathOf(f.folder_id).map((p) => p.name) })),
     checklists: items.results,
+    deals: deals.results,
+    deal_steps: dealSteps.results,
     important_messages: saved.results,
     agenda: events.results,
     memory: { records: memRecords.results, versions: memVersions.results, projects: memProjects.results },

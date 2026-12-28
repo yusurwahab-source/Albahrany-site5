@@ -8,6 +8,7 @@
      #/chats       every project chat, latest message and unread count
      #/f/<id>      a project or folder: its files
      #/f/<id>/tasks  the project's checklist
+     #/f/<id>/deals  the project's transactions («المعاملات»)
      #/f/<id>/chat   the project's chat
      #/brain       the company brain: conversation, work, team, settings (hq-brain.js)
      #/search/<q>  search results
@@ -62,6 +63,11 @@
     mem_changed: 'تغيّر السجل للتو (ربما اعتُمد). حدّث الصفحة.',
     mirrored_keep: 'نُسخ هذا السجل إلى GitHub فلا يُحذف؛ يمكن إلغاؤه فيبقى للتاريخ.',
     has_memory: 'لهذا المشروع سجلات في ذاكرة الشركة، فلا يُحذف.',
+    has_deals: 'لهذا المشروع معاملات مسجّلة، فلا يُحذف.',
+    title: 'اكتب اسم المعاملة.',
+    folder: 'اختر مجلدًا من داخل هذا المشروع.',
+    date: 'التاريخ غير صالح.',
+    closed: 'المعاملة مغلقة. أعد فتحها أولًا.',
     sync_busy: 'تجري مزامنة الآن. حاول بعد دقيقة.',
     github_off: 'الربط مع GitHub غير مضبوط بعد.',
     storage: 'اختيار الحفظ غير صالح.',
@@ -234,7 +240,7 @@
     var m;
     document.querySelectorAll('details.menu').forEach(function (d) { d.open = false; });
     stopChat();
-    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|chat|ai))?$/))) { navState('projects'); return showFolder(+m[1], m[2] === 'ai' ? 'tasks' : m[2] || 'files'); } // «ai»: links kept from before the assistant left
+    if ((m = hash.match(/^f\/(\d+)(?:\/(tasks|deals|chat|ai))?$/))) { navState('projects'); return showFolder(+m[1], m[2] === 'ai' ? 'tasks' : m[2] || 'files'); } // «ai»: links kept from before the assistant left
     if ((m = hash.match(/^search\/(.*)$/))) { navState('files'); return showSearch(safeDecode(m[1])); }
     if (hash === 'projects') { navState('projects'); return showProjects(); }
     if (hash === 'files') { navState('files'); return showFiles(); }
@@ -583,15 +589,16 @@
       h('a', { class: 'icon-btn back', href: parent, 'aria-label': 'رجوع' }, icon('back')),
       h('h1', null, f.name),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'خيارات المجلد', onclick: function () { folderMenu(f, path); } }, icon('more')));
-    var tabs = h('nav', { class: 'tabs tabs-3', 'aria-label': 'أقسام المشروع' },
+    var tabs = h('nav', { class: 'tabs', 'aria-label': 'أقسام المشروع' },
       h('a', { href: '#/f/' + f.id, 'aria-current': tab === 'files' ? 'page' : null }, 'الملفات'),
       h('a', { href: '#/f/' + f.id + '/tasks', 'aria-current': tab === 'tasks' ? 'page' : null }, 'المهام',
         h('span', { class: 'count' + (open ? '' : ' zero'), 'aria-label': open + ' غير مكتملة' }, String(open))),
+      h('a', { href: '#/f/' + f.id + '/deals', 'aria-current': tab === 'deals' ? 'page' : null }, 'المعاملات'),
       h('a', { href: '#/f/' + f.id + '/chat', 'aria-current': tab === 'chat' ? 'page' : null }, 'المحادثة'));
     clear(app);
     app.classList.toggle('chat-mode', tab === 'chat');
     document.body.classList.toggle('in-chat', tab === 'chat');
-    add(app, [crumbs, head, tabs, tab === 'tasks' ? [projectAlerts(project), drawChecklist(project, items)] : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
+    add(app, [crumbs, head, tabs, tab === 'tasks' ? [projectAlerts(project), drawChecklist(project, items)] : tab === 'deals' ? drawDeals(project) : tab === 'chat' ? drawChat(project) : drawFiles(d)]);
     view.folderId = f.id;
     view.tab = tab;
     view.items = items;
@@ -966,6 +973,104 @@
         if (!confirm('حذف هذه المهمة؟')) return;
         api('DELETE', 'checklist/' + it.id).then(function () { toast('حُذفت المهمة'); refresh(); }, function (e) { toast(errText(e), true); });
       }
+    });
+  }
+
+  // ---------------------------------------------------------------- transactions («المعاملات»)
+  // One card for each line of work with a client. A step shows as done only when a person recorded it;
+  // the page never works a step out from the files.
+  /** A calendar date as words; the year is added when it is not this year. */
+  function dealDay(d) {
+    var o = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+    if (d.slice(0, 4) !== todayBgd().slice(0, 4)) o.year = 'numeric';
+    try { return new Date(d + 'T00:00:00Z').toLocaleDateString('ar-IQ', o); } catch (e) { return d; }
+  }
+  function drawDeals(project) {
+    var box = h('div', { class: 'deals' }, h('p', { class: 'loading' }, 'جارٍ التحميل…'));
+    var steps = ME.deal_steps || [];
+    Promise.all([api('GET', 'projects/' + project.id + '/deals'), api('GET', 'folders/' + project.id)]).then(live(function (res) {
+      var deals = res[0].deals, folders = res[1].folders;
+      clear(box);
+      add(box, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () { dealForm(project, null, folders); } }, icon('plus'), 'معاملة جديدة')));
+      if (!deals.length) return add(box, h('p', { class: 'empty' }, 'لا معاملات بعد. أضف معاملة لكل عمل مع الزبون: المصعد، التكييف، الحريق…'));
+      deals.forEach(function (d) { add(box, dealCard(project, d, steps, folders)); });
+    }), live(function (e) { clear(box); add(box, h('p', { class: 'empty' }, errText(e))); }));
+    return box;
+  }
+  function dealCard(project, d, steps, folders) {
+    var by = {};
+    d.steps.forEach(function (s) { by[s.step] = s; });
+    var stage = steps.filter(function (s) { return s.key === d.stage; })[0];
+    var late = d.follow_up && d.follow_up < todayBgd();
+    var sub = [d.ref ? 'مرجع ' + d.ref : null, d.folder_id && d.files ? 'الملفات: ' + NUM.format(d.files) : null].filter(Boolean).join(' · ');
+    return h('section', { class: 'card deal' + (d.closed_at ? ' closed' : '') },
+      h('div', { class: 'deal-head' },
+        h('div', { class: 'deal-name' }, h('h2', null, d.title), sub ? h('span', { class: 'meta' }, h('bdi', null, sub)) : null),
+        h('span', { class: 'deal-stage' + (d.closed_at ? ' off' : '') }, d.closed_at ? 'مغلقة' : stage ? stage.short : 'جديدة'),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'تعديل المعاملة ' + d.title, onclick: function () { dealForm(project, d, folders); } }, icon('edit'))),
+      h('ol', { class: 'deal-steps' }, steps.map(function (s) {
+        var r = by[s.key];
+        var info = r ? [r.by_name || null, r.note || null].filter(Boolean).join(' · ') : '';
+        return h('li', { class: r ? 'done' : null },
+          h('button', { type: 'button', disabled: d.closed_at ? true : null, 'aria-label': s.label + (r ? '، مسجّلة' : '، غير مسجّلة'), onclick: function () { stepForm(d, s, r); } },
+            h('span', { class: 'dot', 'aria-hidden': 'true' }, r ? '✓' : ''),
+            h('span', { class: 'txt' }, h('span', { class: 'name' }, s.label), info ? h('span', { class: 'meta' }, info) : null),
+            r ? h('span', { class: 'when' }, r.on_date ? dealDay(r.on_date) : 'بلا تاريخ') : null));
+      })),
+      d.folder_id ? h('a', { class: 'link deal-folder', href: '#/f/' + d.folder_id }, icon('folder'), 'ملفات المعاملة: ' + d.folder_name) : null,
+      d.closed_at ? h('p', { class: 'sheet-note' }, 'أُغلقت ' + date(d.closed_at) + ' بواسطة ' + person(d.closed_by)) :
+        h('div', { class: 'deal-next' + (late ? ' late' : '') },
+          h('span', null, d.follow_up ? (late ? 'فات موعد المتابعة: ' : 'المتابعة القادمة: ') + dealDay(d.follow_up) : 'المتابعة القادمة: غير محددة'),
+          h('button', { class: 'btn small', type: 'button', onclick: function () { followForm(d); } }, d.follow_up ? 'تغيير' : 'حدّد موعدًا')));
+  }
+  function dealSave(p) { p.then(function () { refresh(); }, function (e) { toast(errText(e), true); }); }
+  function dealForm(project, d, folders) {
+    var title = h('input', { type: 'text', name: 'title', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'مثل: المصعد', value: d ? d.title : '' });
+    var ref = h('input', { type: 'text', name: 'ref', maxlength: '40', autocomplete: 'off', dir: 'auto', value: d ? d.ref : '' });
+    var folder = h('select', { name: 'folder' }, h('option', { value: '' }, 'بلا مجلد'),
+      folders.map(function (f) { return h('option', { value: String(f.id), selected: d && d.folder_id === f.id ? true : null }, f.name); }));
+    if (d && d.folder_id && !folders.some(function (f) { return f.id === d.folder_id; })) add(folder, h('option', { value: String(d.folder_id), selected: true }, d.folder_name));
+    sheet({ title: d ? 'تعديل المعاملة' : 'معاملة جديدة', noFocus: !!d,
+      body: [h('label', null, 'اسم المعاملة', title), h('label', null, 'رقم المرجع المكتوب على العرض (إن وُجد)', ref), h('label', null, 'مجلد أوراقها في المشروع', folder),
+        d ? h('p', { class: 'sheet-note' }, 'آخر تعديل ' + date(d.updated_at) + ' بواسطة ' + person(d.updated_by)) : null],
+      actions: [{ label: 'حفظ', value: 'ok', submit: true },
+        d ? { label: d.closed_at ? 'إعادة فتح المعاملة' : 'إغلاق المعاملة', cls: 'light', value: 'close' } : null,
+        d && ME.admin ? { label: 'حذف المعاملة', cls: 'danger', value: 'delete' } : null,
+        { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v === 'ok') {
+        var b = { title: title.value.trim(), ref: ref.value.trim(), folder_id: folder.value ? Number(folder.value) : null };
+        if (!b.title) return;
+        dealSave(d ? api('PATCH', 'deals/' + d.id, b) : api('POST', 'projects/' + project.id + '/deals', b));
+      } else if (v === 'close') {
+        if (!d.closed_at && !confirm('إغلاق هذه المعاملة؟ تبقى محفوظة ويمكن إعادة فتحها.')) return;
+        dealSave(api('PATCH', 'deals/' + d.id, { closed: !d.closed_at }));
+      } else if (v === 'delete') {
+        if (!confirm('حذف المعاملة «' + d.title + '» وكل خطواتها المسجّلة نهائيًا؟')) return;
+        dealSave(api('DELETE', 'deals/' + d.id));
+      }
+    });
+  }
+  function stepForm(d, s, r) {
+    var day = h('input', { type: 'date', name: 'on_date', max: todayBgd(), value: r ? r.on_date || '' : todayBgd() });
+    var who = h('input', { type: 'text', name: 'by_name', maxlength: '60', autocomplete: 'off', placeholder: 'اسم من قام بها', value: r ? r.by_name : '' });
+    var note = h('textarea', { name: 'note', maxlength: '300' });
+    note.value = r ? r.note : '';
+    sheet({ title: s.label, noFocus: true,
+      body: [h('p', { class: 'sheet-note' }, 'سجّل الخطوة فقط إذا حدثت فعلًا.'), h('label', null, 'تاريخ حدوثها (اتركه فارغًا إن لم يُعرف)', day), h('label', null, 'من قام بها', who), h('label', null, 'ملاحظة', note),
+        r ? h('p', { class: 'sheet-note' }, 'سجّلها ' + person(r.recorded_by) + ' في ' + date(r.recorded_at)) : null],
+      actions: [{ label: r ? 'حفظ التعديل' : 'تسجيل الخطوة', value: 'ok', submit: true },
+        r ? { label: 'إلغاء تسجيل الخطوة', cls: 'danger', value: 'clear' } : null,
+        { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v === 'ok') dealSave(api('PUT', 'deals/' + d.id + '/steps/' + s.key, { on_date: day.value || null, by_name: who.value.trim(), note: note.value.trim() }));
+      else if (v === 'clear' && confirm('إلغاء تسجيل «' + s.label + '»؟')) dealSave(api('DELETE', 'deals/' + d.id + '/steps/' + s.key));
+    });
+  }
+  function followForm(d) {
+    var day = h('input', { type: 'date', name: 'follow_up', min: todayBgd(), value: d.follow_up || '' });
+    sheet({ title: 'موعد المتابعة القادم', body: [h('label', null, 'التاريخ', day)],
+      actions: [{ label: 'حفظ', value: 'ok', submit: true }, d.follow_up ? { label: 'بلا موعد', cls: 'light', value: 'none' } : null, { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v === 'ok' && day.value) dealSave(api('PATCH', 'deals/' + d.id, { follow_up: day.value }));
+      else if (v === 'none') dealSave(api('PATCH', 'deals/' + d.id, { follow_up: null }));
     });
   }
 

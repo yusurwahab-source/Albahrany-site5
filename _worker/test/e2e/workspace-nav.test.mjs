@@ -83,7 +83,8 @@ test('the old assistant is nowhere; its old links open Home and the project\'s t
   assert.equal(await page.getByText('ست مها').count(), 0);
   await go(page, '/f/' + pid + '/ai');
   assert.match(await page.locator('.tabs a[aria-current="page"]').textContent(), /المهام/);
-  assert.equal(await page.locator('.tabs a').count(), 3);
+  // files, tasks, transactions and chat: no tab for an assistant
+  assert.deepEqual((await page.locator('.tabs a').allTextContents()).map((t) => t.replace(/\d+$/, '').trim()), ['الملفات', 'المهام', 'المعاملات', 'المحادثة']);
   assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('data-sec'), 'projects');
   assert.deepEqual(page.errors, []);
 });

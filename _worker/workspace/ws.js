@@ -68,6 +68,10 @@
     folder: 'اختر مجلدًا من داخل هذا المشروع.',
     date: 'التاريخ غير صالح.',
     closed: 'المعاملة مغلقة. أعد فتحها أولًا.',
+    recorded: 'هذه المرحلة مسجّلة. ألغِ تسجيلها أولًا ثم احذفها.',
+    too_many: 'بلغت المعاملة أقصى عدد من المراحل.',
+    label: 'اكتب اسم المرحلة.',
+    tags: 'خمسة وسوم على الأكثر.',
     sync_busy: 'تجري مزامنة الآن. حاول بعد دقيقة.',
     github_off: 'الربط مع GitHub غير مضبوط بعد.',
     storage: 'اختيار الحفظ غير صالح.',
@@ -1021,76 +1025,102 @@
       clear(box);
       add(box, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () { dealForm(project, null, folders); } }, icon('plus'), 'معاملة جديدة')));
       if (!deals.length) return add(box, h('p', { class: 'empty' }, 'لا معاملات بعد. أضف معاملة لكل عمل مع الزبون: المصعد، التكييف، الحريق…'));
+      var seen = {};
+      dealNames = [];
+      deals.forEach(function (d) { [d.owner].concat(d.steps.map(function (x) { return x.owner; }), d.steps.map(function (x) { return x.by_name; })).forEach(function (n) { if (n && !seen[n]) { seen[n] = 1; dealNames.push(n); } }); });
       deals.forEach(function (d) { add(box, dealCard(project, d, steps, folders)); });
     }), live(function (e) { clear(box); add(box, h('p', { class: 'empty' }, errText(e))); }));
     return box;
   }
+  var dealNames = []; // names already used in this project's transactions, offered while typing
   function dealCard(project, d, steps, folders) {
-    var by = {};
-    d.steps.forEach(function (s) { by[s.step] = s; });
-    var stage = steps.filter(function (s) { return s.key === d.stage; })[0];
     var late = d.follow_up && d.follow_up < todayBgd();
-    var sub = [d.ref ? 'مرجع ' + d.ref : null, d.folder_id && d.files ? 'الملفات: ' + NUM.format(d.files) : null].filter(Boolean).join(' · ');
+    var sub = [d.ref ? 'مرجع ' + d.ref : null, d.owner ? 'المسؤول: ' + d.owner : null, d.folder_id && d.files ? 'الملفات: ' + NUM.format(d.files) : null].filter(Boolean).join(' · ');
     return h('section', { class: 'card deal' + (d.closed_at ? ' closed' : '') },
       h('div', { class: 'deal-head' },
         h('div', { class: 'deal-name' }, h('h2', null, d.title), sub ? h('span', { class: 'meta' }, h('bdi', null, sub)) : null),
-        h('span', { class: 'deal-stage' + (d.closed_at ? ' off' : '') }, d.closed_at ? 'مغلقة' : stage ? stage.short : 'جديدة'),
+        h('span', { class: 'deal-stage' + (d.closed_at ? ' off' : '') }, d.closed_at ? 'مغلقة' : d.stage || 'جديدة'),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'تعديل المعاملة ' + d.title, onclick: function () { dealForm(project, d, folders); } }, icon('edit'))),
-      h('ol', { class: 'deal-steps' }, steps.map(function (s) {
-        var r = by[s.key];
-        var info = r ? [r.by_name || null, r.note || null].filter(Boolean).join(' · ') : '';
+      h('ol', { class: 'deal-steps' }, d.steps.map(function (s, i) {
+        var r = s.recorded_at ? s : null;
+        var info = [s.owner ? 'المسؤول: ' + s.owner : null, r && r.by_name ? 'قام بها: ' + r.by_name : null, r && r.note ? r.note : null].filter(Boolean).join(' · ');
         return h('li', { class: r ? 'done' : null },
-          h('button', { type: 'button', disabled: d.closed_at ? true : null, 'aria-label': s.label + (r ? '، مسجّلة' : '، غير مسجّلة'), onclick: function () { stepForm(d, s, r); } },
+          h('button', { class: 'step-main', type: 'button', disabled: d.closed_at ? true : null, 'aria-label': s.label + (r ? '، مسجّلة' : '، غير مسجّلة'), onclick: function () { stepForm(d, s, r); } },
             h('span', { class: 'dot', 'aria-hidden': 'true' }, r ? '✓' : ''),
-            h('span', { class: 'txt' }, h('span', { class: 'name' }, s.label), info ? h('span', { class: 'meta' }, info) : null),
-            r ? h('span', { class: 'when' }, r.on_date ? dealDay(r.on_date) : 'بلا تاريخ') : null));
+            h('span', { class: 'txt' }, h('span', { class: 'name' }, s.label), info ? h('span', { class: 'meta' }, info) : null,
+              s.tags ? h('span', { class: 'deal-tags' }, s.tags.split(' ').map(function (t) { return h('span', { class: 'deal-tag' }, t); })) : null),
+            r ? h('span', { class: 'when' }, r.on_date ? dealDay(r.on_date) : 'بلا تاريخ') : null),
+          d.closed_at ? null : h('button', { class: 'icon-btn step-edit', type: 'button', 'aria-label': 'تعديل المرحلة ' + s.label, onclick: function () { itemForm(d, s, i); } }, icon('more')));
       })),
+      d.closed_at ? null : h('button', { class: 'btn small light deal-add', type: 'button', onclick: function () { itemForm(d, null, -1); } }, icon('plus'), 'إضافة مرحلة'),
       d.folder_id ? h('a', { class: 'link deal-folder', href: '#/f/' + d.folder_id }, icon('folder'), 'ملفات المعاملة: ' + d.folder_name) : null,
       d.closed_at ? h('p', { class: 'sheet-note' }, 'أُغلقت ' + date(d.closed_at) + ' بواسطة ' + person(d.closed_by)) :
         h('div', { class: 'deal-next' + (late ? ' late' : '') },
           h('span', null, d.follow_up ? (late ? 'فات موعد المتابعة: ' : 'المتابعة القادمة: ') + dealDay(d.follow_up) : 'المتابعة القادمة: غير محددة'),
           h('button', { class: 'btn small', type: 'button', onclick: function () { followForm(d); } }, d.follow_up ? 'تغيير' : 'حدّد موعدًا')));
   }
+  function nameList(id) { return h('datalist', { id: id }, dealNames.map(function (n) { return h('option', { value: n }); })); }
+  /** A step of the transaction's own list: its name, who is responsible, tags, its place, or removing it. s = null adds one. */
+  function itemForm(d, s, i) {
+    var label = h('input', { type: 'text', name: 'label', maxlength: '60', required: true, autocomplete: 'off', placeholder: 'مثل: زيارة الموقع', value: s ? s.label : '' });
+    var owner = h('input', { type: 'text', name: 'owner', maxlength: '60', autocomplete: 'off', list: 'dealNamesA', placeholder: 'اسم الموظف', value: s ? s.owner : '' });
+    var tags = h('input', { type: 'text', name: 'tags', maxlength: '140', autocomplete: 'off', placeholder: '#عاجل #مالية', value: s ? s.tags : '' });
+    sheet({ title: s ? 'تعديل المرحلة' : 'مرحلة جديدة', noFocus: !!s,
+      body: [h('label', null, 'اسم المرحلة', label), h('label', null, 'المسؤول عنها', owner, nameList('dealNamesA')), h('label', null, 'وسوم (حتى خمسة)', tags),
+        s && s.recorded_at ? h('p', { class: 'sheet-note' }, 'هذه المرحلة مسجّلة. لحذفها ألغِ تسجيلها أولًا.') : null],
+      actions: [{ label: 'حفظ', value: 'ok', submit: true },
+        s && i > 0 ? { label: 'تحريك للأعلى', cls: 'light', value: 'up' } : null,
+        s && i < d.steps.length - 1 ? { label: 'تحريك للأسفل', cls: 'light', value: 'down' } : null,
+        s && !s.recorded_at ? { label: 'حذف المرحلة', cls: 'danger', value: 'delete' } : null,
+        { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      var b = { label: label.value.trim(), owner: owner.value.trim(), tags: tags.value.trim() };
+      if (v === 'ok') { if (b.label) dealSave(s ? api('PATCH', 'deals/' + d.id + '/steps/' + s.id, b) : api('POST', 'deals/' + d.id + '/steps', b)); }
+      else if (v === 'up' || v === 'down') dealSave(api('PATCH', 'deals/' + d.id + '/steps/' + s.id, { move: v }));
+      else if (v === 'delete' && confirm('حذف المرحلة «' + s.label + '» من هذه المعاملة؟')) dealSave(api('DELETE', 'deals/' + d.id + '/steps/' + s.id));
+    });
+  }
   function dealSave(p) { p.then(function () { refresh(); }, function (e) { toast(errText(e), true); }); }
   function dealForm(project, d, folders) {
     var title = h('input', { type: 'text', name: 'title', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'مثل: المصعد', value: d ? d.title : '' });
     var ref = h('input', { type: 'text', name: 'ref', maxlength: '40', autocomplete: 'off', dir: 'auto', value: d ? d.ref : '' });
+    var owner = h('input', { type: 'text', name: 'owner', maxlength: '60', autocomplete: 'off', list: 'dealNamesB', placeholder: 'اسم الموظف', value: d ? d.owner : '' });
     var folder = h('select', { name: 'folder' }, h('option', { value: '' }, 'بلا مجلد'),
       folders.map(function (f) { return h('option', { value: String(f.id), selected: d && d.folder_id === f.id ? true : null }, f.name); }));
     if (d && d.folder_id && !folders.some(function (f) { return f.id === d.folder_id; })) add(folder, h('option', { value: String(d.folder_id), selected: true }, d.folder_name));
     sheet({ title: d ? 'تعديل المعاملة' : 'معاملة جديدة', noFocus: !!d,
-      body: [h('label', null, 'اسم المعاملة', title), h('label', null, 'رقم المرجع المكتوب على العرض (إن وُجد)', ref), h('label', null, 'مجلد أوراقها في المشروع', folder),
+      body: [h('label', null, 'اسم المعاملة', title), h('label', null, 'رقم المرجع المكتوب على العرض (إن وُجد)', ref), h('label', null, 'المسؤول عن المعاملة', owner, nameList('dealNamesB')), h('label', null, 'مجلد أوراقها في المشروع', folder),
+        d ? null : h('p', { class: 'sheet-note' }, 'تبدأ المعاملة بالمراحل المقترحة، وتستطيع بعدها تسمية أي مرحلة أو حذفها أو إضافة غيرها.'),
         d ? h('p', { class: 'sheet-note' }, 'آخر تعديل ' + date(d.updated_at) + ' بواسطة ' + person(d.updated_by)) : null],
       actions: [{ label: 'حفظ', value: 'ok', submit: true },
         d ? { label: d.closed_at ? 'إعادة فتح المعاملة' : 'إغلاق المعاملة', cls: 'light', value: 'close' } : null,
         d && ME.admin ? { label: 'حذف المعاملة', cls: 'danger', value: 'delete' } : null,
         { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
       if (v === 'ok') {
-        var b = { title: title.value.trim(), ref: ref.value.trim(), folder_id: folder.value ? Number(folder.value) : null };
+        var b = { title: title.value.trim(), ref: ref.value.trim(), owner: owner.value.trim(), folder_id: folder.value ? Number(folder.value) : null };
         if (!b.title) return;
         dealSave(d ? api('PATCH', 'deals/' + d.id, b) : api('POST', 'projects/' + project.id + '/deals', b));
       } else if (v === 'close') {
         if (!d.closed_at && !confirm('إغلاق هذه المعاملة؟ تبقى محفوظة ويمكن إعادة فتحها.')) return;
         dealSave(api('PATCH', 'deals/' + d.id, { closed: !d.closed_at }));
       } else if (v === 'delete') {
-        if (!confirm('حذف المعاملة «' + d.title + '» وكل خطواتها المسجّلة نهائيًا؟')) return;
+        if (!confirm('حذف المعاملة «' + d.title + '» وكل مراحلها نهائيًا؟')) return;
         dealSave(api('DELETE', 'deals/' + d.id));
       }
     });
   }
   function stepForm(d, s, r) {
     var day = h('input', { type: 'date', name: 'on_date', max: todayBgd(), value: r ? r.on_date || '' : todayBgd() });
-    var who = h('input', { type: 'text', name: 'by_name', maxlength: '60', autocomplete: 'off', placeholder: 'اسم من قام بها', value: r ? r.by_name : '' });
+    var who = h('input', { type: 'text', name: 'by_name', maxlength: '60', autocomplete: 'off', list: 'dealNamesC', placeholder: 'اسم من قام بها', value: r ? r.by_name : s.owner || '' });
     var note = h('textarea', { name: 'note', maxlength: '300' });
     note.value = r ? r.note : '';
     sheet({ title: s.label, noFocus: true,
-      body: [h('p', { class: 'sheet-note' }, 'سجّل الخطوة فقط إذا حدثت فعلًا.'), h('label', null, 'تاريخ حدوثها (اتركه فارغًا إن لم يُعرف)', day), h('label', null, 'من قام بها', who), h('label', null, 'ملاحظة', note),
+      body: [h('p', { class: 'sheet-note' }, 'سجّل الخطوة فقط إذا حدثت فعلًا.'), h('label', null, 'تاريخ حدوثها (اتركه فارغًا إن لم يُعرف)', day), h('label', null, 'من قام بها', who, nameList('dealNamesC')), h('label', null, 'ملاحظة', note),
         r ? h('p', { class: 'sheet-note' }, 'سجّلها ' + person(r.recorded_by) + ' في ' + date(r.recorded_at)) : null],
       actions: [{ label: r ? 'حفظ التعديل' : 'تسجيل الخطوة', value: 'ok', submit: true },
         r ? { label: 'إلغاء تسجيل الخطوة', cls: 'danger', value: 'clear' } : null,
         { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
-      if (v === 'ok') dealSave(api('PUT', 'deals/' + d.id + '/steps/' + s.key, { on_date: day.value || null, by_name: who.value.trim(), note: note.value.trim() }));
-      else if (v === 'clear' && confirm('إلغاء تسجيل «' + s.label + '»؟')) dealSave(api('DELETE', 'deals/' + d.id + '/steps/' + s.key));
+      if (v === 'ok') dealSave(api('PUT', 'deals/' + d.id + '/steps/' + s.id + '/record', { on_date: day.value || null, by_name: who.value.trim(), note: note.value.trim() }));
+      else if (v === 'clear' && confirm('إلغاء تسجيل «' + s.label + '»؟')) dealSave(api('DELETE', 'deals/' + d.id + '/steps/' + s.id + '/record'));
     });
   }
   function followForm(d) {

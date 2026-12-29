@@ -15,6 +15,7 @@ import { handleMemory, memoryMeta } from './workspace-memory.js';
 import { handleHq } from './workspace-hq.js';
 import { handleDeals, dealsMeta } from './workspace-deals.js';
 import { handleBrief, briefMeta } from './workspace-brief.js';
+import { handleSuppliers, suppliersMeta } from './workspace-suppliers.js';
 import { CATEGORIES, suggestCategory } from '../lib/file-index.js';
 
 export const WS_LIMITS = {
@@ -64,7 +65,7 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (!csrfOk(request)) return bad('csrf', 403);
   const m = request.method;
   let r;
-  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta(), deal_steps: dealsMeta(), brief_stages: briefMeta(), memory: memoryMeta(env, user) });
+  if (path === 'me' && m === 'GET') return json({ ok: true, email: user.email, admin: user.admin, limits: WS_LIMITS, chat_retention_days: CHAT_RETENTION_DAYS, voice: { max_ms: VOICE.maxMs, bitrate: VOICE.bitrate }, categories: CATEGORIES, event_categories: agendaMeta(), deal_steps: dealsMeta(), brief_stages: briefMeta(), suppliers: suppliersMeta(), memory: memoryMeta(env, user) });
   if (path === 'projects' && m === 'GET') return listProjects(env);
   if (path === 'folders' && m === 'POST') return createFolder(env, await body(request), user);
   if ((r = path.match(/^folders\/(\d+)$/))) {
@@ -119,6 +120,8 @@ export async function handleWorkspaceApi(request, env, user, path, ctx) {
   if (deals) return deals;
   const brief = await handleBrief(request, env, user, path);
   if (brief) return brief;
+  const suppliers = await handleSuppliers(request, env, user, path);
+  if (suppliers) return suppliers;
   const agenda = await handleAgenda(request, env, user, path);
   if (agenda) return agenda;
   const memory = await handleMemory(request, env, user, path, ctx);
@@ -543,7 +546,7 @@ async function listTrash(env) {
 
 /** Everything except the file contents, for backup and for moving to another system later. */
 async function exportManifest(env, user) {
-  const [all, files, items, saved, events, memRecords, memVersions, memProjects, deals, dealSteps, briefs] = await Promise.all([
+  const [all, files, items, saved, events, memRecords, memVersions, memProjects, deals, dealSteps, briefs, supplierRows, supplierLog] = await Promise.all([
     allFolders(env),
     env.DB.prepare('SELECT * FROM ws_files ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_checklist ORDER BY project_id, id').all(),
@@ -561,6 +564,8 @@ async function exportManifest(env, user) {
     env.DB.prepare('SELECT * FROM ws_deals ORDER BY id').all(),
     env.DB.prepare('SELECT * FROM ws_deal_items ORDER BY deal_id, pos, id').all(),
     env.DB.prepare('SELECT * FROM ws_project_briefs ORDER BY project_id').all(),
+    env.DB.prepare('SELECT * FROM ws_suppliers ORDER BY id').all(),
+    env.DB.prepare('SELECT * FROM ws_supplier_log ORDER BY supplier_id, on_date, id').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
   const manifest = {
@@ -573,6 +578,8 @@ async function exportManifest(env, user) {
     deals: deals.results,
     deal_steps: dealSteps.results,
     project_briefs: briefs.results,
+    suppliers: supplierRows.results,
+    supplier_log: supplierLog.results,
     important_messages: saved.results,
     agenda: events.results,
     memory: { records: memRecords.results, versions: memVersions.results, projects: memProjects.results },

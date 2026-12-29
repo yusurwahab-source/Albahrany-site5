@@ -44,6 +44,12 @@
   var view = { folderId: null };
 
   var ERR = {
+    exists: 'يوجد مورد بهذا الاسم.',
+    name: 'اكتب اسم المورد.',
+    website: 'عنوان الموقع غير صالح.',
+    subject: 'اكتب موضوع المراسلة.',
+    kind: 'اختر نوع المراسلة.',
+    project: 'المشروع غير موجود.',
     // corporate memory (V2 Phase 4)
     mem_fields: 'اكتب العنوان والنص.',
     scope: 'اختر النطاق: الشركة أو مشروع.',
@@ -252,6 +258,8 @@
     if (hash === 'chats') { navState('chats'); return showChats(); }
     if ((m = hash.match(/^brain(?:\/(work|team|settings|system|[cr]\/[\w-]+))?$/))) { navState('brain'); return HQ.show(m[1] || ''); }
     if (hash === 'contacts') { navState('contacts'); return showContacts(); }
+    if (hash === 'suppliers') { navState('suppliers'); return showSuppliers(); }
+    if ((m = hash.match(/^suppliers\/(\d+)$/))) { navState('suppliers'); return showSupplier(+m[1]); }
     if ((m = hash.match(/^agenda(?:\/(day|week|month)\/(\d{4}-\d{2}-\d{2}))?$/))) { navState('agenda'); return showAgenda(m[1], m[2]); }
     if (hash === 'memory' || hash === 'memory/retired') { navState('memory'); return showMemory(hash === 'memory' ? 'list' : 'retired'); }
     if (hash === 'memory/queue') { navState('memory'); return showMemoryQueue(); }
@@ -287,7 +295,7 @@
       if (a.getAttribute('data-sec') === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     // on phones «المزيد» stands for the sections it holds
-    var inMore = sec === 'contacts' || sec === 'files' || sec === 'tasks' || (sec === 'chats' && HQ.on()) || sec === 'memory';
+    var inMore = sec === 'contacts' || sec === 'suppliers' || sec === 'files' || sec === 'tasks' || (sec === 'chats' && HQ.on()) || sec === 'memory';
     if (inMore) navMore.setAttribute('aria-current', 'page'); else navMore.removeAttribute('aria-current');
   }
   /** The unread badge on Conversations and, on phones, on «المزيد» when that holds Conversations. */
@@ -314,6 +322,7 @@
       HQ.on() ? h('a', { href: '#/chats', onclick: function () { dlg.close('link'); } }, icon('chat'), 'المحادثات', unreadNow ? unreadBadge(unreadNow) : null) : null,
       h('a', { href: '#/files', onclick: function () { dlg.close('link'); } }, icon('files'), 'الملفات'),
       h('a', { href: '#/tasks', onclick: function () { dlg.close('link'); } }, icon('list'), 'المهام'),
+      h('a', { href: '#/suppliers', onclick: function () { dlg.close('link'); } }, icon('truck'), 'الموردون'),
       h('a', { href: '#/contacts', onclick: function () { dlg.close('link'); } }, icon('people'), 'جهات الاتصال'),
       h('a', { href: '#/memory', onclick: function () { dlg.close('link'); } }, icon('book'), 'ذاكرة الشركة'),
       h('button', { type: 'button', onclick: function () { dlg.close('link'); setTimeout(pushSheet, 0); } }, icon('bell'), 'تنبيهات الهاتف'),
@@ -336,7 +345,7 @@
       go('#/search/' + encodeURIComponent(v));
     } }, icon('search'), input);
   }
-  var SEC_ICON = { projects: 'projects', files: 'files', tasks: 'list', chats: 'chat', contacts: 'people', agenda: 'calendar', memory: 'book', brain: 'brain' };
+  var SEC_ICON = { projects: 'projects', files: 'files', tasks: 'list', chats: 'chat', contacts: 'people', suppliers: 'truck', agenda: 'calendar', memory: 'book', brain: 'brain' };
   function pageHead(title, sub, action) {
     var ic = SEC_ICON[view.sec];
     return h('div', { class: 'page-head' + (ic ? ' has-tile' : '') + (action ? ' with-action' : '') }, ic ? h('span', { class: 'tile t-' + view.sec, 'aria-hidden': 'true' }, icon(ic)) : null,
@@ -2116,6 +2125,138 @@
       render([h('h1',null,'جهات الاتصال'),h('button',{class:'btn',onclick:function () { edit({projects:filter.value ? [Number(filter.value)] : []}); }},'+ إضافة جهة اتصال'),search,filter,list]);
       draw();
     }),live(failView));
+  }
+
+  /* ---------- suppliers («الموردون»): a profile for each supplier and what was exchanged with it ---------- */
+  function supMeta(list, key) { return ((ME.suppliers || {})[list] || []).filter(function (x) { return x.key === key; })[0] || null; }
+  function supState(sp) {
+    var st = supMeta('states', sp.state);
+    return h('span', { class: 'sup-state s-' + sp.state }, st ? st.label : '');
+  }
+  function supTags(tags) {
+    return tags ? h('span', { class: 'deal-tags' }, tags.split(' ').map(function (t) { return h('span', { class: 'deal-tag' }, t); })) : null;
+  }
+  function showSuppliers() {
+    loadingView(4);
+    Promise.all([api('GET', 'suppliers'), projectList()]).then(live(function (data) {
+      var all = data[0].suppliers, projects = data[1], list = h('div', { class: 'sup-list' });
+      var search = h('input', { type: 'search', class: 'sup-search', placeholder: 'بحث بالاسم أو ما يجهّزه أو الوسم', 'aria-label': 'بحث في الموردين', oninput: draw });
+      var byProject = h('select', { class: 'view-pick', 'aria-label': 'المشروع', onchange: draw },
+        h('option', { value: '' }, 'كل المشاريع'), projects.map(function (p) { return h('option', { value: p.id }, p.name); }));
+      var byState = h('select', { class: 'view-pick', 'aria-label': 'الحالة', onchange: draw },
+        h('option', { value: '' }, 'كل الحالات'), ((ME.suppliers || {}).states || []).map(function (x) { return h('option', { value: x.key }, x.label); }));
+      var order = { waiting: 0, offered: 1, replied: 2, bounced: 3, declined: 4, none: 5 };
+      function draw() {
+        clear(list);
+        var q = search.value.trim().toLowerCase();
+        all.filter(function (sp) {
+          if (byProject.value && sp.projects.indexOf(Number(byProject.value)) < 0) return false;
+          if (byState.value && sp.state !== byState.value) return false;
+          return !q || [sp.name, sp.supplies, sp.tags, sp.country, sp.city, sp.person].join(' ').toLowerCase().indexOf(q) >= 0;
+        }).sort(function (a, b) { return order[a.state] - order[b.state] || (b.last || '').localeCompare(a.last || '') || a.name.localeCompare(b.name, 'ar'); })
+          .forEach(function (sp) {
+            var mark = sp.mark && supMeta('marks', sp.mark);
+            var place = [sp.city, sp.country].filter(Boolean).join('، ');
+            var sub = [place, sp.requests ? 'طلبات: ' + NUM.format(sp.requests) : null, sp.offers ? 'عروض: ' + NUM.format(sp.offers) : null, sp.last ? 'آخر مراسلة ' + dealDay(sp.last) : null].filter(Boolean).join(' · ');
+            add(list, h('a', { class: 'card sup-card', href: '#/suppliers/' + sp.id },
+              h('span', { class: 'sup-top' }, h('strong', null, sp.name), supState(sp)),
+              sp.supplies ? h('span', { class: 'sup-what' }, sp.supplies) : null,
+              sp.state === 'waiting' ? h('span', { class: 'sup-wait' }, 'ننتظر رده على: ' + sp.waiting.join('، ')) : null,
+              sub ? h('span', { class: 'meta' }, sub) : null,
+              mark || sp.tags ? h('span', { class: 'deal-tags' }, mark ? h('span', { class: 'deal-tag sup-mark m-' + sp.mark }, mark.label) : null,
+                sp.tags ? sp.tags.split(' ').map(function (t) { return h('span', { class: 'deal-tag' }, t); }) : null) : null));
+          });
+        if (!list.children.length) add(list, h('p', { class: 'empty' }, all.length ? 'لا مورد يطابق البحث.' : 'لا موردين بعد. أضف أول مورد، ثم سجّل ما أرسلته له وما وصل منه.'));
+      }
+      render([h('h1', null, 'الموردون'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () { supplierForm(null); } }, icon('plus'), 'مورد جديد')),
+        search, h('div', { class: 'sup-filters' }, byState, byProject), list]);
+      draw();
+    }), live(failView));
+  }
+  function showSupplier(id) {
+    loadingView(4);
+    Promise.all([api('GET', 'suppliers/' + id), projectList()]).then(live(function (data) {
+      var sp = data[0].supplier, log = data[0].log, projects = data[1];
+      var mark = sp.mark && supMeta('marks', sp.mark);
+      var place = [sp.city, sp.country].filter(Boolean).join('، ');
+      var rows = [sp.supplies ? ['يجهّز', sp.supplies] : null, place ? ['المكان', place] : null, sp.person ? ['الشخص المسؤول', sp.person] : null].filter(Boolean);
+      render([
+        h('p', { class: 'crumbs' }, h('a', { href: '#/suppliers' }, 'الموردون')),
+        h('section', { class: 'card sup-profile' },
+          h('div', { class: 'deal-head' }, h('div', { class: 'deal-name' }, h('h1', null, sp.name)), supState(sp),
+            h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'تعديل بيانات المورد', onclick: function () { supplierForm(sp); } }, icon('edit'))),
+          rows.length ? h('dl', { class: 'sup-facts' }, rows.map(function (r) { return [h('dt', null, r[0]), h('dd', null, r[1])]; })) : null,
+          mark || sp.tags ? h('span', { class: 'deal-tags' }, mark ? h('span', { class: 'deal-tag sup-mark m-' + sp.mark }, mark.label) : null,
+            sp.tags ? sp.tags.split(' ').map(function (t) { return h('span', { class: 'deal-tag' }, t); }) : null) : null,
+          h('div', { class: 'sup-reach' },
+            sp.phone ? h('button', { class: 'btn light', type: 'button', dir: 'ltr', onclick: function () { contactPhone(sp.phone); } }, sp.phone) : null,
+            sp.email ? h('a', { class: 'btn light', dir: 'ltr', href: 'mailto:' + sp.email }, sp.email) : null,
+            sp.website ? h('a', { class: 'btn light', dir: 'ltr', href: sp.website, target: '_blank', rel: 'noopener noreferrer' }, sp.website.replace(/^https:\/\//, '')) : null),
+          sp.note ? h('p', { class: 'sup-note', dir: 'auto' }, sp.note) : null,
+          sp.state === 'waiting' ? h('p', { class: 'deal-next late' }, 'ننتظر رده على: ' + sp.waiting.join('، ')) : null),
+        h('div', { class: 'sup-log-head' }, h('h2', null, 'سجل المراسلات'),
+          h('button', { class: 'btn', type: 'button', onclick: function () { entryForm(sp, projects); } }, icon('plus'), 'تسجيل مراسلة')),
+        log.length ? h('ol', { class: 'sup-log' }, log.map(function (e) {
+          var k = supMeta('kinds', e.kind);
+          return h('li', { class: 'card d-' + (k ? k.dir : '') },
+            h('span', { class: 'sup-top' }, h('strong', null, k ? k.label : e.kind), h('span', { class: 'when' }, dealDay(e.on_date))),
+            h('span', { class: 'sup-what' }, e.subject),
+            e.project_name ? h('a', { class: 'meta', href: '#/f/' + e.project_id }, 'المشروع: ' + e.project_name) : null,
+            e.note ? h('span', { class: 'sup-note', dir: 'auto' }, e.note) : null,
+            h('span', { class: 'meta' }, 'سجّلها ' + person(e.created_by)),
+            ME.admin ? h('button', { class: 'btn light small', type: 'button', onclick: function () {
+              confirmSheet('حذف من السجل', 'حذف هذه المراسلة من سجل ' + sp.name + '؟', 'حذف').then(function (yes) {
+                if (yes) return api('DELETE', 'suppliers/' + sp.id + '/log/' + e.id).then(route);
+              }).catch(oops);
+            } }, 'حذف') : null);
+        })) : h('p', { class: 'empty' }, 'لا مراسلات مسجّلة. سجّل طلب التسعير عند إرساله والعرض عند وصوله.')
+      ]);
+    }), live(failView));
+  }
+  function supplierForm(sp) {
+    var f = {};
+    function field(key, label, max, opts) {
+      opts = opts || {};
+      f[key] = h(opts.area ? 'textarea' : 'input', { type: opts.type || 'text', name: key, maxlength: String(max), autocomplete: 'off', dir: opts.ltr ? 'ltr' : 'auto', placeholder: opts.hint || '', value: sp ? sp[key] || '' : '', required: key === 'name' ? true : null });
+      return h('label', null, label, f[key]);
+    }
+    var mark = h('select', { name: 'mark' }, ((ME.suppliers || {}).marks || []).map(function (x) { return h('option', { value: x.key, selected: sp && sp.mark === x.key ? true : null }, x.label); }));
+    sheet({ title: sp ? 'تعديل بيانات المورد' : 'مورد جديد', noFocus: !!sp, body: [
+      field('name', 'اسم المورد أو الشركة', 120), field('supplies', 'ماذا يجهّز', 200, { hint: 'مثل: مراوح ودكت، مصاعد، VRF' }),
+      field('tags', 'وسوم (حتى خمسة)', 140, { hint: '#تكييف #تركيا' }),
+      field('country', 'البلد', 40), field('city', 'المدينة', 60), field('person', 'الشخص المسؤول عندهم', 80),
+      field('phone', 'الهاتف', 64, { type: 'tel', ltr: true }), field('email', 'الإيميل', 200, { type: 'email', ltr: true }), field('website', 'الموقع', 200, { ltr: true }),
+      h('label', null, 'التقييم', mark), field('note', 'ملاحظات (بلا أسعار)', 1000, { area: true })
+    ], actions: [{ label: 'حفظ', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: '' },
+      sp && ME.admin ? { label: 'حذف المورد', cls: 'danger', value: 'delete' } : null] }).then(function (v) {
+      if (v === 'delete') return confirmSheet('حذف المورد', 'حذف ' + sp.name + ' مع سجل مراسلاته كله؟', 'حذف').then(function (yes) {
+        if (yes) return api('DELETE', 'suppliers/' + sp.id).then(function () { location.hash = '#/suppliers'; });
+      });
+      if (v !== 'ok') return;
+      var b = { mark: mark.value };
+      Object.keys(f).forEach(function (k) { b[k] = f[k].value.trim(); });
+      if (!b.name) return;
+      return (sp ? api('PATCH', 'suppliers/' + sp.id, b) : api('POST', 'suppliers', b)).then(function (d) {
+        if (sp) route(); else location.hash = '#/suppliers/' + d.id;
+      });
+    }).catch(oops);
+  }
+  function entryForm(sp, projects) {
+    var kind = h('select', { name: 'kind' }, ((ME.suppliers || {}).kinds || []).map(function (x) { return h('option', { value: x.key }, x.label); }));
+    var subject = h('input', { type: 'text', name: 'subject', maxlength: '120', required: true, autocomplete: 'off', list: 'supSubjects', placeholder: 'مثل: مراوح الدكت' });
+    var on = h('input', { type: 'date', name: 'on_date', required: true, value: todayBgd() });
+    var project = h('select', { name: 'project' }, h('option', { value: '' }, 'بلا مشروع'), projects.map(function (p) { return h('option', { value: p.id }, p.name); }));
+    var note = h('textarea', { name: 'note', maxlength: '500', dir: 'auto', placeholder: 'بلا أسعار' });
+    sheet({ title: 'تسجيل مراسلة مع ' + sp.name, body: [
+      h('label', null, 'النوع', kind),
+      h('label', null, 'الموضوع (على ماذا)', subject, h('datalist', { id: 'supSubjects' }, sp.waiting.map(function (w) { return h('option', { value: w }); }))),
+      h('label', null, 'التاريخ', on), h('label', null, 'المشروع', project), h('label', null, 'ملاحظة', note),
+      h('p', { class: 'sheet-note' }, 'اكتب الموضوع نفسه عند تسجيل العرض حتى يُغلق انتظار الرد على ذلك الطلب.')
+    ], actions: [{ label: 'حفظ', value: 'ok', submit: true }, { label: 'إلغاء', cls: 'light', value: '' }] }).then(function (v) {
+      if (v !== 'ok' || !subject.value.trim()) return;
+      return api('POST', 'suppliers/' + sp.id + '/log', { kind: kind.value, subject: subject.value.trim(), on_date: on.value, project_id: project.value || null, note: note.value.trim() }).then(route);
+    }).catch(oops);
   }
 
   function showAgenda(mode, d) {

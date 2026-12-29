@@ -606,6 +606,40 @@ dialog.sheet label:has(textarea) + .field-hint { margin-block-start: 0; }
 .deal-next.late { background: var(--warn-bg); color: var(--warn-ink); }
 .deal.closed .deal-steps { opacity: .7; }
 
+/* suppliers («الموردون») */
+.sup-search { inline-size: 100%; min-height: var(--tap); padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); font: inherit; }
+.sup-filters .view-pick { flex: 1; min-width: 0; }
+.sup-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px 12px; }
+.sup-list { display: grid; gap: 10px; }
+.sup-card, .sup-log li { display: grid; gap: 4px; color: inherit; text-decoration: none; }
+.sup-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sup-top strong { min-width: 0; overflow-wrap: anywhere; }
+.sup-what { overflow-wrap: anywhere; }
+.sup-card .meta, .sup-log .meta, .sup-log .when { color: var(--muted); font-size: 13px; }
+.sup-state { flex: none; padding: 4px 12px; border-radius: 20px; background: var(--bg-3); color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sup-state.s-waiting { background: var(--warn-bg); color: var(--warn-ink); }
+.sup-state.s-offered { background: var(--c-green-t); color: var(--c-green); }
+.sup-state.s-replied { background: var(--c-blue-t); color: var(--c-blue); }
+.sup-state.s-bounced, .sup-state.s-declined { background: var(--c-rose-t); color: var(--c-rose); }
+.sup-wait { color: var(--warn-ink); font-size: 14px; }
+.sup-mark.m-preferred, .sup-mark.m-good { background: var(--c-green-t); color: var(--c-green); }
+.sup-mark.m-avoid, .sup-mark.m-slow { background: var(--c-rose-t); color: var(--c-rose); }
+.sup-profile { display: grid; gap: 10px; }
+.sup-profile h1 { margin: 0; }
+.sup-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.sup-facts dt { color: var(--muted); font-size: 14px; }
+.sup-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sup-reach { display: flex; flex-wrap: wrap; gap: 8px; }
+.sup-reach:empty { display: none; }
+.sup-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sup-log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block: 16px 8px; }
+.sup-log-head h2 { margin: 0; }
+.sup-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sup-log li { border-inline-start: 4px solid var(--line-2); }
+.sup-log li.d-out { border-inline-start-color: var(--c-blue); }
+.sup-log li.d-in { border-inline-start-color: var(--c-green); }
+.sup-log .small { justify-self: start; }
+
 /* project summary */
 .brief-slot:empty { display: none; }
 .brief-btn { display: flex; align-items: center; gap: 10px; inline-size: 100%; margin-block: 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-1); color: inherit; font: inherit; text-align: start; cursor: pointer; flex-wrap: wrap; }

@@ -588,8 +588,13 @@ dialog.sheet label:has(textarea) + .field-hint { margin-block-start: 0; }
 .deal-stage.off { background: var(--bg-3); color: var(--muted); }
 .deal-steps { list-style: none; margin: 0; padding: 0; }
 .deal-steps li { border-block-start: 1px solid var(--bg-3); }
-.deal-steps button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); padding: 6px 0; background: none; border: 0; text-align: start; cursor: pointer; }
-.deal-steps button:disabled { cursor: default; }
+.deal-steps li { display: flex; align-items: center; }
+.deal-steps .step-edit { flex: none; color: var(--muted); }
+.deal-steps .step-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); padding: 6px 0; background: none; border: 0; text-align: start; cursor: pointer; }
+.deal-steps .step-main:disabled { cursor: default; }
+.deal-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-block-start: 2px; }
+.deal-tag { padding: 1px 8px; border-radius: 20px; background: var(--bg-3); color: var(--muted); font-size: 13px; }
+.deal-add { justify-self: start; }
 .deal-steps .dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-2); color: var(--on-solid); font-size: 13px; line-height: 1; }
 .deal-steps .done .dot { background: var(--ok); border-color: var(--ok); }
 .deal-steps .txt { flex: 1; min-width: 0; display: grid; }

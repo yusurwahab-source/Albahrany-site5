@@ -1,5 +1,6 @@
-// Transactions («المعاملات»): the steps of one line of work with a client, in the order they
-// usually happen. Any step may be skipped; none is ever recorded by the system itself.
+// Transactions («المعاملات»): one line of work with a client and its steps. STEPS is only the
+// suggested list a new transaction starts from: people rename, add, remove and reorder the steps
+// of each transaction. No step is ever recorded by the system itself.
 import { cleanLine } from './util.js';
 
 export const STEPS = [
@@ -17,9 +18,8 @@ export const STEPS = [
   { key: 'delivery', label: 'التوريد والتنصيب', short: 'تنفيذ' },
   { key: 'handover', label: 'الاستلام النهائي', short: 'استلام نهائي' },
 ];
-const ORDER = new Map(STEPS.map((s, i) => [s.key, i]));
-export const isStep = (key) => ORDER.has(key);
-export const LIMITS = { title: 80, ref: 40, by_name: 60, note: 300 };
+const STD = new Map(STEPS.map((s) => [s.key, s]));
+export const LIMITS = { title: 80, ref: 40, by_name: 60, note: 300, label: 60, owner: 60, tags: 5, tag: 24, items: 40 };
 
 /** A real calendar date written YYYY-MM-DD, or null. */
 export function cleanDate(v) {
@@ -29,11 +29,44 @@ export function cleanDate(v) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
 }
 
-/** The furthest recorded step, or null when nothing is recorded yet. */
-export function stageOf(steps) {
+/** The furthest recorded step of a transaction's own list (ordered by pos), or null. */
+export function stageOf(items) {
   let best = null;
-  for (const s of steps) if (isStep(s.step) && (best === null || ORDER.get(s.step) > ORDER.get(best))) best = s.step;
+  for (const s of items) if (s.recorded_at && (best === null || s.pos > best.pos)) best = s;
   return best;
+}
+/** The short name shown for a step: the suggested step's short name while it keeps its name. */
+export function shortLabel(item) {
+  const std = item.std && STD.get(item.std);
+  return std && std.label === item.label ? std.short : item.label;
+}
+
+/** Tags as typed ("#عاجل، مالية") in one stored form: "#عاجل #مالية", or false when there are too many. */
+export function cleanTags(v) {
+  const seen = new Set(), out = [];
+  for (const raw of String(v == null ? '' : v).split(/[\s,،;؛#]+/)) {
+    const t = cleanLine(raw, LIMITS.tag).replace(/[^\p{L}\p{N}_-]/gu, '');
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push('#' + t);
+  }
+  return out.length > LIMITS.tags ? false : out.join(' ');
+}
+
+/** A step's own fields from a request body: { label?, owner?, tags? } or { error }. */
+export function readItem(b, partial) {
+  const out = {};
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return { error: 'invalid' };
+  if (b.label !== undefined || !partial) {
+    out.label = cleanLine(b.label, LIMITS.label);
+    if (!out.label) return { error: 'label' };
+  }
+  if (b.owner !== undefined) out.owner = cleanLine(b.owner, LIMITS.owner);
+  if (b.tags !== undefined) {
+    out.tags = cleanTags(b.tags);
+    if (out.tags === false) return { error: 'tags' };
+  }
+  return out;
 }
 
 /** Title and reference of a transaction from a request body: { title?, ref? } or { error }. */
@@ -45,6 +78,7 @@ export function readDeal(b, partial) {
     if (!out.title) return { error: 'title' };
   }
   if (b.ref !== undefined) out.ref = cleanLine(b.ref, LIMITS.ref);
+  if (b.owner !== undefined) out.owner = cleanLine(b.owner, LIMITS.owner);
   return out;
 }
 

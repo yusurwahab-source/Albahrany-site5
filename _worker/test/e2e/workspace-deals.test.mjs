@@ -65,6 +65,25 @@ test('a transaction is added, followed step by step and closed from the phone', 
   assert.equal(await card.locator('.deal-steps .done').count(), 2);
   assert.match(await card.textContent(), /موظف تجريبي/);
 
+  // the steps are this transaction's own: add one with a responsible person and a tag, rename one, remove one
+  await card.getByRole('button', { name: 'إضافة مرحلة' }).click();
+  await page.locator('#dlg input[name=label]').fill('زيارة الموقع');
+  await page.locator('#dlg input[name=owner]').fill('سارة التجريبية');
+  await page.locator('#dlg input[name=tags]').fill('عاجل');
+  await page.locator('#dlg').getByRole('button', { name: 'حفظ' }).click();
+  const added = card.locator('.deal-steps li').filter({ hasText: 'زيارة الموقع' });
+  await added.waitFor();
+  assert.match(await added.textContent(), /المسؤول: سارة التجريبية/);
+  assert.equal((await added.locator('.deal-tag').textContent()).trim(), '#عاجل');
+  await card.getByRole('button', { name: 'تعديل المرحلة استلام طلب الزبون' }).click();
+  await page.locator('#dlg input[name=label]').fill('اتصال الزبون');
+  await page.locator('#dlg').getByRole('button', { name: 'حفظ' }).click();
+  await card.locator('.deal-steps li').filter({ hasText: 'اتصال الزبون' }).waitFor();
+  await card.getByRole('button', { name: 'تعديل المرحلة تسعير شركة المجموعة' }).click();
+  await page.locator('#dlg').getByRole('button', { name: 'حذف المرحلة' }).click();
+  await card.locator('.deal-steps li').filter({ hasText: 'تسعير شركة المجموعة' }).waitFor({ state: 'detached' });
+  assert.equal(await card.locator('.deal-steps li').count(), 13);
+
   // follow-up date
   await card.getByRole('button', { name: 'حدّد موعدًا' }).click();
   await page.locator('#dlg input[name=follow_up]').fill('2099-01-15');
@@ -82,9 +101,10 @@ test('a transaction is added, followed step by step and closed from the phone', 
   await page.locator('#dlg').getByRole('button', { name: 'إغلاق المعاملة' }).click();
   await page.locator('.deal.closed').waitFor();
   assert.ok(await page.locator('.deal.closed .deal-steps button').first().isDisabled());
+  assert.equal(await page.locator('.deal.closed .step-edit, .deal.closed .deal-add').count(), 0);
   const [d] = (await call(STAFF, 'projects/' + pid + '/deals')).deals;
   assert.ok(d.closed_at);
-  assert.equal(d.stage, 'our_offer');
+  assert.equal(d.stage, 'عرض');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

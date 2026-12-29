@@ -559,7 +559,7 @@ async function exportManifest(env, user) {
     env.DB.prepare('SELECT * FROM mem_projects ORDER BY project_id').all(),
     // transactions and the steps people recorded
     env.DB.prepare('SELECT * FROM ws_deals ORDER BY id').all(),
-    env.DB.prepare('SELECT * FROM ws_deal_steps ORDER BY deal_id, step').all(),
+    env.DB.prepare('SELECT * FROM ws_deal_items ORDER BY deal_id, pos, id').all(),
     env.DB.prepare('SELECT * FROM ws_project_briefs ORDER BY project_id').all(),
   ]);
   await audit(env, user.email, 'export', 'workspace');
